@@ -29,12 +29,12 @@ enum class GeminiVision(val title: String, val model: String?) {
 
 /** Speech language sent to Gemini Live. AUTO omits it so Gemini follows the language the user speaks. */
 enum class SpeechLanguage(val title: String, val code: String?) {
-    AUTO("Automatic (follow my voice)", null),
+    AUTO("Автоматически (по моей речи)", null),
     RUSSIAN("Русский", "ru-RU"),
-    PERSIAN("فارسی · Persian", "fa-IR"),
-    ENGLISH_US("English (US)", "en-US"),
-    ENGLISH_IN("English (India)", "en-IN"),
-    DEVICE("Phone language", null);
+    PERSIAN("فارси · Персидский", "fa-IR"),
+    ENGLISH_US("Английский (США)", "en-US"),
+    ENGLISH_IN("Английский (Индия)", "en-IN"),
+    DEVICE("Язык телефона", null);
 
     fun resolve(): String? = if (this == DEVICE) java.util.Locale.getDefault().toLanguageTag() else code
 }
