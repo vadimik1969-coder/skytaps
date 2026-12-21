@@ -35,9 +35,9 @@ fun AssistantSettings() {
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { app.memory.refresh() }
 
-    Text("Voice", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text("Голос", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Panel {
-        Text("Speech language", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        Text("Язык речи", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         SpeechLanguage.entries.forEach { choice ->
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(
                 selected = language == choice, onClick = { planner.chooseLanguage(choice) }
@@ -47,22 +47,21 @@ fun AssistantSettings() {
                 Text(choice.title, color = Ink, fontSize = 15.sp)
             }
         }
-        Text("Nimbus understands any language and replies in the language you speak.",
+        Text("Нимб понимает разные языки и отвечает на том языке, на котором вы говорите.",
             color = Subtle, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Show captions", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("Показывать текст", Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Switch(captions, onCheckedChange = planner::showCaptions)
         }
-        Text("Off: replies are spoken and nothing is written on screen.", color = Subtle, fontSize = 13.sp)
+        Text("Если выключено, ответы озвучиваются и не отображаются на экране.", color = Subtle, fontSize = 13.sp)
         if (provider != Provider.LOCAL) {
             val video by planner.liveVideo.collectAsStateWithLifecycle()
             val fps by planner.videoFps.collectAsStateWithLifecycle()
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("Live screen video", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Text("Трансляция экрана", Modifier.weight(1f), fontWeight = FontWeight.Medium)
                 Switch(video, onCheckedChange = planner::setLiveVideo)
             }
-            Text("With screen images on, Android asks for screen-share consent when a session starts. Frames are " +
-                "captured on the phone and only changed frames are sent.", color = Subtle, fontSize = 13.sp)
+            Text("При включённой передаче изображений Android запросит разрешение на показ экрана при запуске сеанса. Кадры обрабатываются на телефоне и отправляются только при изменениях.", color = Subtle, fontSize = 13.sp)
             if (video) {
                 Text("Capture rate · $fps fps", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
                 Slider(value = VideoRate.choices.indexOf(fps).coerceAtLeast(0).toFloat(),
@@ -73,34 +72,33 @@ fun AssistantSettings() {
         if (provider == Provider.GEMINI) {
             var live by rememberSaveable(liveModel) { mutableStateOf(liveModel) }
             var vision by rememberSaveable(visionModel) { mutableStateOf(visionModel) }
-            Text("Models (optional)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Text("Модели (необязательно)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             OutlinedTextField(live, { live = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Live model, e.g. gemini-live-1") }, shape = RoundedCornerShape(14.dp))
+                label = { Text("Модель Live, например gemini-live-1") }, shape = RoundedCornerShape(14.dp))
             OutlinedTextField(vision, { vision = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
-                label = { Text("Computer Use model override") }, shape = RoundedCornerShape(14.dp))
+                label = { Text("Модель управления телефоном") }, shape = RoundedCornerShape(14.dp))
             if (live != liveModel || vision != visionModel)
-                TextButton(onClick = { planner.setModels(live, vision) }) { Text("Save models") }
-            Text("Leave blank for the defaults.", color = Subtle, fontSize = 13.sp)
+                TextButton(onClick = { planner.setModels(live, vision) }) { Text("Сохранить модели") }
+            Text("Оставьте пустым, чтобы использовать модели по умолчанию.", color = Subtle, fontSize = 13.sp)
         }
         Spacer(Modifier.height(8.dp))
     }
 
-    Text("Memory", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text("Память", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Remember things between sessions", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("Запоминать между сеансами", Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Switch(memoryOn, onCheckedChange = app.memory::setEnabled)
         }
-        Text("Say “remember that…” or “یادت باشه…”. Saved only on this phone, encrypted, never backed up. " +
-            "Say “forget everything” to erase it. $facts saved.", color = Subtle, fontSize = 13.sp)
-        TextButton(onClick = { confirmClear = true }) { Text("Clear memory") }
+        Text("Скажите «запомни…», чтобы сохранить информацию. Она хранится только на этом телефоне в зашифрованном виде и не копируется в резервные копии. Скажите «забудь всё», чтобы удалить её. Сохранено: $facts.", color = Subtle, fontSize = 13.sp)
+        TextButton(onClick = { confirmClear = true }) { Text("Очистить память") }
         Spacer(Modifier.height(4.dp))
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
-        title = { Text("Clear memory?") },
-        text = { Text("Everything Nimbus remembers on this phone will be erased.") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; scope.launch { app.memory.clear() } }) { Text("Clear") } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+        title = { Text("Очистить память?") },
+        text = { Text("Вся информация, которую Нимб запомнил на этом телефоне, будет удалена.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; scope.launch { app.memory.clear() } }) { Text("Очистить") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
     )
 }
