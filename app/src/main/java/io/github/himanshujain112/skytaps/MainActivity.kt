@@ -140,7 +140,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
                             .addCategory(Intent.CATEGORY_BROWSABLE)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: ActivityNotFoundException) {
-                        throw UserNotice("No browser available for sign-in.")
+                        throw UserNotice("Не найден браузер для входа.")
                     }
                 }
             }
@@ -189,7 +189,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         } catch (e: UserNotice) {
             message = e.message
         } catch (_: Exception) {
-            message = "Could not connect. Check your network and try again."
+            message = "Не удалось подключиться. Проверьте интернет и повторите попытку."
         } finally {
             busy = false
         }
@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         try { startActivity(intent) } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No app available for this action.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Нет приложения для выполнения этого действия.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
                 ListeningService.start(this, projection)
             } catch (_: RuntimeException) {
                 opening = false
-                Toast.makeText(this, "Couldn't start the microphone. Check permissions.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Не удалось запустить микрофон. Проверьте разрешения.", Toast.LENGTH_LONG).show()
             }
         }
         // Live screen video keeps Android's standard screen-share consent; declining still starts voice.
@@ -371,14 +371,14 @@ class MainActivity : ComponentActivity() {
 
         if (disclosure) AlertDialog(
             onDismissRequest = { disclosure = false },
-            title = { Text("Allow phone control?") },
+            title = { Text("Разрешить управление телефоном?") },
             text = { Text("Skytaps uses Accessibility to read controls in other apps, tap, scroll and type. Routine actions run automatically.\n\nConnected tasks can send your request, app name and visible labels to OpenAI or Google. Screen sharing requires your approval. Images may include private messages.\n\nTo agree, continue and turn on Skytaps in Accessibility settings. You can turn it off there at any time.") },
             confirmButton = {
                 TextButton(onClick = { disclosure = false; open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                    Text("Agree and continue")
+                    Text("Согласиться и продолжить")
                 }
             },
-            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Отмена") } }
         )
     }
 }
