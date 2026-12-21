@@ -220,38 +220,38 @@ fun LiveConsent(
     AlertDialog(
         onDismissRequest = close,
         icon = { AndroidView(factory = { NimbusView(it) }, modifier = Modifier.size(76.dp)) },
-        title = { Text("Live listening", fontWeight = FontWeight.Bold) },
+        title = { Text("Голосовое управление", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (provider) {
-                    Provider.LOCAL -> "Nimbus listens continuously in English and runs matching commands on this phone. Audio stays on your device."
-                    Provider.OPENAI -> "${connection.mode.title} streams microphone audio to OpenAI and speaks back. Phone actions use screen labels. API charges apply."
-                    Provider.COMPAT -> "Nimbus hears you through the phone's speech recognizer and speaks replies. Requests, screen labels and screenshots go to your custom provider. API charges may apply."
-                    Provider.GEMINI -> "${connection.mode.title} streams microphone audio and screen labels to Google. Nimbus replies in the language you speak. Gemini can retain session context for reconnection. API charges apply."
+                    Provider.LOCAL -> "Нимб непрерывно распознаёт английскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
+                    Provider.OPENAI -> "${connection.mode.title}: звук с микрофона передаётся OpenAI, ответы озвучиваются. Для управления телефоном используются подписи элементов экрана. Возможна оплата API."
+                    Provider.COMPAT -> "Нимб распознаёт вашу речь средствами телефона и озвучивает ответы. Запросы, подписи элементов экрана и снимки отправляются выбранному вами сервису. Возможна оплата API."
+                    Provider.GEMINI -> "${connection.mode.title}: звук с микрофона и подписи элементов экрана передаются Google. Нимб отвечает на языке, на котором вы говорите. Gemini может сохранять контекст сеанса для повторного подключения. Возможна оплата API."
                 })
                 if (connection.mode.openAi == OpenAiVoice.LIVE)
-                    Text("Phone actions use a separate Responses model. Both models can incur charges.")
-                if (connection.images) Text("Live screen images will also be shared. They may include personal information. Turn this off in Settings.")
+                    Text("Для действий на телефоне используется отдельная модель Responses. Оплата может взиматься за обе модели.")
+                if (connection.images) Text("Также будут передаваться изображения экрана. На них может быть личная информация. Это можно отключить в настройках.")
                 if (connection.mode == Mode.GEMINI_LIVE)
-                    Text("A direct voice request can send a message in a recognized chat. Say “type” to draft without sending.")
+                    Text("Прямая голосовая команда может отправить сообщение в распознанный чат. Скажите «введи текст», чтобы подготовить сообщение без отправки.")
                 if (provider == Provider.GEMINI && connection.mode.gemini == GeminiVoice.DUPLEX)
-                    Text("Duplex listens while speaking. Connected time, including silence, and reasoning can be billed. Tap Nimbus to end the session.")
+                    Text("Режим Duplex слушает, пока отвечает. Может тарифицироваться всё время соединения, включая паузы и обработку запросов. Нажмите на Нимб, чтобы завершить сеанс.")
                 if (provider == Provider.GEMINI && connection.images && connection.vision.model != null)
-                    Text("${connection.vision.title} also receives eligible screenshots and commands to plan actions. This can incur additional charges.")
-                Text("Nearby voices can start tasks. Routine actions run automatically. Nimbus asks by voice before payments, messages or account changes. Say “stop listening” to end the session.")
-                if (needsModel && progress == null) Text("Download the Vosk English model once (40 MB).")
+                    Text("${connection.vision.title} также получает подходящие снимки экрана и команды для планирования действий. Возможна дополнительная оплата.")
+                Text("Голоса поблизости могут запускать задачи. Обычные действия выполняются автоматически. Перед оплатой, отправкой сообщений и изменением учётных записей Нимб запрашивает голосовое подтверждение. Скажите «останови прослушивание», чтобы завершить сеанс.")
+                if (needsModel && progress == null) Text("Для локального распознавания необходимо один раз загрузить английскую модель Vosk (40 МБ). Русская офлайн-модель пока не подключена.")
                 if (progress != null) {
                     LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text("Downloading speech model · $progress%")
+                    Text("Загрузка модели распознавания речи · $progress%")
                 }
                 if (error != null && needsModel && progress == null) Text(error, color = Bad)
             }
         },
         confirmButton = {
             if (progress == null) Button(onClick = if (needsModel) download else begin) {
-                Text(if (needsModel) "Download model" else "Start listening")
+                Text(if (needsModel) "Загрузить модель" else "Начать прослушивание")
             }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
     )
 }
