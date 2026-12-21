@@ -70,10 +70,10 @@ internal fun Home(
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Brand() }
                 IconButton(onClick = { help = true }) {
-                    Glyph(R.drawable.ic_help, Ink, 23, "How it works")
+                    Glyph(R.drawable.ic_help, Ink, 23, "Как это работает")
                 }
                 IconButton(onClick = settings, modifier = Modifier.background(Color.White, CircleShape)) {
-                    Glyph(R.drawable.ic_tune, Ink, 22, "Settings")
+                    Glyph(R.drawable.ic_tune, Ink, 22, "Настройки")
                 }
             }
 
@@ -107,9 +107,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
     Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!tight) {
             Text(when {
-                live -> "Skydive is live"
-                connecting -> "Connecting…"
-                else -> "How can I help?"
+                live -> "Skydive запущен"
+                connecting -> "Подключение…"
+                else -> "Чем могу помочь?"
             }, color = Ink, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp,
                 autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = if (compact) 27.sp else 35.sp),
                 maxLines = 1, textAlign = TextAlign.Center)
@@ -117,9 +117,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
         }
         if (error != null) SkydiveStatus(error)
         else Text(buildAnnotatedString {
-            if (live || connecting) append(if (tight) "Skydive" else "Tap Nimbus to return to your session.")
+            if (live || connecting) append(if (tight) "Skydive" else "Нажмите на Нимб, чтобы вернуться к сеансу.")
             else {
-                append(if (tight) "Say " else "Tap Nimbus and say ")
+                append(if (tight) "Say " else  "Нажмите на Нимб и скажите ")
                 withStyle(SpanStyle(color = Purple, fontWeight = FontWeight.SemiBold)) {
                     append("“Open\u00A0Clock”")
                 }
@@ -133,9 +133,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
 private fun StartActions(connection: Connection, enabled: Boolean, active: Boolean, tight: Boolean, start: () -> Unit) {
     val shape = RoundedCornerShape(21.dp)
     val label = when {
-        active -> if (tight) "Return" else "Return to session"
-        tight -> "Start"
-        else -> "Start automating"
+        active -> if (tight) "Вернуться" else "Вернуться к сеансу"
+        tight -> "Начать"
+        else -> "Начать управление"
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Button(onClick = start, enabled = enabled, shape = shape,
@@ -173,20 +173,20 @@ private fun NimbusButton(
         Box(Modifier.fillMaxSize(.62f).clip(CircleShape)
             .semantics { contentDescription = "Nimbus" }
             .combinedClickable(enabled = enabled, role = Role.Button,
-                onClickLabel = if (live || connecting) "Return to Skydive" else "Start with Nimbus",
-                onLongClickLabel = "Nimbus shortcuts", onLongClick = { shortcuts = true },
+                onClickLabel = if (live || connecting) "Вернуться в Skydive" else "Запустить Нимб",
+                onLongClickLabel = "Быстрые команды Нимба", onLongClick = { shortcuts = true },
                 onClick = start)) {
             AndroidView(factory = { NimbusView(it) }, modifier = Modifier.fillMaxSize())
             DropdownMenu(expanded = shortcuts, onDismissRequest = { shortcuts = false }) {
                 if (!skydive) DropdownMenuItem(
-                    text = { Text("Speak once") }, leadingIcon = { Glyph(R.drawable.ic_mic, size = 20) },
+                    text = { Text("Сказать команду") }, leadingIcon = { Glyph(R.drawable.ic_mic, size = 20) },
                     onClick = { shortcuts = false; command(true) })
                 DropdownMenuItem(
-                    text = { Text(if (skydive && !live) "Type locally" else "Type a command") },
+                    text = { Text(if (skydive && !live) "Ввести текст" else "Ввести команду") },
                     leadingIcon = { Glyph(R.drawable.ic_keyboard, size = 20) }, enabled = !connecting,
                     onClick = { shortcuts = false; command(false) })
                 DropdownMenuItem(
-                    text = { Text(if (live || connecting) "Stop Skydive" else "Show Nimbus") },
+                    text = { Text(if (live || connecting) "Остановить Skydive" else "Показать Нимб") },
                     leadingIcon = { Glyph(if (live || connecting) R.drawable.ic_stop else R.drawable.ic_cursor, size = 20) },
                     onClick = { shortcuts = false; showControls() })
             }
@@ -197,16 +197,16 @@ private fun NimbusButton(
 @Composable
 private fun HowItWorks(skydive: Boolean, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, containerColor = Color.White, titleContentColor = Ink,
-        title = { Text("How it works", fontWeight = FontWeight.Bold) },
+        title = { Text("Как это работает", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Hint(R.drawable.ic_mic, "Pick a mode, tap Nimbus and say “Open Clock”.")
-                Hint(R.drawable.ic_keyboard, "Hold Nimbus on Home to type or see shortcuts.")
-                Hint(R.drawable.ic_stop, if (skydive) "Use Stop on the Skydive bar to end sharing."
-                    else "Tap the floating cloud to pause or stop.")
+                Hint(R.drawable.ic_mic, "Выберите режим, нажмите на Нимб и скажите «Открой часы».")
+                Hint(R.drawable.ic_keyboard, "Удерживайте Нимб на главном экране, чтобы ввести команду или открыть быстрые команды.")
+                Hint(R.drawable.ic_stop, if (skydive) "Нажмите «Остановить» на панели Skydive, чтобы завершить передачу."
+                    else "Нажмите на плавающий значок, чтобы приостановить или остановить работу.")
             }
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text("Got it") } })
+        confirmButton = { TextButton(onClick = dismiss) { Text("Понятно") } })
 }
 
 @Composable
