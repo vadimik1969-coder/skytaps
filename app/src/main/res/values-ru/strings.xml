@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">Скайтапс</string>
-    <string name="service_description">Скайтапс читает элементы управления, переходит по экранам, нажимает кнопки и вводит текст в других приложениях. Подключённые задачи передают выбранному сервису видимые подписи элементов. При включённой передаче изображений в сеансах также отправляются снимки экрана. Нажмите на Нимб, чтобы остановить работу.</string>
+    <string name="service_description">Скайтапс распознаёт элементы управления, переходит по экранам, нажимает кнопки и вводит текст в других приложениях. При подключении к сервису ему передаются видимые подписи элементов. Если включена передача изображений, во время сеанса также отправляются снимки экрана. Нажмите на Нимб, чтобы остановить работу.</string>
     <string name="skydive_card_title">ChatGPT Skydive</string>
     <string name="skydive_sign_in">Войти через ChatGPT</string>
-    <string name="skydive_signing_in">Переход в браузер…</string>
-    <string name="skydive_checking">Проверка входа…</string>
+    <string name="skydive_signing_in">Открываем браузер…</string>
+    <string name="skydive_checking">Проверяем вход…</string>
     <string name="skydive_signed_in_toast">Вход через ChatGPT выполнен</string>
     <string name="skydive_stop">Остановить</string>
     <string name="skydive_connecting">Подключение…</string>
@@ -32,8 +32,8 @@
     <string name="skydive_tile">Skydive</string>
     <string name="skydive_no_access">Для этой учётной записи ChatGPT функция Skydive пока недоступна.</string>
     <string name="skydive_error_sign_in_first">Сначала войдите в ChatGPT в приложении Скайтапс</string>
-    <string name="skydive_error_accessibility">Включите службу специальных возможностей Скайтапс для использования Skydive</string>
-    <string name="skydive_error_microphone">Для Skydive нужен доступ к микрофону</string>
+    <string name="skydive_error_accessibility">Включите специальные возможности Скайтапс для использования Skydive</string>
+    <string name="skydive_error_microphone">Для Skydive необходим доступ к микрофону</string>
     <string name="skydive_error_generic">Не удалось запустить Skydive</string>
     <string name="skydive_error_connection">Соединение с ChatGPT потеряно</string>
     <string name="skydive_error_share_stopped">Передача экрана остановлена</string>
