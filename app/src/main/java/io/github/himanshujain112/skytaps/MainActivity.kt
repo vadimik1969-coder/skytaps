@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
         var picker by rememberSaveable { mutableStateOf(false) }
         val englishDownloaded by account.app.speech.englishAvailable.collectAsStateWithLifecycle()
         val russianDownloaded by account.app.speech.russianAvailable.collectAsStateWithLifecycle()
+        val speechLanguage by account.app.planner.speechLanguage.collectAsStateWithLifecycle()
         val russianLocal = account.app.planner.localSpeechIsRussian()
         val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
