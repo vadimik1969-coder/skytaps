@@ -38,7 +38,7 @@ internal data class Item(
     val fieldValue: String? = null, val link: Boolean = false,
     val directions: String = "", val longClickable: Boolean = false, val row: Int? = null,
     // Labels of custom accessibility actions, such as a launcher's "Remove" or "Uninstall".
-    val actions: List<String> = emptyList()
+    val actions: List<String> = emptyList(), val role: String = "", val enabled: Boolean = true
 )
 
 internal data class Screen(val app: String, val window: Int, val items: List<Item>) {
@@ -295,7 +295,9 @@ internal fun Screen.observation(): JSONObject {
     items.forEachIndexed { i, item ->
         nodes.put(JSONObject().put("id", i).put("label", item.label)
             .put("tap", item.clickable).put("edit", item.editable)
-            .put("scroll", item.scrollable).put("state", item.state).apply {
+            .put("scroll", item.scrollable).put("state", item.state)
+            .put("enabled", item.enabled).apply {
+                if (item.role.isNotBlank()) put("role", item.role)
                 if (isSearchField(item)) put("search", true)
                 if (item.link) put("link", true)
                 if (item.longClickable) put("hold", true)
