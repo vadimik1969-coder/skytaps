@@ -16,6 +16,27 @@ private val launcherAliases = mapOf(
     "com.whatsapp" to listOf("whatsapp", "whats app")
 )
 // Persian names for common apps, so "اینستاگرام رو باز کن" resolves like "open Instagram".
+// Common Russian names for installed apps; these stay entirely on-device.
+private val russianAliases = mapOf(
+    "com.whatsapp" to listOf("ватсап", "ватс ап", "вотсап"),
+    "org.telegram.messenger" to listOf("телеграм", "телега"),
+    "com.android.settings" to listOf("настройки"),
+    "com.google.android.deskclock" to listOf("часы", "будильник"),
+    "com.google.android.GoogleCamera" to listOf("камера"),
+    "com.google.android.apps.photos" to listOf("фото", "галерея"),
+    "com.google.android.calendar" to listOf("календарь"),
+    "com.google.android.calculator" to listOf("калькулятор"),
+    "com.google.android.apps.messaging" to listOf("сообщения", "смс"),
+    "com.google.android.dialer" to listOf("телефон", "звонилка"),
+    "com.google.android.contacts" to listOf("контакты"),
+    "com.android.chrome" to listOf("хром", "гугл хром"),
+    "com.instagram.android" to listOf("инстаграм", "инста"),
+    "com.google.android.youtube" to listOf("ютуб", "ютюб"),
+    "com.android.vending" to listOf("плей маркет", "гугл плей"),
+    "com.google.android.apps.maps" to listOf("карты", "гугл карты"),
+    "com.google.android.gm" to listOf("почта", "джимейл", "гмейл"),
+    "com.google.android.googlequicksearchbox" to listOf("гугл", "поиск гугл")
+)
 private val persianAliases = mapOf(
     "com.whatsapp" to listOf("واتساپ", "واتس اپ"), "org.telegram.messenger" to listOf("تلگرام"),
     "com.android.settings" to listOf("تنظیمات"), "com.google.android.deskclock" to listOf("ساعت"),
@@ -28,7 +49,7 @@ private val persianAliases = mapOf(
     "com.google.android.apps.maps" to listOf("نقشه", "گوگل مپ"), "com.google.android.gm" to listOf("جیمیل"),
     "com.google.android.googlequicksearchbox" to listOf("گوگل")
 )
-private fun aliases(packageName: String) = launcherAliases[packageName].orEmpty() + persianAliases[packageName].orEmpty()
+private fun aliases(packageName: String) = launcherAliases[packageName].orEmpty() + persianAliases[packageName].orEmpty() + russianAliases[packageName].orEmpty()
 
 private val separators = Regex("[^\\p{L}\\p{N}]+")
 internal fun canonical(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
