@@ -94,11 +94,11 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download() {
+    fun download(russian: Boolean) {
         if (busy) return
         login = runRequest {
             progress = 0
-            try { app.speech.download { progress = it } } finally { progress = null }
+            try { app.speech.download(russian) { progress = it } } finally { progress = null }
         }
     }
 
@@ -242,7 +242,10 @@ class MainActivity : ComponentActivity() {
         val images by account.app.planner.images.collectAsStateWithLifecycle()
         var settings by rememberSaveable { mutableStateOf(false) }
         var picker by rememberSaveable { mutableStateOf(false) }
-        val downloaded by account.app.speech.available.collectAsStateWithLifecycle()
+        val englishDownloaded by account.app.speech.englishAvailable.collectAsStateWithLifecycle()
+        val russianDownloaded by account.app.speech.russianAvailable.collectAsStateWithLifecycle()
+        val russianLocal = account.app.planner.localSpeechIsRussian()
+        val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
         var consent by rememberSaveable { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
@@ -356,7 +359,8 @@ class MainActivity : ComponentActivity() {
         }, dismiss = { picker = false })
 
         if (consent) LiveConsent(
-            connection, downloaded, account.progress, account.message, account::download,
+            connection, downloaded, russianLocal, account.progress, account.message,
+            download = { account.download(russianLocal) },
             close = { account.cancel(); consent = false },
             begin = {
                 consent = false
