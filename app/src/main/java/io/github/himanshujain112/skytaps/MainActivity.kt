@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
         val russianLocal = when (speechLanguage) {
             SpeechLanguage.RUSSIAN -> true
             SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
-                java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)
+                androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.equals("ru", ignoreCase = true)
             else -> false
         }
         val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
