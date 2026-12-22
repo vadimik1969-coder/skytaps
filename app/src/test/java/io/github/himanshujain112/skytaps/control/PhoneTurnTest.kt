@@ -39,6 +39,33 @@ class PhoneTurnTest {
         assertThrows(UserNotice::class.java) { turn.consume(action(second), screen) }
     }
 
+    @Test fun screenshotCoordinatesRequireAndConsumeTheLatestObservation() {
+        turn.begin()
+        val first = revision()
+        val point = JSONObject().put("action", "tap_point").put("revision", first).put("x", 500).put("y", 500)
+        turn.consumePoint(point, screen, turn.epoch)
+        assertThrows(UserNotice::class.java) { turn.consumePoint(point, screen, turn.epoch) }
+
+        val second = revision()
+        val nextPoint = JSONObject(point.toString()).put("revision", second)
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(nextPoint, screen.copy(window = 2), turn.epoch)
+        }
+        assertThrows(UserNotice::class.java) { turn.consumePoint(nextPoint, screen, turn.epoch) }
+    }
+
+    @Test fun screenshotCoordinateActionsCountTowardTheSameStepBudget() {
+        turn.begin()
+        repeat(PhoneService.STEP_BUDGET) {
+            val id = revision()
+            turn.consumePoint(JSONObject().put("revision", id), screen, turn.epoch)
+        }
+        val last = revision()
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(JSONObject().put("revision", last), screen, turn.epoch)
+        }
+    }
+
     @Test fun interruptionInvalidatesEvenAnIdenticalScreen() {
         turn.begin()
         val firstTurn = turn.epoch
