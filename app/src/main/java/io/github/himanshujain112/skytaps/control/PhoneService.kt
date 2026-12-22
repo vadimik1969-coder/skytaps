@@ -490,12 +490,8 @@ class PhoneService : AccessibilityService() {
                 isAffirmative(text) -> {
                     voiceTrace("voice approval granted")
                     spokeSinceQuestion = true
-                    // Gemini Live owns the conversation and must issue the confirm tool call.
-                    // Other voice modes keep their existing local approval path.
-                    if (planner.mode.value != Mode.GEMINI_LIVE) {
-                        runApproved(pending)
-                        return
-                    }
+                    runApproved(pending)
+                    return
                 }
                 isNegative(text) -> {
                     voiceApproval = null
@@ -509,10 +505,6 @@ class PhoneService : AccessibilityService() {
         }
         if (planner.mode.value == Mode.GEMINI_LIVE) {
             chatApproval.heard(text) { runCatching { readScreen().view }.getOrNull() }
-            // The transcript is already delivered to Gemini Live by RealtimeEvents.heard().
-            // Do not start a parallel local executor or visual planner for the same utterance.
-            // Gemini selects the tool; PhoneService.tool() remains the sole guarded executor.
-            return
         }
         val plan = if (chatApproval.wantsVisibleDraft) listOf(Step(Kind.SEND_DRAFT))
             else conversation.resolve(text, activePackage).orEmpty()
