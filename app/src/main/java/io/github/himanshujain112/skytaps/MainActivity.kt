@@ -245,7 +245,12 @@ class MainActivity : ComponentActivity() {
         val englishDownloaded by account.app.speech.englishAvailable.collectAsStateWithLifecycle()
         val russianDownloaded by account.app.speech.russianAvailable.collectAsStateWithLifecycle()
         val speechLanguage by account.app.planner.speechLanguage.collectAsStateWithLifecycle()
-        val russianLocal = account.app.planner.localSpeechIsRussian()
+        val russianLocal = when (speechLanguage) {
+            SpeechLanguage.RUSSIAN -> true
+            SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
+                java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)
+            else -> false
+        }
         val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
         var consent by rememberSaveable { mutableStateOf(false) }
