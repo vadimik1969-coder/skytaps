@@ -1,5 +1,6 @@
 package io.github.himanshujain112.skytaps.ui
 
+import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,12 +26,14 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.OpenAiVoice
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.R
+import io.github.himanshujain112.skytaps.shareVoiceTrace
 
 @Composable
 fun SettingsScreen(access: Access, connection: Connection, back: () -> Unit) {
     BackHandler(onBack = back)
     val context = LocalContext.current
     val version = remember { context.installedVersion() }
+    val diagnosticBuild = remember { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Glyph(R.drawable.ic_back, Ink, label = "Back") }
@@ -41,6 +44,13 @@ fun SettingsScreen(access: Access, connection: Connection, back: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ModeSettings(connection)
             AssistantSettings()
+            if (diagnosticBuild) Panel {
+                Text("Диагностика SkyTaps", fontWeight = FontWeight.SemiBold)
+                Body("Журнал содержит этапы работы и время выполнения. Личные фразы, содержимое экрана и снимки не сохраняются.")
+                Primary("Отправить журнал диагностики", enabled = true, icon = null) {
+                    runCatching { context.shareVoiceTrace() }
+                }
+            }
             Text("Разрешения", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Permissions(access)
             Panel { UpdatePreference() }
