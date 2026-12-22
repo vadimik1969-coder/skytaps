@@ -125,7 +125,7 @@ class VoiceStartActivity : Activity() {
 
     private fun missing(app: Skytaps, mode: Mode): String? {
         val configured = when (mode.provider) {
-            Provider.LOCAL -> app.speech.available.value
+            Provider.LOCAL -> if (app.planner.localSpeechIsRussian()) app.speech.russianAvailable.value else app.speech.englishAvailable.value
             Provider.GEMINI -> app.gemini.configured.value
             Provider.OPENAI -> app.chat.configured.value
             Provider.COMPAT -> app.compat.configured.value
