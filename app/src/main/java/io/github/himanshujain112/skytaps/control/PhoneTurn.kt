@@ -141,7 +141,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
         check(expected)
         val last = snapshot
         snapshot = null
-        if (last == null || last != screen || arguments.optInt("revision", -1) != revision)
+        if (last == null || last != screen || arguments.index("revision") != revision)
             throw UserNotice("This view changed or was already used. Observe again.")
         if (++count > PhoneService.STEP_BUDGET)
             throw UserNotice("${PhoneService.STEP_BUDGET} steps reached. Wait for another command.")
