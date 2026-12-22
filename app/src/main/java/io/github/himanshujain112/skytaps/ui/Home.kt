@@ -211,7 +211,7 @@ private fun HowItWorks(skydive: Boolean, dismiss: () -> Unit) {
 
 @Composable
 fun LiveConsent(
-    connection: Connection, downloaded: Boolean, progress: Int?, error: String?,
+    connection: Connection, downloaded: Boolean, russianLocal: Boolean, progress: Int?, error: String?,
     download: () -> Unit, close: () -> Unit, begin: () -> Unit
 ) {
     val provider = connection.provider
@@ -224,7 +224,9 @@ fun LiveConsent(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (provider) {
-                    Provider.LOCAL -> "Нимб непрерывно распознаёт английскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
+                    Provider.LOCAL -> if (russianLocal)
+                        "Нимб распознаёт русскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
+                        else "Нимб распознаёт английскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
                     Provider.OPENAI -> "${connection.mode.title}: звук с микрофона передаётся OpenAI, ответы озвучиваются. Для управления телефоном используются подписи элементов экрана. Возможна оплата API."
                     Provider.COMPAT -> "Нимб распознаёт вашу речь средствами телефона и озвучивает ответы. Запросы, подписи элементов экрана и снимки отправляются выбранному вами сервису. Возможна оплата API."
                     Provider.GEMINI -> "${connection.mode.title}: звук с микрофона и подписи элементов экрана передаются Google. Нимб отвечает на языке, на котором вы говорите. Gemini может сохранять контекст сеанса для повторного подключения. Возможна оплата API."
@@ -239,7 +241,9 @@ fun LiveConsent(
                 if (provider == Provider.GEMINI && connection.images && connection.vision.model != null)
                     Text("${connection.vision.title} также получает подходящие снимки экрана и команды для планирования действий. Возможна дополнительная оплата.")
                 Text("Голоса поблизости могут запускать задачи. Обычные действия выполняются автоматически. Перед оплатой, отправкой сообщений и изменением учётных записей Нимб запрашивает голосовое подтверждение. Скажите «останови прослушивание», чтобы завершить сеанс.")
-                if (needsModel && progress == null) Text("Для локального распознавания необходимо один раз загрузить английскую модель Vosk (40 МБ). Русская офлайн-модель пока не подключена.")
+                if (needsModel && progress == null) Text(if (russianLocal)
+                    "Для локального распознавания русского языка необходимо один раз загрузить русскую модель Vosk (около 45 МБ). Аудио останется на телефоне."
+                    else "Для локального распознавания английского языка необходимо один раз загрузить английскую модель Vosk (около 40 МБ). Аудио останется на телефоне.")
                 if (progress != null) {
                     LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
                     Text("Загрузка модели распознавания речи · $progress%")
