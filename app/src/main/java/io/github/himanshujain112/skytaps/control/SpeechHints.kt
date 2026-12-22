@@ -31,9 +31,17 @@ internal class SpeechHints(private val apps: List<AppName>) {
         }).toString()
     }
 
+    private val russianCommands = listOf(
+        "открой", "запусти", "перейди в", "нажми", "нажми на", "выбери",
+        "введи", "введи текст", "найди", "поищи", "назад", "домой",
+        "на главный экран", "покажи последние приложения", "последние приложения",
+        "прокрути вниз", "прокрути вверх", "пролистай вниз", "пролистай вверх",
+        "открой новую вкладку", "создай новую вкладку", "отмена", "отмени"
+    )
+
     // Android's recognizer may use a server. Only supply installed apps to its on-device variant.
     fun phrases(onDevice: Boolean) = ArrayList(
-        (commands.dropLast(1) + (if (onDevice) labels else emptyList()).plus(vocabulary)
+        (commands.dropLast(1) + russianCommands + (if (onDevice) labels else emptyList()).plus(vocabulary)
             .distinct().map { "open $it" }).take(120)
     )
 
