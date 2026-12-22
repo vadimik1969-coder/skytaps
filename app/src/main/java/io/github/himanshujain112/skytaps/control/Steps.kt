@@ -100,7 +100,8 @@ private fun russianCommand(command: String): String {
 }
 
 internal fun localCommand(command: String): Step? {
-    val clean = command.trim()
+    val normalized = russianCommand(command)
+    val clean = normalized.trim()
         .replaceFirst(Regex("^(?:(?:hey )?nimbus[, ]+)?(?:(?:can|could|would) you )?(?:please )?", RegexOption.IGNORE_CASE), "")
     if (clean.startsWith("type ", true) || clean.startsWith("enter text ", true)) {
         val text = clean.substringAfter(' ').let { if (clean.startsWith("type ", true)) it else it.substringAfter(' ') }.trim()
