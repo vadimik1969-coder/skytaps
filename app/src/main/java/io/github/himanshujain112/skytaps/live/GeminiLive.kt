@@ -226,7 +226,16 @@ internal class GeminiLive(
                 }
                 "ACTIVITY_END" -> {
                     speaking = false
-                    finishInput()
+                    // Gemini's final input transcription can arrive just after VAD ends.
+                    // Give it a short window to complete the same utterance; otherwise the
+                    // partial transcript could be dispatched and the final transcript could
+                    // start a second phone action (for example, tapping the same key twice).
+                    finish?.cancel()
+                    finish = scope.launch {
+                        delay(650)
+                        finish = null
+                        finishInput()
+                    }
                 }
             }
             message.optJSONObject("serverContent")?.let { content ->
