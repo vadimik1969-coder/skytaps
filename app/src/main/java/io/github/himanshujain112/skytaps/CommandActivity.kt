@@ -71,7 +71,6 @@ class CommandActivity : ComponentActivity() {
         val focus = remember { FocusRequester() }
         val planner = (application as Skytaps).planner
         val provider = planner.selected.collectAsState().value
-        val speechLanguage = planner.speechLanguage.collectAsState().value
         LaunchedEffect(Unit) {
             if (voice) listen() else focus.requestFocus()
         }
@@ -160,7 +159,7 @@ class CommandActivity : ComponentActivity() {
                 if (speech !== recognizer) return@launch
                 val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage.resolve() ?: java.util.Locale.getDefault().toLanguageTag())
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, (application as Skytaps).planner.speechLanguage.value.resolve() ?: java.util.Locale.getDefault().toLanguageTag())
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 if (Build.VERSION.SDK_INT >= 33) {
                     request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints.phrases(onDevice))
