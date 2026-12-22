@@ -86,6 +86,12 @@ class Planner(private val app: Skytaps) {
         it.name == preferences.getString("speech-language", null)
     } ?: SpeechLanguage.AUTO)
     val speechLanguage = language.asStateFlow()
+    fun localSpeechIsRussian(): Boolean = when (language.value) {
+        SpeechLanguage.RUSSIAN -> true
+        SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
+            java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)
+        else -> false
+    }
     fun chooseLanguage(value: SpeechLanguage) {
         if (value != language.value) ListeningService.stop()
         preferences.edit { putString("speech-language", value.name) }
