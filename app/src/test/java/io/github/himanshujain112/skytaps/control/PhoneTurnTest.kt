@@ -23,6 +23,16 @@ class PhoneTurnTest {
     }
     private fun action(id: Int) = JSONObject().put("revision", id).put("action", "tap").put("target", 0)
 
+    @Test fun observationsExposeControlRoleAndEnabledState() {
+        val described = Screen("test.app", 1, listOf(
+            Item("Save", false, false, false, "0 0 10 10", "save", role = "button"),
+            Item("Unavailable", false, false, false, "0 10 10 20", "disabled", enabled = false)
+        )).observation().getJSONArray("controls")
+        assertEquals("button", described.getJSONObject(0).getString("role"))
+        assertTrue(described.getJSONObject(0).getBoolean("enabled"))
+        assertFalse(described.getJSONObject(1).getBoolean("enabled"))
+    }
+
     @Test fun aModelCannotStartItsOwnTask() {
         assertThrows(UserNotice::class.java) { revision() }
         turn.begin()
