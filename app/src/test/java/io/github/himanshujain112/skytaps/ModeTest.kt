@@ -18,7 +18,7 @@ class ModeTest {
                 (mode.gemini ?: GeminiVoice.DUPLEX).name,
                 skydive = mode == Mode.SKYDIVE
             )
-            assertEquals(mode, restored)
+            assertEquals(if (mode == Mode.DUPLEX) Mode.GEMINI_LIVE else mode, restored)
         }
     }
 

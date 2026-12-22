@@ -33,7 +33,7 @@ enum class Mode(
                 Provider.COMPAT.name -> COMPAT
                 Provider.GEMINI.name -> when (gemini) {
                     null, GeminiVoice.LIVE.name -> GEMINI_LIVE
-                    GeminiVoice.DUPLEX.name -> DUPLEX
+                    GeminiVoice.DUPLEX.name -> GEMINI_LIVE
                     else -> LOCAL
                 }
                 else -> LOCAL
