@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity() {
         if (disclosure) AlertDialog(
             onDismissRequest = { disclosure = false },
             title = { Text("Разрешить управление телефоном?") },
-            text = { Text("Skytaps uses Accessibility to read controls in other apps, tap, scroll and type. Routine actions run automatically.\n\nConnected tasks can send your request, app name and visible labels to OpenAI or Google. Screen sharing requires your approval. Images may include private messages.\n\nTo agree, continue and turn on Skytaps in Accessibility settings. You can turn it off there at any time.") },
+            text = { Text("Скайтапс использует специальные возможности Android, чтобы распознавать элементы управления в других приложениях, нажимать кнопки, прокручивать экраны и вводить текст. Обычные действия выполняются автоматически.\n\nПри подключении к внешним сервисам им могут передаваться ваш запрос, название приложения и видимые подписи элементов. При демонстрации экрана изображения отправляются только с вашего разрешения и могут содержать личные сообщения.\n\nЧтобы согласиться, продолжите и включите Скайтапс в настройках специальных возможностей. В любой момент вы сможете отключить его там.") },
             confirmButton = {
                 TextButton(onClick = { disclosure = false; open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
                     Text("Согласиться и продолжить")
