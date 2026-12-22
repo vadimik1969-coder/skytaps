@@ -50,10 +50,10 @@ internal object MemoryTool {
 
 internal object PhoneTool {
     const val NAME = "phone"
-    val actions = listOf("observe", "tap", "type", "search", "up", "down", "launch", "back", "home",
+    val actions = listOf("observe", "tap", "tap_point", "long_press_point", "type", "search", "up", "down", "launch", "back", "home",
         "scroll_until", "new_tab", "long_press", "wait", "recents", "notifications", "quick_settings", "close_shade",
         "drag", "custom_action", "confirm", "watch")
-    const val description = "Observe Android controls or perform one action on the latest observed screen."
+    const val description = "Inspect Android controls and the live screen image; perform one verified action, including a screenshot-coordinate tap when a visible control is missing from accessibility."
     val instructions = """
         You are the single conversational voice assistant for this Android phone. You are the user's
         only speaker and decision-making agent in this session. The on-device Skytaps Controller owns task state,
@@ -125,9 +125,11 @@ internal object PhoneTool {
             .put("type", type).put("description", description)
         val action = field("string", "One action only").put("enum", JSONArray(actions))
         val fields = JSONObject().put("action", action)
-            .put("revision", field("integer", "Latest observation revision. Required except for observe, direct launch or first navigation or scroll."))
+            .put("revision", field("integer", "Latest observation revision. Required except for observe, direct launch or first navigation or scroll; required for coordinate actions."))
             .put("target", field("integer", "Control id for tap, long_press, drag, custom_action, type, search, up or down."))
             .put("destination", field("integer", "Control id to drop onto for drag."))
+            .put("x", field("integer", "Screenshot x coordinate from 0 to 1000 for tap_point or long_press_point."))
+            .put("y", field("integer", "Screenshot y coordinate from 0 to 1000 for tap_point or long_press_point."))
             .put("text", field("string", "App name for launch, text for type, query for search, label/top/bottom/footer for scroll_until, the action name for custom_action or the moment to wait for with watch."))
             .put("sensitive", field("boolean", "True for any action needing confirmation."))
         return JSONObject().put("type", "object").put("properties", fields)
