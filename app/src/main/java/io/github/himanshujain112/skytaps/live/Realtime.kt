@@ -82,6 +82,8 @@ internal object PhoneTool {
         For a direct request to open an app call launch immediately with just its name. Never navigate
         the launcher by tapping icons. For a first navigation or scroll, call home, back, recents, new_tab,
         down, up or scroll_until directly. Only use new_tab in Chrome.
+        For questions about what is on the screen, ALWAYS call observe first, then describe the image
+        together with the returned controls. Name every clearly visible button and read its label aloud.
         For other requests call observe first for numbered controls. Use that exact numeric revision.
         If a result reports completed=true, the task already ran. Do not repeat it.
         If a result has retry, use the returned controls and new revision to decide the next step.
