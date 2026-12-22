@@ -187,3 +187,5 @@ jobs:
           set -euo pipefail
           [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
           gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false --latest
+
+# CI trigger: verify the Russian-localization branch on GitHub Actions.
