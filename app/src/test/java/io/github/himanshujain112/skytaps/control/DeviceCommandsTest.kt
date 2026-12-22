@@ -33,6 +33,16 @@ class DeviceCommandsTest {
         assertNull(deviceCommand("what is a status bar"))
     }
 
+    @Test fun russianVoskGrammarUsesRussianCommandsAndTargets() {
+        val hints = SpeechHints(emptyList())
+        val russian = hints.grammarFor(true)
+        val english = hints.grammarFor(false)
+        assertTrue(russian.contains("открой настройки"))
+        assertTrue(russian.contains("прокрути вниз"))
+        assertFalse(english.contains("открой настройки"))
+        assertTrue(english.contains("open settings"))
+    }
+
     @Test fun explicitRussianCommandsMapToExistingSafeActions() {
         assertEquals(Kind.BACK, localCommand("Назад")?.kind)
         assertEquals(Kind.HOME, localCommand("На главный экран")?.kind)
