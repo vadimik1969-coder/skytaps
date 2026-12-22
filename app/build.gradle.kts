@@ -17,6 +17,24 @@ android {
         versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0"
     }
 
+    // CI debug builds are a separate, stable-signature test app. They can be installed
+    // beside the production package and updated in place across GitHub Actions runs.
+    signingConfigs {
+        create("stableDebug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
