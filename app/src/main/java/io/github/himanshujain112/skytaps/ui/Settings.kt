@@ -1,5 +1,6 @@
 package io.github.himanshujain112.skytaps.ui
 
+import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,28 +26,37 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.OpenAiVoice
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.R
+import io.github.himanshujain112.skytaps.shareVoiceTrace
 
 @Composable
 fun SettingsScreen(access: Access, connection: Connection, back: () -> Unit) {
     BackHandler(onBack = back)
     val context = LocalContext.current
     val version = remember { context.installedVersion() }
+    val diagnosticBuild = remember { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Glyph(R.drawable.ic_back, Ink, label = "Back") }
-            Text("Settings", Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Настройки", Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
             Text("v$version", fontSize = 13.sp, color = Subtle)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ModeSettings(connection)
             AssistantSettings()
-            Text("Permissions", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (diagnosticBuild) Panel {
+                Text("Диагностика SkyTaps", fontWeight = FontWeight.SemiBold)
+                Body("Журнал содержит этапы работы и время выполнения. Личные фразы, содержимое экрана и снимки не сохраняются.")
+                Primary("Отправить журнал диагностики", enabled = true, icon = null) {
+                    runCatching { context.shareVoiceTrace() }
+                }
+            }
+            Text("Разрешения", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Permissions(access)
             Panel { UpdatePreference() }
             connection.disconnectPreviousLogin?.let { disconnect ->
                 TextButton(onClick = disconnect, enabled = !connection.busy) {
-                    Text("Disconnect previous ChatGPT login")
+                    Text("Отключить предыдущий вход ChatGPT")
                 }
             }
             OpenSourceLicenses()
@@ -62,7 +72,7 @@ fun ModeSettings(connection: Connection) {
         Spacer(Modifier.height(12.dp))
         if (connection.mode == Mode.SKYDIVE) SkydiveSettings(connection)
         else when (connection.provider) {
-            Provider.LOCAL -> Body("Speech stays on this phone. Try “Open Clock” or “Go home”.")
+            Provider.LOCAL -> Body("Распознавание речи выполняется на этом телефоне. Попробуйте команды «Открой часы» или «На главный экран».")
             Provider.OPENAI, Provider.GEMINI -> ApiSettings(connection)
             Provider.COMPAT -> CompatSettings(connection)
         }
@@ -79,29 +89,29 @@ fun ModeSettings(connection: Connection) {
 private fun ApiSettings(connection: Connection) {
     val openAI = connection.provider == Provider.OPENAI
     val company = if (openAI) "OpenAI" else "Google"
-    Body("$company receives live audio and visible screen labels. API charges apply.")
+    Body("$company получает аудио в реальном времени и видимые подписи на экране. Возможна оплата по тарифам API.")
     if (connection.mode.gemini == GeminiVoice.DUPLEX)
-        Body("Duplex listens while replying. Connected time, including silence, and reasoning can cost extra.")
+        Body("Режим Duplex продолжает слушать во время ответа. Оплата может взиматься за всё время соединения, включая паузы, и за обработку запросов.")
     if (connection.mode.openAi == OpenAiVoice.LIVE)
-        Body("Phone actions use a separate Responses model. Both models can incur charges.")
+        Body("Для действий на телефоне используется отдельная модель Responses. Оплата может взиматься за обе модели.")
     ApiKey(connection)
     if (!openAI) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Speak replies", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("Озвучивать ответы", Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Switch(connection.speak, onCheckedChange = connection.setSpeak)
         }
-        Text("On by default for hands-free use. Muting playback does not reduce audio charges.",
+        Text("По умолчанию включено для работы без рук. Отключение звука не уменьшает стоимость обработки аудио.",
             color = Subtle, fontSize = 13.sp)
     }
     if (!openAI || connection.mode.openAi == OpenAiVoice.REALTIME) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Share screen images", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("Передавать снимки экрана", Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Switch(connection.images, onCheckedChange = connection.shareImages)
         }
-        Text("During live sessions only. Images can contain private information.",
+        Text("Только во время активных сеансов. На снимках может быть личная информация.",
             color = Subtle, fontSize = 13.sp)
         if (!openAI && connection.images) {
-            Text("Visual planning", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Text("Визуальное управление", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             GeminiVision.entries.forEach { choice ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(
                     selected = connection.vision == choice, enabled = !connection.busy,
@@ -112,7 +122,7 @@ private fun ApiSettings(connection: Connection) {
                     Text(choice.title, color = Ink, fontSize = 15.sp)
                 }
             }
-            Text("Computer Use sends eligible screenshots and commands to a separate Gemini model for complex tasks. Extra API charges apply.",
+            Text("Для сложных задач снимки экрана и команды передаются отдельной модели Gemini. Возможна дополнительная плата за API.",
                 color = Subtle, fontSize = 13.sp)
         }
     }
@@ -132,18 +142,18 @@ internal fun ChatGptSignIn(signIn: () -> Unit) {
 @Composable
 internal fun ApiKey(connection: Connection) {
     if (connection.configured) {
-        TextButton(onClick = { connection.key(connection.provider, "") }, enabled = !connection.busy) { Text("Remove API key") }
+        TextButton(onClick = { connection.key(connection.provider, "") }, enabled = !connection.busy) { Text("Удалить ключ API") }
     } else {
         val handler = LocalUriHandler.current
         val key = remember(connection.provider) { TextFieldState() }
         TextButton(onClick = {
             handler.openUri(if (connection.provider == Provider.OPENAI) "https://platform.openai.com/api-keys" else "https://aistudio.google.com/apikey")
-        }) { Text("Get an API key") }
+        }) { Text("Получить ключ API") }
         OutlinedSecureTextField(key, enabled = !connection.busy,
-            label = { Text("Your API key") }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Ваш ключ API") }, modifier = Modifier.fillMaxWidth(),
             textObfuscationMode = TextObfuscationMode.Hidden, shape = RoundedCornerShape(14.dp))
-        Text("Encrypted on this device", color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(vertical = 9.dp))
-        if (!connection.busy) Primary("Connect ${connection.provider.title}", enabled = key.text.isNotBlank(), icon = null) {
+        Text("Зашифровано на этом устройстве", color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(vertical = 9.dp))
+        if (!connection.busy) Primary("Подключить ${connection.provider.title}", enabled = key.text.isNotBlank(), icon = null) {
             connection.key(connection.provider, key.text.toString())
         }
     }

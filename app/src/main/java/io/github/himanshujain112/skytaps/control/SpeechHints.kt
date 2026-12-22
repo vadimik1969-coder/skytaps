@@ -24,16 +24,46 @@ internal class SpeechHints(private val apps: List<AppName>) {
         "click a pic", "snap a photo", "open the first chat", "play the video", "[unk]"
     )
 
-    val grammar: String by lazy {
-        val targets = (vocabulary + labels).distinct()
-        JSONArray(commands + listOf("open", "launch", "tap", "tap on").flatMap { verb ->
-            targets.map { "$verb $it" }
-        }).toString()
+    val grammar: String by lazy { grammarFor(false) }
+
+    /** Keep the Russian Vosk vocabulary in Russian; the English model cannot decode Cyrillic commands. */
+    fun grammarFor(russian: Boolean): String {
+        if (!russian) {
+            val targets = (vocabulary + labels).distinct()
+            return JSONArray(commands + listOf("open", "launch", "tap", "tap on").flatMap { verb ->
+                targets.map { "$verb $it" }
+            }).toString()
+        }
+        val russianTargets = listOf(
+            "настройки", "телеграм", "ватсап", "часы", "будильник", "камера", "фото",
+            "галерея", "календарь", "калькулятор", "сообщения", "смс", "телефон",
+            "контакты", "хром", "гугл хром", "инстаграм", "инста", "ютуб", "ютюб",
+            "плей маркет", "гугл плей", "карты", "гугл карты", "почта", "джимейл",
+            "браузер", "музыка", "файлы", "загрузки", "будильник", "таймер"
+        ) + apps.map { it.label.lowercase() }.filter { it.matches(Regex("[\\p{IsCyrillic} ]+")) }
+        val verbs = listOf("открой", "запусти", "перейди в", "нажми", "нажми на", "выбери")
+        val fixed = listOf(
+            "назад", "домой", "на главный экран", "последние приложения",
+            "покажи последние приложения", "прокрути вниз", "прокрути вверх",
+            "пролистай вниз", "пролистай вверх", "открой новую вкладку",
+            "создай новую вкладку", "отмена", "отмени", "останови прослушивание",
+            "останови", "введи текст", "введи", "найди", "поищи"
+        )
+        return JSONArray((fixed + verbs.flatMap { verb -> russianTargets.map { "$verb $it" } })
+            .distinct()).toString()
     }
+
+    private val russianCommands = listOf(
+        "открой", "запусти", "перейди в", "нажми", "нажми на", "выбери",
+        "введи", "введи текст", "найди", "поищи", "назад", "домой",
+        "на главный экран", "покажи последние приложения", "последние приложения",
+        "прокрути вниз", "прокрути вверх", "пролистай вниз", "пролистай вверх",
+        "открой новую вкладку", "создай новую вкладку", "отмена", "отмени"
+    )
 
     // Android's recognizer may use a server. Only supply installed apps to its on-device variant.
     fun phrases(onDevice: Boolean) = ArrayList(
-        (commands.dropLast(1) + (if (onDevice) labels else emptyList()).plus(vocabulary)
+        (commands.dropLast(1) + russianCommands + (if (onDevice) labels else emptyList()).plus(vocabulary)
             .distinct().map { "open $it" }).take(120)
     )
 

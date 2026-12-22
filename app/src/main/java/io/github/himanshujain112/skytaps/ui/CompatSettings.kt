@@ -58,25 +58,25 @@ fun CompatSettings(connection: Connection? = null) {
         }
     }
 
-    Body("Use any OpenAI-compatible API. Requests, screen labels and screenshots go to the address you enter. API charges may apply.")
+    Body("Используйте любой API, совместимый с OpenAI. Запросы, подписи элементов экрана и снимки отправляются на указанный вами адрес. Возможна оплата API.")
     OutlinedTextField(base, { base = it.take(300) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
         label = { Text("Base URL (https://…/v1)") }, shape = RoundedCornerShape(14.dp), enabled = !busy)
     OutlinedSecureTextField(key, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         label = { Text(if (client.keySaved) "API key (saved, enter to replace)" else "Your API key") },
         textObfuscationMode = TextObfuscationMode.Hidden, shape = RoundedCornerShape(14.dp))
     OutlinedTextField(model, { model = it.take(160) }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
-        label = { Text("Model ID") }, shape = RoundedCornerShape(14.dp), enabled = !busy)
-    Text("Encrypted on this device", color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+        label = { Text("Идентификатор модели") }, shape = RoundedCornerShape(14.dp), enabled = !busy)
+    Text("Зашифровано на этом устройстве", color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
     Row(Modifier.fillMaxWidth()) {
         TextButton(enabled = !busy && base.isNotBlank(), onClick = {
             run {
                 models = app.compat.models(base, key.text.toString())
-                if (models.isEmpty()) "No models listed. Enter the model ID yourself." else "${models.size} models found."
+                if (models.isEmpty()) "Список моделей не получен. Введите идентификатор модели вручную." else "Найдено моделей: ${models.size}."
             }
-        }) { Text("Find models") }
+        }) { Text("Найти модели") }
         TextButton(enabled = !busy && base.isNotBlank() && model.isNotBlank(), onClick = {
             run { app.compat.test(base, key.text.toString(), model) }
-        }) { Text("Test connection") }
+        }) { Text("Проверить соединение") }
     }
     if (models.isNotEmpty()) {
         val query = model.trim().lowercase()
@@ -92,7 +92,7 @@ fun CompatSettings(connection: Connection? = null) {
     status?.let { Text(it, color = if (it.startsWith("Connected") || it.endsWith("found.") || it == "Saved.") Subtle else Bad,
         modifier = Modifier.padding(vertical = 4.dp)) }
     val changed = base != savedBase || model != savedModel || key.text.isNotEmpty()
-    if (changed || !ready) Primary("Save", enabled = !busy && base.isNotBlank() && model.isNotBlank() &&
+    if (changed || !ready) Primary("Сохранить", enabled = !busy && base.isNotBlank() && model.isNotBlank() &&
         (client.keySaved || key.text.isNotBlank()), icon = null) {
         run {
             app.compat.save(base, key.text.toString(), model)
@@ -100,21 +100,21 @@ fun CompatSettings(connection: Connection? = null) {
             "Saved."
         }
     }
-    if (client.keySaved) TextButton(onClick = { run { app.compat.forget(); "API key removed." } }, enabled = !busy) {
-        Text("Remove API key")
+    if (client.keySaved) TextButton(onClick = { run { app.compat.forget(); "Ключ API удалён." } }, enabled = !busy) {
+        Text("Удалить ключ API")
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text("Faster replies from reasoning models", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Text("Ускорить ответы моделей с рассуждением", Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Switch(noThinking, onCheckedChange = client::setDisableThinking)
     }
-    Text("Optional. Asks the model to skip its thinking step (chat_template_kwargs). Turned off automatically if the API rejects it.",
+    Text("Необязательно. Просит модель пропустить этап рассуждения (chat_template_kwargs). Автоматически отключается, если API не поддерживает эту настройку.",
         color = Subtle, fontSize = 13.sp)
     if (connection != null) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Share screen images", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("Передавать снимки экрана", Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Switch(connection.images, onCheckedChange = connection.shareImages)
         }
-        Text("Lets the model see the screen. Needs a model that accepts images. Images can contain private information.",
+        Text("Позволяет модели видеть экран. Нужна модель с поддержкой изображений. На снимках может быть личная информация.",
             color = Subtle, fontSize = 13.sp)
     }
 }

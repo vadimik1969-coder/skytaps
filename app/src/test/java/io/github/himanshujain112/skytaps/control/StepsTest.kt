@@ -20,6 +20,15 @@ class StepsTest {
         assertNull(localCommand("tap"))
     }
 
+    @Test fun russianCompoundCommandsSplitOnlyAtExplicitActionBoundaries() {
+        assertEquals(listOf(Step(Kind.OPEN, text = "Калькулятор"), Step(Kind.TAP, text = "7")),
+            localSequence("Открой Калькулятор, затем нажми 7"))
+        assertEquals(listOf(Step(Kind.OPEN, text = "Часы"), Step(Kind.TAP, text = "Будильник")),
+            localSequence("Запусти Часы и нажми Будильник"))
+        assertEquals(listOf(Step(Kind.TAP, text = "Семь"), Step(Kind.TAP, text = "Плюс")),
+            localSequence("Нажми Семь, потом нажми Плюс"))
+    }
+
     @Test fun onlyUniqueVisibleControlsAreSelected() {
         val request = localCommand("Tap alarm")!!
         assertEquals(0, localTarget(request, screen)?.target)

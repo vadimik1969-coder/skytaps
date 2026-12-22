@@ -82,6 +82,7 @@ class GeminiLiveTest {
         assertEquals("op" to false, events.heard.receive())
         assertEquals("open" to false, events.heard.receive())
         assertEquals("open maps" to false, events.heard.receive())
+        delay(700)
         assertEquals("open maps" to true, events.heard.receive())
         socket.listener.onMessage(socket, """{"serverContent":{"outputTranscription":{"text":"Here"},
             "modelTurn":{"parts":[{"thought":true,"text":"hidden"},

@@ -159,7 +159,7 @@ class ListeningService : Service() {
                     .buffer(if (cloud) 100 else 50, BufferOverflow.DROP_OLDEST).produceIn(this)
                 try {
                     if (cloud) converse(app, phone, provider, images, audio.receiveAsFlow())
-                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), ready, transcript)
+                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), app.planner.localSpeechIsRussian(), ready, transcript)
                 } finally {
                     audio.cancel()
                 }
@@ -221,7 +221,10 @@ class ListeningService : Service() {
                     lastReply = ""
                     service.responseEnded()
                 }
-                override fun speechStarted() = service.speechStarted()
+                override fun speechStarted() {
+                    turns.speechStarted()
+                    service.speechStarted()
+                }
                 override fun reply(text: String) {
                     if (!answering) voiceTrace("assistant speaking")
                     answering = true
@@ -306,6 +309,7 @@ class ListeningService : Service() {
             }
             VoiceTurns.Event.Ignore -> Unit
             is VoiceTurns.Event.Preview -> {
+                if (buffered.isEmpty()) turns.speechStarted()
                 phone.listening(event.text)
                 if (event.text.isNotBlank() && buffered.isNotEmpty()) schedule(phone, 1200)
             }

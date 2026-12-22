@@ -94,11 +94,11 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download() {
+    fun download(russian: Boolean) {
         if (busy) return
         login = runRequest {
             progress = 0
-            try { app.speech.download { progress = it } } finally { progress = null }
+            try { app.speech.download(russian) { progress = it } } finally { progress = null }
         }
     }
 
@@ -140,7 +140,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
                             .addCategory(Intent.CATEGORY_BROWSABLE)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: ActivityNotFoundException) {
-                        throw UserNotice("No browser available for sign-in.")
+                        throw UserNotice("Не найден браузер для входа.")
                     }
                 }
             }
@@ -189,7 +189,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         } catch (e: UserNotice) {
             message = e.message
         } catch (_: Exception) {
-            message = "Could not connect. Check your network and try again."
+            message = "Не удалось подключиться. Проверьте интернет и повторите попытку."
         } finally {
             busy = false
         }
@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         try { startActivity(intent) } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No app available for this action.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Нет приложения для выполнения этого действия.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -242,7 +242,16 @@ class MainActivity : ComponentActivity() {
         val images by account.app.planner.images.collectAsStateWithLifecycle()
         var settings by rememberSaveable { mutableStateOf(false) }
         var picker by rememberSaveable { mutableStateOf(false) }
-        val downloaded by account.app.speech.available.collectAsStateWithLifecycle()
+        val englishDownloaded by account.app.speech.englishAvailable.collectAsStateWithLifecycle()
+        val russianDownloaded by account.app.speech.russianAvailable.collectAsStateWithLifecycle()
+        val speechLanguage by account.app.planner.speechLanguage.collectAsStateWithLifecycle()
+        val russianLocal = when (speechLanguage) {
+            SpeechLanguage.RUSSIAN -> true
+            SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
+                androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.equals("ru", ignoreCase = true)
+            else -> false
+        }
+        val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
         var consent by rememberSaveable { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
@@ -252,7 +261,7 @@ class MainActivity : ComponentActivity() {
                 ListeningService.start(this, projection)
             } catch (_: RuntimeException) {
                 opening = false
-                Toast.makeText(this, "Couldn't start the microphone. Check permissions.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Не удалось запустить микрофон. Проверьте разрешения.", Toast.LENGTH_LONG).show()
             }
         }
         // Live screen video keeps Android's standard screen-share consent; declining still starts voice.
@@ -356,7 +365,8 @@ class MainActivity : ComponentActivity() {
         }, dismiss = { picker = false })
 
         if (consent) LiveConsent(
-            connection, downloaded, account.progress, account.message, account::download,
+            connection, downloaded, russianLocal, account.progress, account.message,
+            download = { account.download(russianLocal) },
             close = { account.cancel(); consent = false },
             begin = {
                 consent = false
@@ -371,14 +381,14 @@ class MainActivity : ComponentActivity() {
 
         if (disclosure) AlertDialog(
             onDismissRequest = { disclosure = false },
-            title = { Text("Allow phone control?") },
-            text = { Text("Skytaps uses Accessibility to read controls in other apps, tap, scroll and type. Routine actions run automatically.\n\nConnected tasks can send your request, app name and visible labels to OpenAI or Google. Screen sharing requires your approval. Images may include private messages.\n\nTo agree, continue and turn on Skytaps in Accessibility settings. You can turn it off there at any time.") },
+            title = { Text("Разрешить управление телефоном?") },
+            text = { Text("Скайтапс использует специальные возможности Android, чтобы распознавать элементы управления в других приложениях, нажимать кнопки, прокручивать экраны и вводить текст. Обычные действия выполняются автоматически.\n\nПри подключении к внешним сервисам им могут передаваться ваш запрос, название приложения и видимые подписи элементов. При демонстрации экрана изображения отправляются только с вашего разрешения и могут содержать личные сообщения.\n\nЧтобы согласиться, продолжите и включите Скайтапс в настройках специальных возможностей. В любой момент вы сможете отключить его там.") },
             confirmButton = {
                 TextButton(onClick = { disclosure = false; open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                    Text("Agree and continue")
+                    Text("Согласиться и продолжить")
                 }
             },
-            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Отмена") } }
         )
     }
 }

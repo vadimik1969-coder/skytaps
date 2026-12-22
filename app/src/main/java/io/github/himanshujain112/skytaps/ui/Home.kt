@@ -70,10 +70,10 @@ internal fun Home(
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Brand() }
                 IconButton(onClick = { help = true }) {
-                    Glyph(R.drawable.ic_help, Ink, 23, "How it works")
+                    Glyph(R.drawable.ic_help, Ink, 23, "Как это работает")
                 }
                 IconButton(onClick = settings, modifier = Modifier.background(Color.White, CircleShape)) {
-                    Glyph(R.drawable.ic_tune, Ink, 22, "Settings")
+                    Glyph(R.drawable.ic_tune, Ink, 22, "Настройки")
                 }
             }
 
@@ -107,9 +107,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
     Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!tight) {
             Text(when {
-                live -> "Skydive is live"
-                connecting -> "Connecting…"
-                else -> "How can I help?"
+                live -> "Skydive запущен"
+                connecting -> "Подключение…"
+                else -> "Чем могу помочь?"
             }, color = Ink, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp,
                 autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = if (compact) 27.sp else 35.sp),
                 maxLines = 1, textAlign = TextAlign.Center)
@@ -117,9 +117,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
         }
         if (error != null) SkydiveStatus(error)
         else Text(buildAnnotatedString {
-            if (live || connecting) append(if (tight) "Skydive" else "Tap Nimbus to return to your session.")
+            if (live || connecting) append(if (tight) "Skydive" else "Нажмите на Нимб, чтобы вернуться к сеансу.")
             else {
-                append(if (tight) "Say " else "Tap Nimbus and say ")
+                append(if (tight) "Say " else  "Нажмите на Нимб и скажите ")
                 withStyle(SpanStyle(color = Purple, fontWeight = FontWeight.SemiBold)) {
                     append("“Open\u00A0Clock”")
                 }
@@ -133,9 +133,9 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
 private fun StartActions(connection: Connection, enabled: Boolean, active: Boolean, tight: Boolean, start: () -> Unit) {
     val shape = RoundedCornerShape(21.dp)
     val label = when {
-        active -> if (tight) "Return" else "Return to session"
-        tight -> "Start"
-        else -> "Start automating"
+        active -> if (tight) "Вернуться" else "Вернуться к сеансу"
+        tight -> "Начать"
+        else -> "Начать управление"
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Button(onClick = start, enabled = enabled, shape = shape,
@@ -173,20 +173,20 @@ private fun NimbusButton(
         Box(Modifier.fillMaxSize(.62f).clip(CircleShape)
             .semantics { contentDescription = "Nimbus" }
             .combinedClickable(enabled = enabled, role = Role.Button,
-                onClickLabel = if (live || connecting) "Return to Skydive" else "Start with Nimbus",
-                onLongClickLabel = "Nimbus shortcuts", onLongClick = { shortcuts = true },
+                onClickLabel = if (live || connecting) "Вернуться в Skydive" else "Запустить Нимб",
+                onLongClickLabel = "Быстрые команды Нимба", onLongClick = { shortcuts = true },
                 onClick = start)) {
             AndroidView(factory = { NimbusView(it) }, modifier = Modifier.fillMaxSize())
             DropdownMenu(expanded = shortcuts, onDismissRequest = { shortcuts = false }) {
                 if (!skydive) DropdownMenuItem(
-                    text = { Text("Speak once") }, leadingIcon = { Glyph(R.drawable.ic_mic, size = 20) },
+                    text = { Text("Сказать команду") }, leadingIcon = { Glyph(R.drawable.ic_mic, size = 20) },
                     onClick = { shortcuts = false; command(true) })
                 DropdownMenuItem(
-                    text = { Text(if (skydive && !live) "Type locally" else "Type a command") },
+                    text = { Text(if (skydive && !live) "Ввести текст" else "Ввести команду") },
                     leadingIcon = { Glyph(R.drawable.ic_keyboard, size = 20) }, enabled = !connecting,
                     onClick = { shortcuts = false; command(false) })
                 DropdownMenuItem(
-                    text = { Text(if (live || connecting) "Stop Skydive" else "Show Nimbus") },
+                    text = { Text(if (live || connecting) "Остановить Skydive" else "Показать Нимб") },
                     leadingIcon = { Glyph(if (live || connecting) R.drawable.ic_stop else R.drawable.ic_cursor, size = 20) },
                     onClick = { shortcuts = false; showControls() })
             }
@@ -197,21 +197,21 @@ private fun NimbusButton(
 @Composable
 private fun HowItWorks(skydive: Boolean, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, containerColor = Color.White, titleContentColor = Ink,
-        title = { Text("How it works", fontWeight = FontWeight.Bold) },
+        title = { Text("Как это работает", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Hint(R.drawable.ic_mic, "Pick a mode, tap Nimbus and say “Open Clock”.")
-                Hint(R.drawable.ic_keyboard, "Hold Nimbus on Home to type or see shortcuts.")
-                Hint(R.drawable.ic_stop, if (skydive) "Use Stop on the Skydive bar to end sharing."
-                    else "Tap the floating cloud to pause or stop.")
+                Hint(R.drawable.ic_mic, "Выберите режим, нажмите на Нимб и скажите «Открой часы».")
+                Hint(R.drawable.ic_keyboard, "Удерживайте Нимб на главном экране, чтобы ввести команду или открыть быстрые команды.")
+                Hint(R.drawable.ic_stop, if (skydive) "Нажмите «Остановить» на панели Skydive, чтобы завершить передачу."
+                    else "Нажмите на плавающий значок, чтобы приостановить или остановить работу.")
             }
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text("Got it") } })
+        confirmButton = { TextButton(onClick = dismiss) { Text("Понятно") } })
 }
 
 @Composable
 fun LiveConsent(
-    connection: Connection, downloaded: Boolean, progress: Int?, error: String?,
+    connection: Connection, downloaded: Boolean, russianLocal: Boolean, progress: Int?, error: String?,
     download: () -> Unit, close: () -> Unit, begin: () -> Unit
 ) {
     val provider = connection.provider
@@ -220,38 +220,42 @@ fun LiveConsent(
     AlertDialog(
         onDismissRequest = close,
         icon = { AndroidView(factory = { NimbusView(it) }, modifier = Modifier.size(76.dp)) },
-        title = { Text("Live listening", fontWeight = FontWeight.Bold) },
+        title = { Text("Голосовое управление", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (provider) {
-                    Provider.LOCAL -> "Nimbus listens continuously in English and runs matching commands on this phone. Audio stays on your device."
-                    Provider.OPENAI -> "${connection.mode.title} streams microphone audio to OpenAI and speaks back. Phone actions use screen labels. API charges apply."
-                    Provider.COMPAT -> "Nimbus hears you through the phone's speech recognizer and speaks replies. Requests, screen labels and screenshots go to your custom provider. API charges may apply."
-                    Provider.GEMINI -> "${connection.mode.title} streams microphone audio and screen labels to Google. Nimbus replies in the language you speak. Gemini can retain session context for reconnection. API charges apply."
+                    Provider.LOCAL -> if (russianLocal)
+                        "Нимб распознаёт русскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
+                        else "Нимб распознаёт английскую речь и выполняет подходящие команды на этом телефоне. Аудио не покидает устройство."
+                    Provider.OPENAI -> "${connection.mode.title}: звук с микрофона передаётся OpenAI, ответы озвучиваются. Для управления телефоном используются подписи элементов экрана. Возможна оплата API."
+                    Provider.COMPAT -> "Нимб распознаёт вашу речь средствами телефона и озвучивает ответы. Запросы, подписи элементов экрана и снимки отправляются выбранному вами сервису. Возможна оплата API."
+                    Provider.GEMINI -> "${connection.mode.title}: звук с микрофона и подписи элементов экрана передаются Google. Нимб отвечает на языке, на котором вы говорите. Gemini может сохранять контекст сеанса для повторного подключения. Возможна оплата API."
                 })
                 if (connection.mode.openAi == OpenAiVoice.LIVE)
-                    Text("Phone actions use a separate Responses model. Both models can incur charges.")
-                if (connection.images) Text("Live screen images will also be shared. They may include personal information. Turn this off in Settings.")
+                    Text("Для действий на телефоне используется отдельная модель Responses. Оплата может взиматься за обе модели.")
+                if (connection.images) Text("Также будут передаваться изображения экрана. На них может быть личная информация. Это можно отключить в настройках.")
                 if (connection.mode == Mode.GEMINI_LIVE)
-                    Text("A direct voice request can send a message in a recognized chat. Say “type” to draft without sending.")
+                    Text("Прямая голосовая команда может отправить сообщение в распознанный чат. Скажите «введи текст», чтобы подготовить сообщение без отправки.")
                 if (provider == Provider.GEMINI && connection.mode.gemini == GeminiVoice.DUPLEX)
-                    Text("Duplex listens while speaking. Connected time, including silence, and reasoning can be billed. Tap Nimbus to end the session.")
+                    Text("Режим Duplex слушает, пока отвечает. Может тарифицироваться всё время соединения, включая паузы и обработку запросов. Нажмите на Нимб, чтобы завершить сеанс.")
                 if (provider == Provider.GEMINI && connection.images && connection.vision.model != null)
-                    Text("${connection.vision.title} also receives eligible screenshots and commands to plan actions. This can incur additional charges.")
-                Text("Nearby voices can start tasks. Routine actions run automatically. Nimbus asks by voice before payments, messages or account changes. Say “stop listening” to end the session.")
-                if (needsModel && progress == null) Text("Download the Vosk English model once (40 MB).")
+                    Text("${connection.vision.title} также получает подходящие снимки экрана и команды для планирования действий. Возможна дополнительная оплата.")
+                Text("Голоса поблизости могут запускать задачи. Обычные действия выполняются автоматически. Перед оплатой, отправкой сообщений и изменением учётных записей Нимб запрашивает голосовое подтверждение. Скажите «останови прослушивание», чтобы завершить сеанс.")
+                if (needsModel && progress == null) Text(if (russianLocal)
+                    "Для локального распознавания русского языка необходимо один раз загрузить русскую модель Vosk (около 45 МБ). Аудио останется на телефоне."
+                    else "Для локального распознавания английского языка необходимо один раз загрузить английскую модель Vosk (около 40 МБ). Аудио останется на телефоне.")
                 if (progress != null) {
                     LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text("Downloading speech model · $progress%")
+                    Text("Загрузка модели распознавания речи · $progress%")
                 }
                 if (error != null && needsModel && progress == null) Text(error, color = Bad)
             }
         },
         confirmButton = {
             if (progress == null) Button(onClick = if (needsModel) download else begin) {
-                Text(if (needsModel) "Download model" else "Start listening")
+                Text(if (needsModel) "Загрузить модель" else "Начать прослушивание")
             }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
     )
 }

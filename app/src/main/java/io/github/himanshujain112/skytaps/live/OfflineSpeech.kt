@@ -22,24 +22,33 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 internal const val SAMPLE_RATE = 16_000
-private const val NAME = "vosk-model-small-en-us-0.15"
-private const val SIZE = 41_205_931L
-private const val SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+private data class SpeechModel(val name: String, val sha256: String)
+private val ENGLISH = SpeechModel("vosk-model-small-en-us-0.15",
+    "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498")
+private val RUSSIAN = SpeechModel("vosk-model-small-ru-0.22",
+    "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4")
 
 class OfflineSpeech(context: Context) {
-    private val folder = File(context.noBackupFilesDir, NAME)
-    private val installed = MutableStateFlow(File(folder, "am/final.mdl").isFile)
-    val available = installed.asStateFlow()
+    private val root = context.noBackupFilesDir
+    private val englishFolder = File(root, ENGLISH.name)
+    private val russianFolder = File(root, RUSSIAN.name)
+    private val englishInstalled = MutableStateFlow(File(englishFolder, "am/final.mdl").isFile)
+    private val russianInstalled = MutableStateFlow(File(russianFolder, "am/final.mdl").isFile)
+    val englishAvailable = englishInstalled.asStateFlow()
+    val russianAvailable = russianInstalled.asStateFlow()
     private val lock = Mutex()
 
-    suspend fun download(progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun download(russian: Boolean, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
+            val model = if (russian) RUSSIAN else ENGLISH
+            val folder = if (russian) russianFolder else englishFolder
+            val installed = if (russian) russianInstalled else englishInstalled
             if (installed.value) return@withLock
-            val staging = File(folder.parentFile, "speech-staging")
-            val archive = File(folder.parentFile, "speech.zip")
-            val client = OkHttpClient.Builder().callTimeout(4, TimeUnit.MINUTES)
-                .readTimeout(25, TimeUnit.SECONDS).followSslRedirects(false).build()
-            val call = client.newCall(Request.Builder().url("https://alphacephei.com/vosk/models/$NAME.zip").build())
+            val staging = File(root, "${model.name}-staging")
+            val archive = File(root, "${model.name}.zip")
+            val client = OkHttpClient.Builder().callTimeout(6, TimeUnit.MINUTES)
+                .readTimeout(30, TimeUnit.SECONDS).followSslRedirects(false).build()
+            val call = client.newCall(Request.Builder().url("https://alphacephei.com/vosk/models/${model.name}.zip").build())
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
                 call.execute().use { response ->
@@ -54,19 +63,20 @@ class OfflineSpeech(context: Context) {
                             val n = input.read(data)
                             if (n == -1) break
                             total += n
-                            require(total <= SIZE)
+                            require(total <= 100_000_000L)
                             digest.update(data, 0, n)
                             out.write(data, 0, n)
-                            val percent = (total * 99 / SIZE).toInt()
+                            val expected = response.body?.contentLength()?.takeIf { it > 0 } ?: 46_000_000L
+                            val percent = (total * 99 / expected).toInt().coerceIn(0, 99)
                             if (reported != percent) {
                                 reported = percent
                                 withContext(Dispatchers.Main) { progress(percent) }
                             }
                         }
-                        require(total == SIZE)
+                        require(total > 1_000_000L)
                     }
                 }
-                require(digest.digest().joinToString("") { "%02x".format(it) } == SHA256)
+                require(digest.digest().joinToString("") { "%02x".format(it) } == model.sha256)
                 staging.deleteRecursively()
                 staging.mkdirs()
                 val root = staging.canonicalPath + File.separator
@@ -74,9 +84,9 @@ class OfflineSpeech(context: Context) {
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val entry = zip.nextEntry ?: break
-                        require(entry.name.startsWith("$NAME/"))
+                        require(entry.name.startsWith("${model.name}/"))
                         if (entry.isDirectory) continue
-                        val file = File(staging, entry.name.removePrefix("$NAME/"))
+                        val file = File(staging, entry.name.removePrefix("${model.name}/"))
                         require(file.canonicalPath.startsWith(root))
                         file.parentFile?.mkdirs()
                         file.outputStream().use { zip.copyTo(it) }
@@ -89,7 +99,7 @@ class OfflineSpeech(context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                throw UserNotice("Couldn’t install the English speech model. Check your network and storage, then try again.")
+                throw UserNotice("Не удалось установить модель офлайн-распознавания речи. Проверьте подключение к интернету и свободное место, затем повторите попытку.")
             } finally {
                 call.cancel()
                 staging.deleteRecursively()
@@ -98,16 +108,19 @@ class OfflineSpeech(context: Context) {
         }
     }
 
-    internal suspend fun run(pcm: Flow<ByteArray>, hints: SpeechHints, onReady: () -> Unit, onTranscript: (String, Boolean) -> Unit) =
+    internal suspend fun run(pcm: Flow<ByteArray>, hints: SpeechHints, russian: Boolean,
+        onReady: () -> Unit, onTranscript: (String, Boolean) -> Unit) =
         withContext(Dispatchers.Default) {
-            if (!installed.value) throw UserNotice("Download offline speech in Skytaps first.")
+            val folder = if (russian) russianFolder else englishFolder
+            val installed = if (russian) russianInstalled else englishInstalled
+            if (!installed.value) throw UserNotice("Сначала загрузите модель офлайн-распознавания речи в Скайтапс.")
             // Vosk can print an entire dynamic vocabulary at its default log level.
             LibVosk.vosk_set_log_level(-2)
             Model(folder.path).use { model ->
                 Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
                     decoder.setMaxAlternatives(6)
                     decoder.setEndpointerDelays(5f, 0.36f, 18f)
-                    Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammar).use { command ->
+                    Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammarFor(russian)).use { command ->
                         // Both decoders see the same samples. Only the open decoder sets the boundary.
                         command.setWords(true)
                         command.setEndpointerDelays(30f, 25f, 30f)

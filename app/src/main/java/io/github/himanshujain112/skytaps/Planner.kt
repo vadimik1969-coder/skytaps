@@ -29,11 +29,12 @@ enum class GeminiVision(val title: String, val model: String?) {
 
 /** Speech language sent to Gemini Live. AUTO omits it so Gemini follows the language the user speaks. */
 enum class SpeechLanguage(val title: String, val code: String?) {
-    AUTO("Automatic (follow my voice)", null),
-    PERSIAN("فارسی · Persian", "fa-IR"),
-    ENGLISH_US("English (US)", "en-US"),
-    ENGLISH_IN("English (India)", "en-IN"),
-    DEVICE("Phone language", null);
+    AUTO("Автоматически (по моей речи)", null),
+    RUSSIAN("Русский", "ru-RU"),
+    PERSIAN("فارси · Персидский", "fa-IR"),
+    ENGLISH_US("Английский (США)", "en-US"),
+    ENGLISH_IN("Английский (Индия)", "en-IN"),
+    DEVICE("Язык телефона", null);
 
     fun resolve(): String? = if (this == DEVICE) java.util.Locale.getDefault().toLanguageTag() else code
 }
@@ -85,6 +86,12 @@ class Planner(private val app: Skytaps) {
         it.name == preferences.getString("speech-language", null)
     } ?: SpeechLanguage.AUTO)
     val speechLanguage = language.asStateFlow()
+    fun localSpeechIsRussian(): Boolean = when (language.value) {
+        SpeechLanguage.RUSSIAN -> true
+        SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
+            java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)
+        else -> false
+    }
     fun chooseLanguage(value: SpeechLanguage) {
         if (value != language.value) ListeningService.stop()
         preferences.edit { putString("speech-language", value.name) }

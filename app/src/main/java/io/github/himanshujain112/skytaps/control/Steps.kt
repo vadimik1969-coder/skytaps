@@ -70,8 +70,38 @@ internal data class Screen(val app: String, val window: Int, val items: List<Ite
     }
 }
 
+// Conservative Russian command aliases. The dictated text after "введи" and search
+// phrases is preserved verbatim; only explicit action verbs are normalized.
+private fun russianCommand(command: String): String {
+    val value = command.trim().trimEnd('.', '!', '?').replace(Regex("\\s+"), " ")
+    val lower = canonical(value)
+    return when (lower) {
+        "назад", "вернись назад", "перейти назад" -> "go back"
+        "домой", "на главный экран", "перейди домой" -> "go home"
+        "покажи последние приложения", "последние приложения", "открой последние приложения" -> "show recent apps"
+        "прокрути вниз", "листи вниз", "пролистай вниз" -> "scroll down"
+        "прокрути вверх", "листи вверх", "пролистай вверх" -> "scroll up"
+        "новая вкладка", "открой новую вкладку", "создай новую вкладку" -> "open a new tab"
+        "остановись", "отмена", "отмени" -> "cancel"
+        else -> when {
+            lower.startsWith("открой ") -> "open " + value.substringAfter(' ').trim()
+            lower.startsWith("запусти ") -> "launch " + value.substringAfter(' ').trim()
+            lower.startsWith("перейди в ") -> "open " + value.substringAfter("в ", "").trim()
+            lower.startsWith("нажми на ") -> "tap " + value.substringAfter("на ", "").trim()
+            lower.startsWith("нажми ") -> "tap " + value.substringAfter(' ').trim()
+            lower.startsWith("выбери ") -> "select " + value.substringAfter(' ').trim()
+            lower.startsWith("введи текст ") -> "type " + value.substringAfter("текст ", "")
+            lower.startsWith("введи ") -> "type " + value.substringAfter(' ')
+            lower.startsWith("найди ") -> "search " + value.substringAfter(' ')
+            lower.startsWith("поищи ") -> "search " + value.substringAfter(' ')
+            else -> command
+        }
+    }
+}
+
 internal fun localCommand(command: String): Step? {
-    val clean = command.trim()
+    val normalized = russianCommand(command)
+    val clean = normalized.trim()
         .replaceFirst(Regex("^(?:(?:hey )?nimbus[, ]+)?(?:(?:can|could|would) you )?(?:please )?", RegexOption.IGNORE_CASE), "")
     if (clean.startsWith("type ", true) || clean.startsWith("enter text ", true)) {
         val text = clean.substringAfter(' ').let { if (clean.startsWith("type ", true)) it else it.substringAfter(' ') }.trim()
@@ -104,7 +134,7 @@ internal fun localCommand(command: String): Step? {
 }
 
 // Split only at an explicit transition to a new command. Preserve dictation verbatim.
-private val transition = Regex("""(?i)(?:[,;.]? +(?:and +then|then|and) +|[,;.] +)(?=(?:open|launch|tap|click|press|scroll|swipe|type|go|search|select|show|play|watch|new tab)\b)""")
+private val transition = Regex("""(?i)(?:[,;.]? +(?:and +then|then|and|а +затем|и +затем|затем|потом|и) +|[,;.] +)(?=(?:open|launch|tap|click|press|scroll|swipe|type|go|search|select|show|play|watch|new tab|открой|запусти|нажми|прокрути|пролистай|введи|найди|поищи|перейди|покажи|выбери)\b)""")
 private val searchPrefix = Regex("""(?i)^(?:(?:on |in )google (?:for )?|google for |for )""")
 private val chromeThenSearch = Regex("""(?i)^((?:(?:can|could|would) you )?(?:please )?(?:open|launch) (?:google )?chrome) +(?=search\b|open a new tab\b)""")
 private val instagramThenChat = Regex("""(?i)^((?:open|launch|start) insta(?: ?gram)?) +(?=(?:open|show|go to)\b)""")

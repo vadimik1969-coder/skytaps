@@ -3,7 +3,7 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, russian-localization]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -171,8 +171,15 @@ jobs:
 
           EOF
           cat CHANGELOG.md >> notes.md
-          gh release create "$tag" "$apk" "$apk.sha256" CHANGELOG.md \
-            --verify-tag --draft --title "Skytaps ${tag#v} for Android" --notes-file notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # A release created in the GitHub UI already owns the tag. Keep it
+            # hidden while the signed APK and checksums are uploaded and verified.
+            gh release edit "$tag" --draft
+            gh release upload "$tag" "$apk" "$apk.sha256" CHANGELOG.md --clobber
+          else
+            gh release create "$tag" "$apk" "$apk.sha256" CHANGELOG.md \
+              --verify-tag --draft --title "Skytaps ${tag#v} for Android" --notes-file notes.md
+          fi
           gh release view "$tag" --json assets --jq '.assets[] | select(.state == "uploaded") | [.digest, .name] | @tsv' > assets.tsv
           for file in "$apk" "$apk.sha256" CHANGELOG.md; do
             digest=$(sha256sum "$file" | cut -d' ' -f1)
@@ -187,3 +194,5 @@ jobs:
           set -euo pipefail
           [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
           gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false --latest
+
+# CI trigger: verify the Russian-localization branch on GitHub Actions.

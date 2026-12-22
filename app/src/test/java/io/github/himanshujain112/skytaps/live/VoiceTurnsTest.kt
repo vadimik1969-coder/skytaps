@@ -11,6 +11,13 @@ class VoiceTurnsTest {
         assertEquals(VoiceTurns.Event.Command("tap Alarm"), turns.accept("tap Alarm", true))
     }
 
+    @Test fun duplicateFinalsFromOneUtteranceAreIgnoredUntilSpeechRestarts() {
+        assertEquals(VoiceTurns.Event.Command("tap 7"), turns.accept("tap 7", true))
+        assertSame(VoiceTurns.Event.Ignore, turns.accept("tap 7", true))
+        turns.speechStarted()
+        assertEquals(VoiceTurns.Event.Command("tap 7"), turns.accept("tap 7", true))
+    }
+
     @Test fun exitAndInterruptionRemainDistinct() {
         assertSame(VoiceTurns.Event.End, turns.accept("Stop listening.", false))
         assertSame(VoiceTurns.Event.End, turns.accept("STOP!", true))
