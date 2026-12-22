@@ -76,8 +76,8 @@ internal fun AppName.mentionedIn(speech: String): Boolean {
         val name = persian(it)
         name.length >= 2 && " $name " in words
     }) return true
-    // Persian attaches particles to names ("اینستاگرامو"). Accept a prefix match for non-Latin names.
-    if ((persianAliases[packageName].orEmpty() + label).any { alias ->
+    // Persian and Russian speech recognition may attach endings to non-Latin app names. Accept a prefix match.
+    if ((persianAliases[packageName].orEmpty() + russianAliases[packageName].orEmpty() + label).any { alias ->
         val name = persian(alias)
         name.length >= 3 && name.none { it in 'a'..'z' } && words.split(' ').any { it.startsWith(name) }
     }) return true
