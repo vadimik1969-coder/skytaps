@@ -56,11 +56,11 @@ internal fun PhoneService.readScreen(): LiveScreen {
             ?.toString()?.trim()?.take(40).orEmpty()
         val role = roleDescription.ifBlank {
             when {
-                className.endsWith("ImageButton", true) || className.endsWith("Button", true) -> "button"
                 className.endsWith("CheckBox", true) -> "checkbox"
                 className.endsWith("RadioButton", true) -> "radio button"
                 className.endsWith("Switch", true) -> "switch"
                 className.endsWith("Spinner", true) -> "dropdown"
+                className.endsWith("ImageButton", true) || className.endsWith("Button", true) -> "button"
                 node.isCheckable -> "checkable control"
                 edit -> "text field"
                 scroll -> "scroll region"
