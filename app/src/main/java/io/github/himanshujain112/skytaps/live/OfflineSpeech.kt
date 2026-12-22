@@ -89,7 +89,7 @@ class OfflineSpeech(context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                throw UserNotice("Couldn’t install the English speech model. Check your network and storage, then try again.")
+                throw UserNotice("Не удалось установить модель офлайн-распознавания речи. Проверьте подключение к интернету и свободное место, затем повторите попытку.")
             } finally {
                 call.cancel()
                 staging.deleteRecursively()
@@ -100,7 +100,7 @@ class OfflineSpeech(context: Context) {
 
     internal suspend fun run(pcm: Flow<ByteArray>, hints: SpeechHints, onReady: () -> Unit, onTranscript: (String, Boolean) -> Unit) =
         withContext(Dispatchers.Default) {
-            if (!installed.value) throw UserNotice("Download offline speech in Skytaps first.")
+            if (!installed.value) throw UserNotice("Сначала загрузите модель офлайн-распознавания речи в Скайтапс.")
             // Vosk can print an entire dynamic vocabulary at its default log level.
             LibVosk.vosk_set_log_level(-2)
             Model(folder.path).use { model ->
