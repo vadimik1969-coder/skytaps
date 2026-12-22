@@ -134,7 +134,7 @@ internal fun localCommand(command: String): Step? {
 }
 
 // Split only at an explicit transition to a new command. Preserve dictation verbatim.
-private val transition = Regex("""(?i)(?:[,;.]? +(?:and +then|then|and) +|[,;.] +)(?=(?:open|launch|tap|click|press|scroll|swipe|type|go|search|select|show|play|watch|new tab)\b)""")
+private val transition = Regex("""(?i)(?:[,;.]? +(?:and +then|then|and|а +затем|и +затем|затем|потом|и) +|[,;.] +)(?=(?:open|launch|tap|click|press|scroll|swipe|type|go|search|select|show|play|watch|new tab|открой|запусти|нажми|прокрути|пролистай|введи|найди|поищи|перейди|покажи|выбери)\b)""")
 private val searchPrefix = Regex("""(?i)^(?:(?:on |in )google (?:for )?|google for |for )""")
 private val chromeThenSearch = Regex("""(?i)^((?:(?:can|could|would) you )?(?:please )?(?:open|launch) (?:google )?chrome) +(?=search\b|open a new tab\b)""")
 private val instagramThenChat = Regex("""(?i)^((?:open|launch|start) insta(?: ?gram)?) +(?=(?:open|show|go to)\b)""")

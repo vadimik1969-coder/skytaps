@@ -2,6 +2,11 @@ package io.github.himanshujain112.skytaps.live
 
 /** Only final utterances can start tasks. Stop and cancel remain available during a task. */
 internal class VoiceTurns {
+    private var commandDispatched = false
+
+    /** A new VAD speech-start marks a genuinely new utterance, not another transcript update. */
+    fun speechStarted() { commandDispatched = false }
+
     sealed interface Event {
         data class Preview(val text: String) : Event
         data class Command(val text: String) : Event
@@ -18,10 +23,12 @@ internal class VoiceTurns {
             normalized in setOf("گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن")) return Event.End
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
-        return when (normalized) {
-            "stop", "stop everything", "stop skytaps", "بس کن", "بسه", "توقف", "تمام", "تموم" -> Event.End
-            "cancel", "cancel task", "cancel that", "لغو", "لغو کن", "کنسل", "کنسلش کن" -> Event.Cancel
-            else -> Event.Command(text)
+        when (normalized) {
+            "stop", "stop everything", "stop skytaps", "بس کن", "بسه", "توقف", "تمام", "تموم" -> return Event.End
+            "cancel", "cancel task", "cancel that", "لغو", "لغو کن", "کنسل", "کنسلش کن" -> return Event.Cancel
         }
+        if (commandDispatched) return Event.Ignore
+        commandDispatched = true
+        return Event.Command(text)
     }
 }
