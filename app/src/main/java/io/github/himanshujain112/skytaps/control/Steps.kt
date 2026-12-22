@@ -70,6 +70,35 @@ internal data class Screen(val app: String, val window: Int, val items: List<Ite
     }
 }
 
+// Conservative Russian command aliases. The dictated text after "введи" and search
+// phrases is preserved verbatim; only explicit action verbs are normalized.
+private fun russianCommand(command: String): String {
+    val value = command.trim().trimEnd('.', '!', '?').replace(Regex("\\s+"), " ")
+    val lower = canonical(value)
+    return when (lower) {
+        "назад", "вернись назад", "перейти назад" -> "go back"
+        "домой", "на главный экран", "перейди домой" -> "go home"
+        "покажи последние приложения", "последние приложения", "открой последние приложения" -> "show recent apps"
+        "прокрути вниз", "листи вниз", "пролистай вниз" -> "scroll down"
+        "прокрути вверх", "листи вверх", "пролистай вверх" -> "scroll up"
+        "новая вкладка", "открой новую вкладку", "создай новую вкладку" -> "open a new tab"
+        "остановись", "отмена", "отмени" -> "cancel"
+        else -> when {
+            lower.startsWith("открой ") -> "open " + value.substringAfter(' ').trim()
+            lower.startsWith("запусти ") -> "launch " + value.substringAfter(' ').trim()
+            lower.startsWith("перейди в ") -> "open " + value.substringAfter("в ", "").trim()
+            lower.startsWith("нажми на ") -> "tap " + value.substringAfter("на ", "").trim()
+            lower.startsWith("нажми ") -> "tap " + value.substringAfter(' ').trim()
+            lower.startsWith("выбери ") -> "select " + value.substringAfter(' ').trim()
+            lower.startsWith("введи текст ") -> "type " + value.substringAfter("текст ", "")
+            lower.startsWith("введи ") -> "type " + value.substringAfter(' ')
+            lower.startsWith("найди ") -> "search " + value.substringAfter(' ')
+            lower.startsWith("поищи ") -> "search " + value.substringAfter(' ')
+            else -> command
+        }
+    }
+}
+
 internal fun localCommand(command: String): Step? {
     val clean = command.trim()
         .replaceFirst(Regex("^(?:(?:hey )?nimbus[, ]+)?(?:(?:can|could|would) you )?(?:please )?", RegexOption.IGNORE_CASE), "")
