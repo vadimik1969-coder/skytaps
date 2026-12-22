@@ -120,7 +120,7 @@ class OfflineSpeech(context: Context) {
                 Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
                     decoder.setMaxAlternatives(6)
                     decoder.setEndpointerDelays(5f, 0.36f, 18f)
-                    Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammar).use { command ->
+                    Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammarFor(russian)).use { command ->
                         // Both decoders see the same samples. Only the open decoder sets the boundary.
                         command.setWords(true)
                         command.setEndpointerDelays(30f, 25f, 30f)
