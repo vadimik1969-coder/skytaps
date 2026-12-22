@@ -159,7 +159,7 @@ class ListeningService : Service() {
                     .buffer(if (cloud) 100 else 50, BufferOverflow.DROP_OLDEST).produceIn(this)
                 try {
                     if (cloud) converse(app, phone, provider, images, audio.receiveAsFlow())
-                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), ready, transcript)
+                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), app.planner.localSpeechIsRussian(), ready, transcript)
                 } finally {
                     audio.cancel()
                 }
