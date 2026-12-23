@@ -1,5 +1,6 @@
 package io.github.himanshujain112.skytaps
 
+import android.Manifest.permission.CAMERA
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Application
@@ -284,16 +285,33 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this, "Не удалось запустить микрофон. Проверьте разрешения.", Toast.LENGTH_LONG).show()
             }
         }
+        var cameraConsent by rememberSaveable { mutableStateOf(false) }
+        var pendingProjection by remember { mutableStateOf<Intent?>(null) }
+        val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            prefs.edit { putBoolean("askedCamera", true) }
+            val projection = pendingProjection
+            pendingProjection = null
+            listen(projection)
+        }
+        fun startWithOptionalCameraPermission(projection: Intent?) {
+            // Permission is requested once, before the live service starts in the foreground.
+            // Granting it does not open the camera: Gemini must still receive an explicit voice request.
+            if (mode.provider == Provider.GEMINI && checkSelfPermission(CAMERA) != PERMISSION_GRANTED &&
+                !prefs.getBoolean("askedCamera", false)) {
+                pendingProjection = projection
+                cameraConsent = true
+            } else listen(projection)
+        }
         // Live screen video keeps Android's standard screen-share consent; declining still starts voice.
         val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { outcome ->
-            listen(if (outcome.resultCode == RESULT_OK) outcome.data else null)
+            startWithOptionalCameraPermission(if (outcome.resultCode == RESULT_OK) outcome.data else null)
         }
         fun begin() {
             if (account.app.planner.wantsVideo()) try {
                 capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
                 return
             } catch (_: RuntimeException) { }
-            listen(null)
+            startWithOptionalCameraPermission(null)
         }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
         LaunchedEffect(live, opening) {
@@ -397,6 +415,33 @@ class MainActivity : ComponentActivity() {
                     prefs.edit { putBoolean("askedNotices", true) }
                     notifications.launch(POST_NOTIFICATIONS)
                 } else begin()
+            }
+        )
+
+        if (cameraConsent) AlertDialog(
+            onDismissRequest = {
+                cameraConsent = false
+                prefs.edit { putBoolean("askedCamera", true) }
+                val projection = pendingProjection
+                pendingProjection = null
+                listen(projection)
+            },
+            title = { Text("Разрешить доступ к камере?") },
+            text = { Text("Камера не включается автоматически. Gemini сможет включить её только по вашей явной голосовой команде для визуальной помощи. Передача кадров прекратится по команде остановки или при завершении сеанса. Если не разрешать доступ, голосовой помощник продолжит работать без камеры.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    cameraConsent = false
+                    cameraPermission.launch(CAMERA)
+                }) { Text("Разрешить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    cameraConsent = false
+                    prefs.edit { putBoolean("askedCamera", true) }
+                    val projection = pendingProjection
+                    pendingProjection = null
+                    listen(projection)
+                }) { Text("Продолжить без камеры") }
             }
         )
 
