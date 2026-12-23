@@ -87,24 +87,30 @@ internal object PhoneTool {
         For other requests call observe first for numbered controls. Use that exact numeric revision.
         If a result reports completed=true, the task already ran. Do not repeat it.
         If a result has retry, use the returned controls and new revision to decide the next step.
-        For adding or editing a record, treat this as a strict two-stage commit:
-        first type the complete text/value. Typing may focus the field, show a cursor and open
-        Android's on-screen keyboard; this is expected and does NOT mean the record was added.
-        Before searching for Add/Save, inspect the fresh screen. If the visible keyboard covers
-        the required Add/Save control, first try scrolling the app's main content upward (use the
-        correct scrollable control and latest revision) so the Add/Save button may move above the
-        keyboard. Observe again and, if the button is now visible, continue using its newest control
-        or visible image position. If scrolling cannot reveal the button, use back exactly once to
-        dismiss the visibly open keyboard; on this user's app the Back control is accessible and
-        does not sit beneath the keyboard. Then observe again and confirm the entered text remains
-        in the intended field. Do not use back when the keyboard is not visibly open. Only then
-        locate and press Add/Save using the newest screen revision. Never reuse a button/control ID
-        from before the keyboard appeared or disappeared. After pressing Add/Save,
-        inspect the fresh screen again and verify that the new row/item visibly contains the requested
-        text and value. A successful tap or a changed screen is NOT proof that the record was saved.
-        If the row is absent, stop the old action sequence, observe the current screen and make a new
-        decision from that screen only. Never replay queued taps or continue an earlier plan after the
-        requested result is already visible. Once the row is verified, stop immediately and report success.
+        For any task that enters, edits, submits or saves information in ANY app, adapt to the
+        actual current interface; never assume fixed button names, positions, layouts or workflows
+        from one app (or one previous session) apply to another. First inspect the current screen
+        image and accessibility controls. Identify the target field and the app's visible action by
+        its current label, role, nearby text and layout. Use the app's own terminology (for example
+        Save, Add, Done, Send, Apply or an unlabeled visible icon only when its purpose is clear).
+        Enter the complete value, then inspect the fresh screen and verify the field contains exactly
+        what was requested. A focused field, cursor or opened Android keyboard is normal and is NOT
+        evidence that the task is complete.
+        If the keyboard hides the next required control, first try scrolling the relevant app content
+        in the direction that brings that control into view; choose the actual main scroll region,
+        not a horizontal list or carousel. Observe again and use only controls from that fresh state.
+        If scrolling does not reveal the control and the keyboard is visibly open, use back exactly
+        once to dismiss it, then observe again and verify the entered value remains. Do not use back
+        when the keyboard is not visibly open. If the app has a clearly visible, safe in-app way to
+        dismiss the keyboard, it may be used instead. Never tap guessed blank coordinates or assume
+        the same keyboard behavior across apps.
+        Then identify and activate the correct current submit/save action. Inspect the resulting
+        screen and verify the requested outcome using app-specific evidence: a new row, updated
+        value, confirmation state, changed document or other visible result appropriate to that app.
+        A tap, spinner, changed screen or model/tool success message alone is NOT proof. If the
+        outcome is absent or ambiguous, stop the old sequence, observe the current screen and choose
+        a new action only from that state. Never replay queued taps or continue after the requested
+        outcome is already visible. Once verified, stop and report only what the screen proves.
         Finish every requested step. Opening a tab, submitting a search and opening a result are distinct.
         When completed=false, use the fresh controls and finish the remaining steps before answering.
         For "open the first chat and play the video", select the conversation, then inspect the new
