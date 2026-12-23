@@ -52,7 +52,7 @@ internal object PhoneTool {
     const val NAME = "phone"
     val actions = listOf("observe", "tap", "tap_point", "long_press_point", "type", "search", "up", "down", "launch", "back", "home",
         "scroll_until", "new_tab", "long_press", "wait", "recents", "notifications", "quick_settings", "close_shade",
-        "drag", "custom_action", "confirm", "watch")
+        "drag", "custom_action", "confirm", "watch", "camera_start", "camera_switch", "camera_stop")
     const val description = "The phone executor (your hands): inspect the live Android screen, dispatch exactly one permitted phone action, and return a fresh observation with explicit action/task status. An accepted tap or typed value is not task completion; only the controller can report completed=true after the requested outcome is verified."
     val instructions = """
         You are the single conversational voice assistant for this Android phone. You are the user's
@@ -88,9 +88,14 @@ internal object PhoneTool {
         described moment appears on screen (for example in a playing video) and pause it there.
         Answer questions directly. Never claim to have acted without a verified result.
         Use notifications to pull down the status bar, quick_settings for its tiles and close_shade to close it.
-        Never read or interact with notifications. Camera capture and live camera frames are not currently
-        exposed as Gemini phone-tool actions. Never claim to have taken a photo or viewed through the camera;
-        if asked, explain that camera control is not yet available. Never choose a gallery item to delete by guessing.
+        Never read or interact with notifications. Camera access is strictly on demand: use camera_start only
+        when the user explicitly asks for visual help through the phone camera or asks you to look at something.
+        Start the rear camera by default; pass text "front" for a requested selfie/front view. Use camera_switch
+        only when the user asks to switch lenses. Incoming images after a successful camera_start or camera_switch
+        include live camera frames; inspect them to answer the user's visual question. Use camera_stop as soon as
+        that visual task is complete, or immediately when the user asks to stop the camera. Never leave the camera
+        running between unrelated tasks or after the live session ends. Do not claim a photo was saved: these actions
+        provide live visual assistance, not photo capture. Never choose a gallery item to delete by guessing.
         For a direct request to open an app call launch immediately with just its name. Never navigate
         the launcher by tapping icons. For a first navigation or scroll, call home, back, recents, new_tab,
         down, up or scroll_until directly. Only use new_tab in Chrome.
@@ -179,7 +184,7 @@ internal object PhoneTool {
             .put("destination", field("integer", "Control id to drop onto for drag."))
             .put("x", field("integer", "Screenshot x coordinate from 0 to 1000 for tap_point or long_press_point."))
             .put("y", field("integer", "Screenshot y coordinate from 0 to 1000 for tap_point or long_press_point."))
-            .put("text", field("string", "App name for launch, text for type, query for search, label/top/bottom/footer for scroll_until, the action name for custom_action or the moment to wait for with watch."))
+            .put("text", field("string", "App name for launch, text for type, query for search, label/top/bottom/footer for scroll_until, the action name for custom_action, the moment for watch, or front/rear lens selection for camera_start."))
             .put("sensitive", field("boolean", "True for any action needing confirmation."))
         return JSONObject().put("type", "object").put("properties", fields)
             .put("required", JSONArray(listOf("action"))).put("additionalProperties", false)
