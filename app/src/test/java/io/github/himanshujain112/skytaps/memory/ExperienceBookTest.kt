@@ -44,6 +44,23 @@ class ExperienceBookTest {
         assertTrue(lesson.contains("revalidate every control"))
     }
 
+    @Test fun userCorrectionRejectsRatherThanRewritesSuccess() {
+        book.record("com.example.app", "Сохрани запись", listOf("TYPE", "TAP"),
+            "verified", "result_verified")
+        assertTrue(book.rejectLatest("com.example.app", "Ты не сохранил"))
+        val lesson = book.recall("com.example.app", "Добавь запись").single()
+        assertTrue(lesson.contains("outcome=rejected"))
+        assertTrue(lesson.contains("not a verified success"))
+    }
+
+    @Test fun forgettingAndClearRemoveExecutionLessons() {
+        book.record("com.example.app", "Найди запись", listOf("SEARCH"), "verified", "result_verified")
+        assertEquals(1, book.forget("com.example.app", "Найди запись"))
+        book.record("com.example.app", "Открой приложение", listOf("OPEN"), "verified", "result_verified")
+        book.clear()
+        assertTrue(book.recall("com.example.app", "Открой приложение").isEmpty())
+    }
+
     @Test fun unknownActionsAndOutcomesAreFiltered() {
         book.record("com.example.app", "Открой приложение", listOf("TAP", "raw user text"),
             "unknown", "untrusted")
