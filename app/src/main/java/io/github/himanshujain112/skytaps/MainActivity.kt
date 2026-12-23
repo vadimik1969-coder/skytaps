@@ -4,6 +4,7 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
@@ -225,10 +226,29 @@ class MainActivity : ComponentActivity() {
 
     private fun hasMic() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
 
+    /**
+     * The enabled Accessibility setting is persistent Android state.
+     * PhoneService.current only reports a live bound instance and can be null
+     * during service restarts; it must not be used as the permission indicator.
+     */
+    private fun hasAccessibilityAccess(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val component = ComponentName(this, PhoneService::class.java)
+        val serviceEnabled = enabled.split(':').any { entry ->
+            ComponentName.unflattenFromString(entry) == component
+        }
+        return serviceEnabled &&
+            Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+    }
+
     @Composable
     private fun App() {
         var ready by remember { mutableStateOf(prefs.getBoolean("complete", false)) }
         var mic by remember { mutableStateOf(hasMic()) }
+        var accessibilityEnabled by remember { mutableStateOf(hasAccessibilityAccess()) }
         var disclosure by rememberSaveable { mutableStateOf(false) }
         val service by PhoneService.current.collectAsStateWithLifecycle()
         val email by account.app.chat.identity.collectAsStateWithLifecycle()
@@ -292,11 +312,12 @@ class MainActivity : ComponentActivity() {
         var pendingStart by rememberSaveable { mutableStateOf<Mode?>(null) }
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             mic = granted
-            if (granted && pendingStart == mode && service != null) startMode()
+            if (granted && pendingStart == mode && accessibilityEnabled) startMode()
             pendingStart = null
         }
         LifecycleResumeEffect(Unit) {
             mic = hasMic()
+            accessibilityEnabled = hasAccessibilityAccess()
             onPauseOrDispose { }
         }
         fun microphone(start: Boolean = false) {
@@ -308,8 +329,8 @@ class MainActivity : ComponentActivity() {
                 request.launch(RECORD_AUDIO)
             }
         }
-        val access = Access(service != null, mic, enableService = {
-            if (service == null) disclosure = true else open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        val access = Access(accessibilityEnabled, mic, enableService = {
+            if (!accessibilityEnabled) disclosure = true else open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, enableMicrophone = { microphone() })
         val connection = Connection(mode, { picker = true },
             account.skydiveEmail, geminiReady, openAiReady,
