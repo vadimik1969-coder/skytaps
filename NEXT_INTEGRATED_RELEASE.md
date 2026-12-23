@@ -31,7 +31,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - Implemented: Gemini's visual `DONE` response is no longer accepted as proof. The controller reports an unverified outcome instead of returning success.
 - Implemented: encrypted on-device execution lessons are stored separately from user facts. Only app package, coarse task category, action kinds, outcome and evidence category are retained; dictated content and raw screen trees are excluded.
 - Implemented: relevant lessons are supplied to the visual planner; failed and unverified attempts are recorded; verified app launches can be retained as successful examples; user corrections reject the latest matching lesson. Experience memory is included in clear/forget operations.
-- Added unit tests for privacy filtering, scoping, persistence, rejection and forgetting. Full automated test/build result is pending.
+- Added unit tests for privacy filtering, scoping, persistence, rejection and forgetting. Workflow #59 passed: unit tests, lint and APK build completed successfully. Device verification remains pending.
 - Still required before release: outcome-specific verification for general visual tasks and forms, stronger stale-tool/session ownership handling, robust recovery after provider interruption, and device acceptance checks.
 
 ## Acceptance tests on the user's Redmi Note 9 / Android 12
@@ -47,3 +47,14 @@ Do not merge to main or publish a signed release until the user has tested the u
 ## Release policy
 - Build one unsigned/debug APK after the integrated changes and automated checks are complete.
 - Keep this work isolated on this branch. Do not modify main, merge, or sign a release without explicit user approval.
+
+
+## 2026-12-24 — explicit executor feedback contract
+- [x] Treat Gemini's phone tool as its hands/body, not as a disconnected optional helper.
+- [x] Return separate action-level and task-level state for ordinary Accessibility and screenshot-coordinate actions.
+- [x] Keep `completed=false` after an individual action; require Gemini to inspect the fresh screen and continue.
+- [x] Prevent a newer push from cancelling an active Android CI run.
+- [ ] Run CI for these changes and inspect the reports.
+- [ ] Continue auditing special completion paths (`watch`, `confirm`, `sendDraft`, media activation and direct visual tasks) so each `completed=true` is backed by controller-owned, outcome-specific evidence.
+- [ ] Add unit tests for the response contract and stale terminal results.
+- [ ] Device acceptance on Redmi Note 9 / Android 12 remains pending.

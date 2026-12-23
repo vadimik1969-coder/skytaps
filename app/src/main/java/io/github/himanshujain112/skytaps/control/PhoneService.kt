@@ -914,8 +914,11 @@ class PhoneService : AccessibilityService() {
                     } else "screen position"
                     val observation = JSONObject(turn.observe(after, epoch, conversation.history(after.app)))
                         .put("lastAction", if (hold) "long-pressed $actionLabel" else "tapped $actionLabel")
+                        .put("completed", false)
+                        .put("taskStatus", "in_progress")
+                        .put("actionStatus", "dispatched_unverified")
                         .put("verificationRequired", true)
-                        .put("next", "The input was sent. Inspect this fresh screen and verify the visible result before saying the action succeeded.")
+                        .put("next", "The controller dispatched one input and captured a fresh screen. This is NOT task completion. Inspect this screen, compare it with the user's requested outcome, and continue with a new action only if needed. Never say done unless the requested outcome is visibly verified.")
                     voiceTrace("tool sent ${if (hold) "LONG_PRESS_POINT" else "TAP_POINT"}")
                     result(if (hold) "Long press sent. Checking the updated screen." else "Tap sent. Checking the updated screen.")
                     return@withLock observation.toString()
@@ -967,7 +970,14 @@ class PhoneService : AccessibilityService() {
                 val observation = turn.observe(after, epoch, conversation.history(after.app))
                 voiceTrace("tool verified ${step.kind}")
                 if (step.kind != Kind.WAIT) result(verifiedAction(step))
-                observation
+                // The individual input may have been accepted, but the user's whole goal is still
+                // owned by Gemini and must be checked against this fresh observation.
+                JSONObject(observation)
+                    .put("completed", false)
+                    .put("taskStatus", "in_progress")
+                    .put("actionStatus", if (step.kind == Kind.WAIT) "observed" else "action_returned")
+                    .put("next", "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified.")
+                    .toString()
             } catch (needed: VoiceApprovalNeeded) {
                 if (epoch == turn.epoch) turn.finish(approvalResult(needed).toString(), epoch) else
                     JSONObject().put("stopped", true).put("error", "Task stopped.").toString()
