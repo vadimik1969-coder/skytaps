@@ -18,11 +18,15 @@ import kotlin.math.roundToInt
 
 /** Optional, in-memory images. Nothing is captured until an explicitly enabled voice session connects. */
 internal fun PhoneService.frames(includeScreen: Boolean): Flow<String> =
-    if (includeScreen || FrameHub.running.value) merge(screenFrames(), CameraHub.frames) else CameraHub.frames
+    merge(screenFrames(), CameraHub.frames)
 
 private fun PhoneService.screenFrames(): Flow<String> = flow {
-    // Live video (screen-share consent given): forward on-device keyframes as they arrive, newest only.
-    if (FrameHub.running.value) {
+    // Wait for the explicit screen-share button. No periodic screenshot polling in the background.
+    while (currentCoroutineContext().isActive) {
+        if (!FrameHub.running.value) {
+            delay(250)
+            continue
+        }
         var sent: LiveFrame? = null
         var sentAt = 0L
         val gap = 1_000_000_000L / LIVE_SEND_FPS
@@ -46,35 +50,6 @@ private fun PhoneService.screenFrames(): Flow<String> = flow {
             }
             delay(1000L / LIVE_SEND_FPS / 2)
         }
-        if (!currentCoroutineContext().isActive) return@flow
-    }
-    var last: String? = null
-    var sentAt = 0L
-    while (currentCoroutineContext().isActive) {
-        val jpeg = withContext(Dispatchers.Main.immediate) {
-            try {
-                val before = readScreen()
-                if (!before.allowImage || visualPlanning || privateInteraction) return@withContext null
-                val shot = capture(before.view.window) ?: return@withContext null
-                val encoded = shot.hardwareBuffer.use { withContext(Dispatchers.Default) { shot.encode() } }
-                val after = readScreen()
-                encoded.takeIf { !privateInteraction && after.allowImage && before.view == after.view }
-            } catch (_: UserNotice) {
-                null // Locked, private, inaccessible or protected.
-            } catch (_: SecurityException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                null // A window can disappear during capture or rotation.
-            }
-        }
-        // Re-send an unchanged screen now and then so Gemini always has a current view of it.
-        val now = System.nanoTime()
-        if (jpeg != null && (jpeg != last || now - sentAt > 8_000_000_000L)) {
-            emit(jpeg)
-            sentAt = now
-        }
-        last = jpeg
-        delay(1100)
     }
 }
 
