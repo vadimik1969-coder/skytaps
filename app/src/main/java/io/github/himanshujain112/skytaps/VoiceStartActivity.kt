@@ -28,6 +28,8 @@ class VoiceStartActivity : Activity() {
 
     private var waiting = false
     private var ready = false
+    private var resumed = false
+    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,15 +81,28 @@ class VoiceStartActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != MICROPHONE) return
         waiting = false
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) ready = true
-        else done()
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            ready = true
+            startWhenReady()
+        } else done()
     }
 
     // Start from onResume: Android lets a visible activity start a microphone (and screen-capture) session.
     override fun onResume() {
         super.onResume()
-        if (!ready) return
+        resumed = true
+        startWhenReady()
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
+    private fun startWhenReady() {
+        if (!ready || !resumed || started || isFinishing) return
         ready = false
+        started = true
         try {
             ListeningService.start(this, null)
         } catch (_: RuntimeException) {
