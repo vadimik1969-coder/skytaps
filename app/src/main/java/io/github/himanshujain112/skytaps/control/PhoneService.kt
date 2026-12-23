@@ -483,6 +483,16 @@ class PhoneService : AccessibilityService() {
         if (!final) return
         nextUtterance = true
         (application as Skytaps).memory.recent.add(user = true, text = text)
+        val correction = text.lowercase()
+        if (listOf("не сделал", "не сохрани", "не добавил", "не получилось", "не работает",
+                "это не то", "ошиб", "didn't do", "not done", "not saved", "wrong result", "failed")
+                .any(correction::contains)) {
+            val correctedApp = activePackage
+            scope.launch {
+                if ((application as Skytaps).memory.rejectLatestExperience(correctedApp, text))
+                    voiceTrace("experience lesson rejected by user")
+            }
+        }
         voiceApproval?.let { pending ->
             if (pending.expired) {
                 voiceApproval = null
@@ -629,6 +639,8 @@ class PhoneService : AccessibilityService() {
                     val opened = openApp(part.target, spoken = true, beforeLaunch = guard)
                     if (opened != null) {
                         plan.spend("Opened $opened")
+                        (application as Skytaps).memory.recordExperience(activePackage, "open $opened",
+                            listOf("OPEN"), "verified", "result_verified")
                         conversation.remember(activePackage, Step(Kind.OPEN, text = opened))
                         "opened $opened"
                     } else visualTask("Open ${part.target}", choice, guard, plan = plan)
@@ -853,6 +865,8 @@ class PhoneService : AccessibilityService() {
                         ?: throw UserNotice("I couldn’t match that app name.")
                     turn.check(epoch)
                     turn.launched(epoch)
+                    (application as Skytaps).memory.recordExperience(activePackage, "open $opened",
+                        listOf("OPEN"), "verified", "result_verified")
                     conversation.remember(activePackage, Step(Kind.OPEN, text = opened))
                     result("Opened $opened.")
                     return@withLock JSONObject().put("opened", opened)
@@ -1074,6 +1088,8 @@ class PhoneService : AccessibilityService() {
                 Kind.OPEN -> {
                     val name = openApp(step.text, spoken = live, beforeLaunch = guard)
                         ?: throw UserNotice("No unique app named “${step.text.take(70)}”. Try its launcher name.")
+                    (application as Skytaps).memory.recordExperience(activePackage, "open $name",
+                        listOf("OPEN"), "verified", "result_verified")
                     "Opened $name."
                 }
                 Kind.HOME, Kind.PAGE_HOME -> {
