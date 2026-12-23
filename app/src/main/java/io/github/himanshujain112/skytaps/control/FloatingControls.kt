@@ -234,7 +234,7 @@ internal class FloatingControls(
             textSize = 15f
             gravity = Gravity.CENTER
             setOnClickListener { isEnabled = false; action() }
-        }, LinearLayout.LayoutParams(dp(81), dp(48)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(dp(132), dp(44)).apply { marginStart = dp(4); topMargin = dp(3); bottomMargin = dp(3) })
     }
 
     private inner class DragHandle(context: Context) : FrameLayout(context) {
