@@ -173,3 +173,15 @@
 - Commits: `6111723da875769292d760041a3c953feb97efd4` (PhotoSession) and `4362a564387b0700b781908596be9bea0c1f252c` (PhoneService).
 - Status: **Implemented** only. No tests or build have yet verified these commits. This closes a false-success path in the existing local/device-command capture flow; it does NOT implement Gemini camera tool support, front/rear lens switching, or live camera frames. Those remain open requirements.
 - Camera integration remains a separate task: current Gemini phone tool has no capture/start/stop/lens actions; manifest lacks CAMERA permission and the project has no CameraX camera session. Add explicit runtime permission, on-demand start, front/rear selection, stop/release, and only share frames while the user has requested visual help. Never start capture in the background.
+
+
+### 2026-12-24 — direct-action truth gate and Gemini-owned goodbye
+- Обнаружен дополнительный путь ложного завершения: Gemini Live мог получить `completed=true` после того, как локальный direct executor просто вернул текстовое резюме последовательности. Для обычных действий это не доказывает пользовательский результат.
+- В `PhoneService.kt` этот путь изменён: после завершения direct sequence контроллер читает свежий экран и возвращает `completed=false`, `taskStatus=attempted_unverified`, `verificationRequired=true`. Для съёмки отдельно сохраняется статус `shutter_dispatched`; контроллер запрещает утверждать, что фото сохранено, и не повторяет спуск затвора автоматически.
+- В `Realtime.kt` удалено вводящее в заблуждение утверждение, что Gemini phone tool уже умеет делать фотографии. Пока реальная интеграция камеры не реализована, Gemini не должен заявлять о съёмке или просмотре через камеру.
+- Реализован поток голосового отключения Gemini: распознанная команда завершения прерывает активные действия; дальнейший звук пользователя не передаётся модели (в аудиопоток подаются нулевые PCM-данные), чтобы Gemini мог произнести короткое прощание; после завершения модельного хода приложение ожидает фактическое воспроизведение буфера через `VoicePlayback.drain()`, затем завершает сессию и освобождает микрофон. Добавлен 9-секундный fallback на случай отсутствия ответа. Другие провайдеры сохраняют немедленную остановку.
+- Изменены файлы: `PhoneService.kt`, `Realtime.kt`, `ListeningService.kt`, `VoicePlayback.kt`, `NEXT_INTEGRATED_RELEASE.md`.
+- Коммиты серии: `d88fef2`, `6141f92`, `d8c533f`, `d89196c`, `8646a13`, `5da14d8`, `746c9b9`.
+- Статус: **Implemented**. CI для актуальной серии ещё ожидает запуска/завершения; компиляция и тесты не подтверждены. Прощание и освобождение микрофона на Redmi Note 9 не проверены.
+- Камера front/rear, runtime permission, запуск/остановка сессии и передача кадров Gemini остаются **не реализованы**. Не выдавать это за готовую функцию.
+- APK не передавать. До полной проверки пользователем допускаются только проверочные debug/unsigned APK; подписанные APK и Release запрещены.
