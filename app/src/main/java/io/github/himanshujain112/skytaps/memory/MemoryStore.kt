@@ -20,9 +20,11 @@ import org.json.JSONObject
  */
 class MemoryStore(context: Context) {
     private val file = AccountFile(context, "memory.bin", "skytaps.memory.v1")
+    private val experienceFile = AccountFile(context, "experience.bin", "skytaps.experience.v1")
     private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private var book: MemoryBook? = null
+    private var experienceBook: ExperienceBook? = null
     private val on = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled: StateFlow<Boolean> = on.asStateFlow()
     private val facts = MutableStateFlow(0)
@@ -44,6 +46,33 @@ class MemoryStore(context: Context) {
         // A lost Keystore key (for example after a device restore) makes old data unreadable. Start fresh.
         MemoryBook()
     }.also { book = it; facts.value = it.size }
+
+    private fun loadExperience(): ExperienceBook = experienceBook ?: try {
+        ExperienceBook.fromJson(experienceFile.read())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        ExperienceBook()
+    }.also { experienceBook = it }
+
+    private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val current = loadExperience()
+            val result = block(current)
+            if (write) experienceFile.write(current.toJson())
+            result
+        }
+    }
+
+    /** Only coarse task categories and action kinds are retained; dictated text is never stored. */
+    suspend fun experience(app: String, goal: String): List<String> =
+        if (!on.value) emptyList() else runCatching { useExperience(false) { it.recall(app, goal) } }.getOrDefault(emptyList())
+
+    suspend fun recordExperience(app: String, goal: String, actions: List<String>,
+                                 outcome: String, evidence: String) {
+        if (!on.value) return
+        runCatching { useExperience(true) { it.record(app, goal, actions, outcome, evidence) } }
+    }
 
     private suspend fun <T> use(write: Boolean, block: (MemoryBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
