@@ -48,6 +48,45 @@ class ListeningService : Service() {
             ContextCompat.startForegroundService(context, intent)
         }
 
+        fun visualAllowed() = running?.visualAllowed == true
+        fun startCamera(context: Context) {
+            val service = running ?: return
+            service.scope.launch {
+                try {
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(context, front = false)
+                    service.updateForegroundTypes()
+                    PhoneService.current.value?.listening("Камера включена")
+                } catch (error: Exception) {
+                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
+                }
+            }
+        }
+        fun switchCamera() {
+            val service = running ?: return
+            service.scope.launch {
+                try {
+                    io.github.himanshujain112.skytaps.control.CameraHub.switch(service)
+                    PhoneService.current.value?.listening("Камера переключена")
+                } catch (error: Exception) {
+                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось переключить камеру")
+                }
+            }
+        }
+        fun stopCamera() {
+            io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            running?.updateForegroundTypes()
+            PhoneService.current.value?.listening("Камера остановлена")
+        }
+        fun startScreen(context: Context, projection: Intent) {
+            val service = running ?: return
+            service.startVideo(context.applicationContext as Skytaps, projection)
+            PhoneService.current.value?.listening("Трансляция экрана включена")
+        }
+        fun stopScreen() {
+            io.github.himanshujain112.skytaps.control.FrameHub.stop()
+            running?.updateForegroundTypes()
+            PhoneService.current.value?.listening("Трансляция экрана остановлена")
+        }
         fun stop() { running?.finishSession() }
         fun pause() { running?.setPaused(true) }
         fun resume() { running?.setPaused(false) }
@@ -62,6 +101,8 @@ class ListeningService : Service() {
     @Volatile private var endingRequested = false
     private var endingTimeout: Job? = null
     private var farewellJob: Job? = null
+    @Volatile private var visualAllowed = false
+    private var foregroundNotice: android.app.Notification? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,6 +123,7 @@ class ListeningService : Service() {
         val app = application as Skytaps
         val phone = PhoneService.current.value
         val provider = app.planner.selected.value
+        visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
@@ -105,9 +147,8 @@ class ListeningService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true)
                 .addAction(R.drawable.ic_stop, "Stop listening", stop).build()
             val projection = androidx.core.content.IntentCompat.getParcelableExtra(intent, PROJECTION, Intent::class.java)
-            val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-            val cameraType = if (cameraGranted) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
-            ServiceCompat.startForeground(this, 31, notice, cameraType or if (projection != null)
+            foregroundNotice = notice
+            ServiceCompat.startForeground(this, 31, notice, if (projection != null)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             if (projection != null) startVideo(app, projection)
@@ -130,14 +171,26 @@ class ListeningService : Service() {
 
     /** Live screen video: capture continuously on device; keyframes feed the model (see FrameHub). */
     private fun startVideo(app: Skytaps, projection: Intent) {
+        if (!visualAllowed) return
         try {
             val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
             val media = manager.getMediaProjection(Activity.RESULT_OK, projection) ?: return
             io.github.himanshujain112.skytaps.control.FrameHub.start(this, media, app.planner.videoFps.value)
-            voiceTrace("live video started")
+            updateForegroundTypes()
+            voiceTrace("live screen sharing started")
         } catch (e: RuntimeException) {
             voiceTrace("live video unavailable ${e.javaClass.simpleName}")
         }
+    }
+
+    private fun updateForegroundTypes() {
+        val notice = foregroundNotice ?: return
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (io.github.himanshujain112.skytaps.control.FrameHub.running.value)
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (io.github.himanshujain112.skytaps.control.CameraHub.active)
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
     }
 
     /** Gemini already heard the spoken stop request. Let its one voice say goodbye, then drain audio. */
@@ -431,6 +484,8 @@ class ListeningService : Service() {
         if (running === this) {
             voiceTrace("session ended")
             running = null
+            visualAllowed = false
+            foregroundNotice = null
             started.value = false
             scope.cancel()
             // Keep a short note of this session in on-device memory (if memory is on).
