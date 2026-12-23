@@ -848,8 +848,14 @@ class PhoneService : AccessibilityService() {
                     val summary = performApproved(pending) { turn.check(epoch) }
                     handled = true
                     result(summary)
-                    return@withLock turn.finish(JSONObject().put("completed", true).put("result", summary).toString(),
-                        epoch, pending.step.kind)
+                    val current = readScreen().view
+                    return@withLock JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                        .put("completed", false)
+                        .put("taskStatus", "in_progress")
+                        .put("actionStatus", "action_verified")
+                        .put("result", summary)
+                        .put("next", "The approved action was performed and checked, but this does not prove the user's whole request is complete. Inspect this fresh screen and verify the requested outcome before replying.") 
+                        .toString()
                 }
                 if (action == "launch" && !turn.hasActed && launchSpeech.isNotBlank() &&
                     (!arguments.has("sensitive") || arguments.opt("sensitive") == false) && arguments.opt("text") is String) {
@@ -945,8 +951,16 @@ class PhoneService : AccessibilityService() {
                     val summary = sendDraft { turn.check(epoch) }
                     handled = true
                     result(summary)
-                    return@withLock turn.finish(JSONObject().put("completed", true).put("result", summary).toString(),
-                        epoch, Kind.TAP)
+                    val current = readScreen().view
+                    return@withLock JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                        .put("completed", false)
+                        .put("taskStatus", "attempted_unverified")
+                        .put("actionStatus", "send_pressed")
+                        .put("deliveryStatus", "unverified")
+                        .put("result", summary)
+                        .put("stop", true)
+                        .put("next", "The send control was pressed, but delivery has NOT been verified. Do not claim it was sent and do not press Send again automatically. Report that delivery could not be confirmed.") 
+                        .toString()
                 }
                 // Resolve the follow-up in the conversation, never against IDs from the inbox.
                 val video = remainingSteps.videoAfterChat(step, screen, after)
@@ -1051,7 +1065,7 @@ class PhoneService : AccessibilityService() {
         val after = act(page, send, guard)
         val draft = after.items.singleOrNull { it.editable }
         return if (draft != null && draft.fieldValue.isNullOrBlank() && after.app == page.app)
-            "Send pressed. The draft cleared." else "Send pressed. Delivery is unverified."
+            "Send pressed and the draft cleared, but delivery is unverified." else "Send pressed. Delivery is unverified."
     }
 
     private suspend fun screenshot(guard: () -> Unit): String {

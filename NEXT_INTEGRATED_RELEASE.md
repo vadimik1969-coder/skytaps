@@ -58,3 +58,9 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] Continue auditing special completion paths (`watch`, `confirm`, `sendDraft`, media activation and direct visual tasks) so each `completed=true` is backed by controller-owned, outcome-specific evidence.
 - [ ] Add unit tests for the response contract and stale terminal results.
 - [ ] Device acceptance on Redmi Note 9 / Android 12 remains pending.
+
+
+### Additional truth-gate hardening
+- [x] An approved individual action no longer ends the entire request as completed; Gemini receives a fresh screen and must verify the user's goal.
+- [x] Pressing Send or clearing the draft is no longer reported as successful delivery. The controller returns `attempted_unverified` and forbids an automatic duplicate send.
+- [ ] Verify these changes with unit tests, lint and Android build.
