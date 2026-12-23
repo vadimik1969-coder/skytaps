@@ -13,7 +13,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - A failed or interrupted sequence is cancelled before a new observation and plan are started.
 
 ## Required work
-- [ ] Add a spoken disconnect flow: say a brief goodbye, stop the live session, stop listening, and release the microphone.
+- [x] Implement a Gemini-owned spoken disconnect flow: wait for the model's brief goodbye, drain its audio, mute further user audio during farewell, then stop the live session and release the microphone. CI/device verification pending.
 - [ ] Implement durable experience memory (separate from user facts): record app/context, generalized task intent, action pattern, verification evidence, and outcome. Persist only privacy-safe, useful lessons; never store passwords, codes, dictated private field contents, or raw screen trees. Reuse verified successful workflows on later sessions, but re-observe the live screen and revalidate every target before acting. A failed or ambiguous attempt must never be promoted to a successful lesson. Record failure causes and user corrections as lessons; let the user correct, replace, or forget them. Keep this on-device and encrypted.
 - [ ] Add a feedback path: when the user says an action was not done or corrects the method, mark the related lesson as rejected/corrected, do not keep repeating it, and persist the correction for future sessions.
 - [ ] Enforce a controller-owned truth gate: distinguish requested, attempted, action-dispatched, screen-changed, and outcome-verified states. A tap, tool response, model statement, text entry, navigation, spinner, or changed screen alone is not proof of task completion. For data-entry tasks, verify both exact field value before submission and the resulting saved item/value after submission. For other tasks, define outcome-specific evidence (opened app/package, selected state, playback state, etc.).
@@ -22,6 +22,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] Improve app launch matching using the actual installed launcher app inventory, localized labels, package/component identity, and Russian/English aliases. Ask only when the match is genuinely ambiguous.
 - [ ] Make screen observation on-demand by default. Capture a fresh screen image when needed for navigation or verification; continuous screen viewing is explicit opt-in and can be stopped by voice.
 - [ ] Keep camera access on-demand. Support rear and front camera selection, explicit start/stop, and send frames only while the user has requested visual assistance.
+- [x] Harden the direct Gemini action path: a local action-sequence summary now returns a fresh screen with `attempted_unverified`; it cannot end the task as completed without outcome evidence. CI/device verification pending.
 - [ ] Add robust verification gates so a tool call, tap, or typed value alone never counts as completion.
 - [ ] Diagnose and fix permissions/session restoration after device reboot on Xiaomi/Android 12; do not assume the cause without testing.
 
@@ -73,3 +74,12 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] Implement camera support in the integrated Gemini phone tool: runtime permission, on-demand session, rear/front selection, explicit stop/release, and camera frames only while visual assistance is requested. Existing external-camera shutter helper does not satisfy this requirement.
 - [ ] Add Gemini-owned spoken goodbye before disconnect; currently the stop phrase ends the service immediately. Preserve the single Gemini voice and release the microphone.
 - [ ] Complete remaining truth-gate audit (photo result path, panel transitions, launch, form entry and saved-value verification), stale tool/session ownership tests, and final automated verification.
+
+
+## 2026-12-24 — direct-task truth gate and Gemini goodbye
+- [x] Direct Gemini/local action sequences no longer return `completed=true` merely because the local executor returned a summary. The controller now captures a fresh screen and returns `completed=false`, `taskStatus=attempted_unverified`, and an explicit verification instruction. Photo shutter remains separately identified as unverified.
+- [x] Removed the misleading Gemini instruction that implied camera capture was already available through the phone tool. Until a real camera tool exists, Gemini must not claim it took a photo or viewed through the camera.
+- [x] Voice disconnect in Gemini mode now requests a short goodbye from Gemini itself. Phone actions are interrupted, post-request microphone audio is replaced with silence, and the service waits for the model turn and playback drain before releasing the microphone. A timeout fallback prevents a hung session. Non-Gemini modes retain immediate stop.
+- [ ] CI compilation, unit tests and lint for these changes.
+- [ ] Device verification of goodbye timing, single voice and microphone release.
+- [ ] Integrated rear/front camera support remains unimplemented; no camera tool is advertised to Gemini.
