@@ -81,7 +81,12 @@ internal object CompatProtocol {
 
     fun parseReply(response: JSONObject): Reply {
         response.optJSONObject("error")?.let { throw UserNotice(errorMessage(it)) }
-        val message = response.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+        val choice = response.optJSONArray("choices")?.optJSONObject(0)
+            ?: throw UserNotice("The model returned no answer.")
+        choice.optJSONObject("error")?.let { throw UserNotice(errorMessage(it)) }
+        if (choice.optString("finish_reason") == "error")
+            throw UserNotice("The provider returned an error (finish_reason=error).")
+        val message = choice.optJSONObject("message")
             ?: throw UserNotice("The model returned no answer.")
         val text = stripThinking(message.optString("content").takeUnless { message.isNull("content") }.orEmpty())
         val call = message.optJSONArray("tool_calls")?.optJSONObject(0)?.optJSONObject("function")
@@ -124,9 +129,27 @@ internal object CompatProtocol {
         return null
     }
 
+    /** Preserve OpenRouter's structured provider diagnostics instead of hiding them behind a generic message. */
     fun errorMessage(error: JSONObject): String {
-        val text = error.optString("message").take(160)
-        return if (text.isBlank()) "The provider returned an error." else "Provider error: $text"
+        val message = error.optString("message").take(180)
+        val metadata = error.optJSONObject("metadata")
+        val details = mutableListOf<String>()
+        val code = error.opt("code")?.toString()?.takeUnless { it == "null" || it == "0" }
+        if (!code.isNullOrBlank()) details += "code=$code"
+        metadata?.optString("provider_name")?.takeIf { it.isNotBlank() }?.let { details += "provider=$it" }
+        metadata?.optString("error_type")?.takeIf { it.isNotBlank() }?.let { details += "type=$it" }
+        metadata?.optString("provider_code")?.takeIf { it.isNotBlank() }?.let { details += "provider_code=$it" }
+        metadata?.opt("raw")?.let { raw ->
+            if (raw != JSONObject.NULL) {
+                val rawText = when (raw) {
+                    is JSONObject, is JSONArray -> raw.toString()
+                    else -> raw.toString()
+                }.take(220)
+                if (rawText.isNotBlank()) details += "details=$rawText"
+            }
+        }
+        val headline = if (message.isBlank()) "The provider returned an error." else "Provider error: $message"
+        return (headline + if (details.isEmpty()) "" else " [" + details.joinToString("; ") + "]").take(480)
     }
 
     fun parseModels(response: JSONObject): List<String> {

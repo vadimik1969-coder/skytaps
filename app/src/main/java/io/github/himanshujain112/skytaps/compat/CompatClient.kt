@@ -120,13 +120,17 @@ class CompatClient(context: Context) {
         return CompatProtocol.parseModels(json)
     }
 
+    // Groq rejects chat_template_kwargs; this flag is only for compatible template servers.
+    private fun supportsThinkingFlag(base: String): Boolean =
+        runCatching { java.net.URI(base).host?.equals("api.groq.com", ignoreCase = true) != true }.getOrDefault(true)
+
     /** Checks the endpoint, key and model with the smallest possible request. Returns a short status. */
     suspend fun test(base: String, key: String, model: String): String {
         val url = CompatProtocol.normalizeBase(base)
         val secret = key.trim().ifEmpty { storedKey() }
         if (model.isBlank()) throw UserNotice("Enter a model ID.")
         val body = CompatProtocol.body(model.trim(), "Reply with OK.", emptyList(), "ping", tools = false,
-            memory = false, disableThinking = noThinking.value, maxTokens = 8)
+            memory = false, disableThinking = noThinking.value && supportsThinkingFlag(url), maxTokens = 8)
         val reply = CompatProtocol.parseReply(chat(url, secret, body))
         return if (reply.text.isNotBlank() || reply.tool != null) "Connected." else "Connected (empty reply)."
     }
@@ -138,7 +142,7 @@ class CompatClient(context: Context) {
     internal suspend fun complete(build: (images: Boolean, tools: Boolean, thinkingFlag: Boolean) -> JSONObject): CompatProtocol.Reply {
         val url = baseUrl.value.ifBlank { throw UserNotice("Set up the custom provider in Settings first.") }
         val secret = storedKey()
-        var thinkingFlag = noThinking.value
+        var thinkingFlag = noThinking.value && supportsThinkingFlag(url)
         repeat(5) {
             try {
                 return CompatProtocol.parseReply(chat(url, secret, build(!imagesRefused, !toolsRefused, thinkingFlag)))
