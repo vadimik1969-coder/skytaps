@@ -30,6 +30,15 @@ internal class ExperienceBook(private val clock: () -> Long = System::currentTim
         while (lessons.size > MAX_LESSONS) lessons.removeAt(0)
     }
 
+    fun forget(app: String, goal: String): Int {
+        val intent = intentOf(goal)
+        val before = lessons.size
+        lessons.removeAll { it.app == app && (it.intent == intent || intent == "general") }
+        return before - lessons.size
+    }
+
+    fun clear() = lessons.clear()
+
     /** User correction invalidates the newest matching lesson; it is never treated as success. */
     fun rejectLatest(app: String, goal: String): Boolean {
         val intent = intentOf(goal)
