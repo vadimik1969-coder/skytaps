@@ -16,20 +16,17 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 /**
  * On-demand camera input for Gemini visual assistance.
@@ -74,11 +71,11 @@ internal object CameraHub {
         val handler = Handler(thread.looper)
         val images = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
         try {
-            val device = open(manager, id, handler)
-            val session = configure(device, images, handler, characteristics)
             worker = thread
             reader = images
+            val device = open(manager, id, handler)
             camera = device
+            val session = configure(device, images, handler)
             capture = session
             lensFacing = facing
             lastFrameAt.set(0)
@@ -166,8 +163,7 @@ internal object CameraHub {
     private suspend fun configure(
         device: CameraDevice,
         images: ImageReader,
-        handler: Handler,
-        characteristics: CameraCharacteristics
+        handler: Handler
     ): CameraCaptureSession = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         try {
             device.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
