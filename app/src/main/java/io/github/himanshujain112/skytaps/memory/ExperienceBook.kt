@@ -33,7 +33,7 @@ internal class ExperienceBook(private val clock: () -> Long = System::currentTim
     /** User correction invalidates the newest matching lesson; it is never treated as success. */
     fun rejectLatest(app: String, goal: String): Boolean {
         val intent = intentOf(goal)
-        val index = lessons.indexOfLast { it.app == app && it.intent == intent }
+        val index = lessons.indexOfLast { it.app == app && (it.intent == intent || intent == "general") }
         if (index < 0) return false
         lessons[index] = lessons[index].copy(outcome = "rejected", evidence = "none", time = clock())
         return true
