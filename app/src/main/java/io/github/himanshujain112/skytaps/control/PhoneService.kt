@@ -835,10 +835,19 @@ class PhoneService : AccessibilityService() {
                     if (moment.isBlank() || moment.length > 300) throw UserNotice("Describe what to watch for.")
                     if (!planner.images.value) throw UserNotice("Turn on screen images in Settings to watch the screen.")
                     val choice = planner.visualModel().takeIf { it.model != null } ?: GeminiVision.FLASH
-                    val outcome = watchFor(moment, "pause", choice, { turn.check(epoch) })
+                    watchFor(moment, "pause", choice, { turn.check(epoch) })
+                    turn.check(epoch)
+                    val current = readScreen().view
                     handled = true
-                    result(outcome)
-                    return@withLock turn.finish(JSONObject().put("completed", true).put("result", outcome).toString(), epoch)
+                    val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                        .put("completed", false)
+                        .put("taskStatus", "attempted_unverified")
+                        .put("actionStatus", "pause_dispatched")
+                        .put("verificationRequired", true)
+                        .put("result", "The requested moment was found and a pause command was sent; playback state is not yet verified.")
+                        .put("next", "Inspect this fresh screen and verify that playback is actually paused. If the screen does not prove it, report that the pause could not be confirmed. Do not claim completion from the media-key command alone.")
+                    result("I found the requested moment and sent the pause command. I’m checking whether playback actually stopped.")
+                    return@withLock observation.toString()
                 }
                 if (action == "confirm") {
                     val pending = voiceApproval?.takeUnless { it.expired }
