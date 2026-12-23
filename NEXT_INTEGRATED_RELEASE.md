@@ -21,7 +21,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] On verification failure, stop the old action sequence, capture a fresh observation, record a privacy-safe failure lesson, and either retry with a materially different evidence-based action or report the problem. Never blindly repeat a tap or pretend the action succeeded.
 - [ ] Improve app launch matching using the actual installed launcher app inventory, localized labels, package/component identity, and Russian/English aliases. Ask only when the match is genuinely ambiguous.
 - [ ] Make screen observation on-demand by default. Capture a fresh screen image when needed for navigation or verification; continuous screen viewing is explicit opt-in and can be stopped by voice.
-- [ ] Keep camera access on-demand. Support rear and front camera selection, explicit start/stop, and send frames only while the user has requested visual assistance.
+- [ ] Keep camera access on-demand. Support the rear camera only, with explicit start/stop; send frames only while the user has requested visual assistance. Do not add front-camera access.
 - [x] Harden the direct Gemini action path: a local action-sequence summary now returns a fresh screen with `attempted_unverified`; it cannot end the task as completed without outcome evidence. CI/device verification pending.
 - [ ] Add robust verification gates so a tool call, tap, or typed value alone never counts as completion.
 - [ ] Diagnose and fix permissions/session restoration after device reboot on Xiaomi/Android 12; do not assume the cause without testing.
@@ -42,7 +42,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] Launch apps by Russian and English spoken names, including alternate pronunciations, using installed-app inventory.
 - [ ] Confirm ordinary conversation does not continuously stream screen frames.
 - [ ] Request screen inspection and confirm one fresh observation is used; opt into and stop continuous viewing by voice.
-- [ ] Switch rear/front camera by voice; confirm camera is off after stop.
+- [ ] Start and stop the rear camera from the panel; confirm no front-camera path exists and the camera is off after stop.
 - [ ] Reboot the phone and verify required permissions and services remain functional.
 
 ## Release policy
@@ -71,7 +71,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] Audit video activation: playback is reported only when a fresh screen exposes an explicit Pause control; unit coverage checks positive and negative evidence.
 - [x] Audit voice-approved actions: approval and a changed screen no longer produce terminal task completion; Gemini receives a fresh screen to verify the requested outcome.
 - [x] Audit active-camera shutter: pressing the shutter in an already-open camera no longer implies that the photo was saved; the controller returns an unverified result and fresh observation.
-- [ ] Implement camera support in the integrated Gemini phone tool: runtime permission, on-demand session, rear/front selection, explicit stop/release, and camera frames only while visual assistance is requested. Existing external-camera shutter helper does not satisfy this requirement.
+- [ ] Complete rear-camera support in the integrated Gemini phone tool: runtime permission, on-demand session, explicit stop/release, and camera frames only while visual assistance is requested. Front-camera access is intentionally excluded.
 - [ ] Add Gemini-owned spoken goodbye before disconnect; currently the stop phrase ends the service immediately. Preserve the single Gemini voice and release the microphone.
 - [ ] Complete remaining truth-gate audit (photo result path, panel transitions, launch, form entry and saved-value verification), stale tool/session ownership tests, and final automated verification.
 
@@ -90,7 +90,14 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] Screen sharing starts only from Nimbus via Android's consent dialog; stop is available in Nimbus.
 - [x] Rear camera starts only from Nimbus after runtime permission; no front camera path or switch control.
 - [x] Stop camera from Nimbus; camera and screen capture are closed at session end.
-- [x] Nimbus panel uses a translucent surface and can hide its floating overlay without ending Gemini.
+- [x] Nimbus panel uses a translucent surface; the bubble remains visible while Gemini is active and is removed only when the session fully ends.
 - [ ] CI build and tests pass on the latest branch head.
-- [ ] Verify on Redmi Note 9 / Android 12: voice starts with no visual indicators; panel start/stop for screen and rear camera; hide and restore controls.
+- [ ] Verify on Redmi Note 9 / Android 12: voice starts with no visual indicators; Nimbus stays visible and draggable; panel start/stop for screen and rear camera; voice stop removes the bubble after Gemini farewell.
 - No intermediate APK or signed release until these checks are complete.
+
+
+## 2026-12-24 — Nimbus bubble lifecycle and lint fix
+- [x] Keep the floating bubble available throughout the live session; remove the `Скрыть значок` and idle `Hide Nimbus` actions. The existing captions preference remains the only text-window toggle.
+- [x] Keep screen sharing, rear camera, pause, and optional Stop in the expanded live panel. The stop phrase remains voice-first (`Отключись` / `SkyTaps, отключись`); `liveEnded()` removes the bubble only after the Gemini farewell playback drain and session shutdown.
+- [x] Add the optional `android.hardware.camera` feature declaration so camera permission does not imply mandatory camera hardware on ChromeOS/large-screen devices.
+- [ ] Re-run CI and verify on Redmi Note 9 / Android 12. No APK until CI and device checks are complete.

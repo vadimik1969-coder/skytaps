@@ -77,7 +77,6 @@ internal class FloatingControls(
     private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL }
     private var folded = true
     private var expanded = false
-    private var suppressed = false
     private var done: (() -> Unit)? = null
     private val collapse = Runnable {
         if (!expanded && row.isAttachedToWindow && nimbus.mood != Mood.ASKING) {
@@ -114,18 +113,11 @@ internal class FloatingControls(
         bubble.removeAllViews()
     }
 
-    fun idle(speak: () -> Unit, type: () -> Unit, close: () -> Unit): Unit {
-        suppressed = false
+    fun idle(speak: () -> Unit, type: () -> Unit): Unit {
         display("Tap Nimbus for controls", Mood.RESTING) {
             icon(R.drawable.ic_mic, "Speak", purple, speak)
             icon(R.drawable.ic_keyboard, "Type a command", ink, type)
-            icon(R.drawable.ic_close, "Hide Nimbus", ink, close)
         }
-    }
-
-    fun hideBubble() {
-        suppressed = true
-        hide()
     }
 
     /** A spoken approval question is pending. The answer is given by voice; Stop is optional. */
@@ -138,7 +130,7 @@ internal class FloatingControls(
         button("Stop", red, stop)
     }
 
-    fun listening(text: String, stop: () -> Unit, hide: () -> Unit) = display(text, Mood.LISTENING) {
+    fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
         if (ListeningService.visualAllowed()) {
             button(if (FrameHub.running.value) "Стоп экран" else "Трансляция экрана", purple) {
                 if (FrameHub.running.value) ListeningService.stopScreen()
@@ -150,7 +142,6 @@ internal class FloatingControls(
             }
         }
         button("Пауза", purple, ListeningService::pause)
-        button("Скрыть значок", ink, hide)
         button("Остановить", red, stop)
     }
 
@@ -172,7 +163,6 @@ internal class FloatingControls(
     }
 
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
-        if (suppressed) return
         row.removeCallbacks(collapse)
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)

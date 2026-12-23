@@ -193,3 +193,10 @@
 - Nimbus panel background is more translucent. A live-session `Скрыть значок` action removes the overlay without stopping Gemini; opening Skytaps and invoking Show controls can restore it.
 - Gemini instructions now explicitly state that screen/camera are OFF at session start and that it must not claim visual access until the user starts a source. This is code-complete but still awaiting CI and Redmi Note 9 device verification.
 - No APK was delivered and no signed release was created. All changes remain on `next-integrated-assistant`; `main` is untouched.
+
+
+### 2026-12-24 — Nimbus visibility and camera lint correction
+- The floating Nimbus bubble remains visible and draggable throughout an active Gemini session. Tapping it opens the compact control panel; the existing captions/text-window preference remains in app settings and is not duplicated in the panel.
+- Removed the in-session `Скрыть значок` action and the idle `Hide Nimbus` action. Screen sharing and rear-camera capture remain independent opt-in controls; Pause and the optional Stop button remain available. Full stop continues to use Gemini's spoken `Отключись` flow; after farewell playback drains, `liveEnded()` removes the overlay along with the session. The user can start again through Android's assistant invocation or by opening Skytaps.
+- CI #121 failure was lint-only: CAMERA permission lacked the optional `android.hardware.camera` feature declaration. Added `uses-feature` with `required=false`; no camera hardware is made mandatory.
+- Automated build/test rerun and Redmi Note 9 device acceptance are pending. No APK delivered.
