@@ -151,3 +151,11 @@
 - Обнаружено: ветка отправки сообщения выставляла `completed=true`, даже когда `sendDraft()` прямо возвращал `Delivery is unverified` либо только факт очистки черновика.
 - Исправлено: отправка теперь возвращает `completed=false`, `taskStatus=attempted_unverified`, `deliveryStatus=unverified`, запрещает автоматический повтор и требует честно сообщить о неподтверждённой доставке.
 - Статус: **Implemented**; автоматическая проверка этих правок ожидает CI. Реальная проверка устройства не выполнена.
+
+## 2026-12-24 — audit after build #61
+
+- Verified branch head before edits: `9cefd56770efa079fbae037f3435d69a22afcbd6`; GitHub Actions run #61 (`51449743166`) completed successfully on `next-integrated-assistant`. The test/lint/build job passed; release-signing job was skipped. CI produced debug and unsigned artifacts automatically, but no APK was handed to the user and no device test was requested.
+- Confirmed `main` was not modified. The integration branch was 98 commits ahead of main at the time of comparison; no merge was performed.
+- Audit finding: the Gemini `watch` tool path previously returned `completed=true` immediately after sending a media pause key, without checking playback state.
+- Fix committed on this branch: `230bcd6a94d020decc510433c9f8b655e05b2b35`. After finding the requested moment and dispatching pause, the controller now captures a fresh screen, returns `completed=false`, marks `attempted_unverified / pause_dispatched`, and instructs Gemini to verify actual paused state before claiming success. It no longer ends the turn or speaks a success claim at dispatch time.
+- Validation status for this fix: source update confirmed on the target branch; automated tests/build not yet run. Do not create/share an intermediate APK. Continue auditing special completion paths (media activation, panel transitions, photo capture, launch, sendDraft, approval) before the single final CI build.
