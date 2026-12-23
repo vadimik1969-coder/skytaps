@@ -33,6 +33,13 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("Останови прослушивание", false))
     }
 
+    @Test fun disconnectCanBeRecognizedBeforeTheFinalTranscript() {
+        assertSame(VoiceTurns.Event.End, turns.accept("disconnect", false))
+        assertSame(VoiceTurns.Event.End, turns.accept("disconnect", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("отключись", false))
+    }
+
     @Test fun ordinaryRussianConversationIsNotMistakenForDisconnect() {
         assertTrue(turns.accept("Открой приложение Траты", true) is VoiceTurns.Event.Command)
     }
