@@ -284,17 +284,8 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this, "Не удалось запустить микрофон. Проверьте разрешения.", Toast.LENGTH_LONG).show()
             }
         }
-        // Live screen video keeps Android's standard screen-share consent; declining still starts voice.
-        val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { outcome ->
-            listen(if (outcome.resultCode == RESULT_OK) outcome.data else null)
-        }
-        fun begin() {
-            if (account.app.planner.wantsVideo()) try {
-                capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
-                return
-            } catch (_: RuntimeException) { }
-            listen(null)
-        }
+        // Voice starts independently. Screen sharing is requested only from the Nimbus panel.
+        fun begin() = listen(null)
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
         LaunchedEffect(live, opening) {
             if (opening && live) {
