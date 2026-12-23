@@ -73,8 +73,10 @@ internal class ExperienceBook(private val clock: () -> Long = System::currentTim
         fun intentOf(goal: String): String {
             val text = goal.lowercase()
             return when {
+                // Classify by the requested operation before nouns such as "запись",
+                // which can appear in both a search query and a data-entry request.
+                listOf("поиск", "найди", "найти", "ищи", "search", "find", "look for").any(text::contains) -> "search"
                 listOf("сохран", "добав", "созда", "запис", "save", "add", "create").any(text::contains) -> "data_entry"
-                listOf("поиск", "найди", "search", "find").any(text::contains) -> "search"
                 listOf("открой", "запуст", "open", "launch").any(text::contains) -> "launch"
                 listOf("прокрут", "листай", "scroll").any(text::contains) -> "scroll"
                 listOf("включ", "выключ", "пауза", "play", "pause", "stop").any(text::contains) -> "media"
