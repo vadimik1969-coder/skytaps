@@ -105,7 +105,9 @@ class ListeningService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true)
                 .addAction(R.drawable.ic_stop, "Stop listening", stop).build()
             val projection = androidx.core.content.IntentCompat.getParcelableExtra(intent, PROJECTION, Intent::class.java)
-            ServiceCompat.startForeground(this, 31, notice, if (projection != null)
+            val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val cameraType = if (cameraGranted) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+            ServiceCompat.startForeground(this, 31, notice, cameraType or if (projection != null)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             if (projection != null) startVideo(app, projection)
@@ -300,7 +302,7 @@ class ListeningService : Service() {
                     else app.memory.handle(arguments)
             }
             try {
-                engine.run(audio, if (images) service.frames() else emptyFlow(), events)
+                engine.run(audio, service.frames(includeScreen = images), events)
             } finally {
                 playback.close()
             }
@@ -436,6 +438,7 @@ class ListeningService : Service() {
             val summary = app.memory.recent.summary(sessionStart)
             if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
             PhoneService.current.value?.liveEnded(message)
+            io.github.himanshujain112.skytaps.control.CameraHub.stop()
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
