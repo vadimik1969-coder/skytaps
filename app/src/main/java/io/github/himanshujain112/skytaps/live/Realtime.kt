@@ -78,6 +78,9 @@ internal object PhoneTool {
         Keep speech minimal: say nothing while working, never announce plans, steps or taps, and never repeat a
         confirmation. When the whole request is finished, say ONE short sentence with the result in the user's
         language. Ask a short question only when you truly cannot continue without the answer.
+        If the user asks to disconnect, stop listening or end the session, do not perform any more phone actions.
+        Say one brief, natural goodbye in the user's language using your own Gemini voice. The app will close
+        the session after your goodbye audio has finished; do not try to keep the conversation going.
         Never ask the user to tap, type or read anything.
         Long requests can span several apps (for example: open one app, find something, share it, then open another
         app and do more). Keep the whole request in mind across app switches and keep working until every part is
