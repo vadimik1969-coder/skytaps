@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -17,19 +16,17 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveStartActivity
  * Assistant entry point (default digital assistant session, ACTION_ASSIST, long-press of the power or side
  * key). It has no visible UI: it starts a hands-free voice session in the selected mode with the floating
  * Nimbus over the app that is on screen, then finishes so that app stays in front. It never opens the Skytaps
- * main screen. When live screen video is on, only Android's screen-share consent dialog is shown first.
+ * main screen. Screen and camera input are always opt-in from Nimbus controls; starting voice never requests screen sharing.
  * No wake word: nothing listens until the user invokes the assistant.
  */
 class VoiceStartActivity : Activity() {
     companion object {
-        private const val CAPTURE = 7
         private const val MICROPHONE = 8
         fun intent(context: Context) = Intent(context, VoiceStartActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
     }
 
     private var waiting = false
-    private var projection: Intent? = null
     private var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,19 +72,6 @@ class VoiceStartActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
             return
         }
-        askForVideoOrStart(app)
-    }
-
-    private fun askForVideoOrStart(app: Skytaps) {
-        if (app.planner.wantsVideo()) {
-            waiting = true
-            try {
-                startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), CAPTURE)
-                return
-            } catch (_: RuntimeException) {
-                waiting = false
-            }
-        }
         ready = true
     }
 
@@ -95,18 +79,8 @@ class VoiceStartActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != MICROPHONE) return
         waiting = false
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) askForVideoOrStart(application as Skytaps)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) ready = true
         else done()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != CAPTURE) return
-        waiting = false
-        // Declining screen sharing still starts the voice session, with screenshots instead of live video.
-        projection = if (resultCode == RESULT_OK) data else null
-        ready = true
     }
 
     // Start from onResume: Android lets a visible activity start a microphone (and screen-capture) session.
@@ -115,11 +89,10 @@ class VoiceStartActivity : Activity() {
         if (!ready) return
         ready = false
         try {
-            ListeningService.start(this, projection)
+            ListeningService.start(this, null)
         } catch (_: RuntimeException) {
             Toast.makeText(this, "Couldn't start the microphone. Check permissions.", Toast.LENGTH_LONG).show()
         }
-        projection = null
         done()
     }
 
