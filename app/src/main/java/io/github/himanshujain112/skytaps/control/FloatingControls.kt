@@ -160,6 +160,7 @@ internal class FloatingControls(
     fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit,
         approveLabel: String = "Allow", cancelLabel: String = "Stop") =
         display(label, Mood.ASKING, bounds) {
+            visualControls()
             button(approveLabel, if (approveLabel == "Delete") red else purple, allow)
             button(cancelLabel, if (cancelLabel == "Keep") purple else red, stop)
         }

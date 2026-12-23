@@ -206,3 +206,5 @@
 - The live Nimbus menu now exposes screen-share and rear-camera start/stop controls in listening, busy/tool-running, approval, and paused states, not only while idle-listening. The existing captions setting remains separate.
 - The stop parser now strips the optional English/Russian SkyTaps wake-name prefix before matching disconnect phrases, so both `Отключись` and `SkyTaps, отключись` enter the same Gemini-owned farewell flow. Added unit coverage for English and Russian wake-name variants.
 - CI and device verification are pending; do not claim the new parser or panel state transitions are tested until the new workflow finishes and the Redmi Note 9 checks are performed.
+
+- Follow-up panel audit: the same screen-share and rear-camera controls are also shown during the review/confirmation panel state.
