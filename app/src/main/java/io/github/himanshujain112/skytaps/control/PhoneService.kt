@@ -336,7 +336,7 @@ class PhoneService : AccessibilityService() {
     fun listening(text: String) {
         if (!live || task?.isActive == true || review != null) return
         clearMessage?.cancel()
-        overlay.listening(text.ifBlank { "Listening…" }, ::stop)
+        overlay.listening(text.ifBlank { "Listening…" }, ::stop, ::hideNimbus)
     }
 
     fun cancelAction() {
@@ -355,12 +355,16 @@ class PhoneService : AccessibilityService() {
     private fun result(message: String) {
         speaker?.invoke(message)
         if (!live) return overlay.result(message, ::showControls)
-        overlay.listening(message, ::stop)
+        overlay.listening(message, ::stop, ::hideNimbus)
         clearMessage?.cancel()
         clearMessage = scope.launch {
             delay(5500)
             listening("")
         }
+    }
+
+    private fun hideNimbus() {
+        overlay.hide()
     }
 
     fun showControls() {
