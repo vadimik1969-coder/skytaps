@@ -598,7 +598,16 @@ class PhoneService : AccessibilityService() {
                 guard()
                 handled = true
                 result(summary)
-                JSONObject().put("completed", true).put("result", summary)
+                if (first?.kind == Kind.CAPTURE && summary.contains("photo saving is not verified", ignoreCase = true)) {
+                    val current = readScreen().view
+                    JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                        .put("completed", false)
+                        .put("taskStatus", "attempted_unverified")
+                        .put("actionStatus", "shutter_dispatched")
+                        .put("verificationRequired", true)
+                        .put("result", summary)
+                        .put("next", "The shutter was pressed in the already-open camera, but saving is not verified. Inspect the current camera screen. Do not claim a photo was saved and do not press the shutter again automatically.")
+                } else JSONObject().put("completed", true).put("result", summary)
             } catch (needed: VoiceApprovalNeeded) {
                 guard()
                 approvalResult(needed)
