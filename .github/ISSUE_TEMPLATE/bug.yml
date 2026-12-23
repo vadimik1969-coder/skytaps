@@ -1,0 +1,48 @@
+name: Bug report
+description: Describe a problem you can reproduce in Skytaps.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. For vulnerabilities, follow the [security policy](https://github.com/himanshujain112/skytaps/security/policy).
+        Use dummy data. Leave out tokens, sign-in URLs, personal commands, sensitive screen content and raw logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Skytaps version or commit, Android version and device model
+      placeholder: 0.1.0, Android 15, Pixel 8 emulator
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Which mode were you using?
+      options:
+        - ChatGPT Skydive
+        - Gemini Live (Beta)
+        - GPT Realtime (Beta)
+        - Local controls (Beta)
+        - During setup or sign-in
+        - Unsure or unrelated
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the starting screen, a safe example command, how you entered it and any approval prompts.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Mention how often it happens and any sanitized error message.
+    validations:
+      required: true

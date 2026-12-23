@@ -1,0 +1,78 @@
+package io.github.himanshujain112.skytaps.control
+
+import io.github.himanshujain112.skytaps.chat.UserNotice
+import org.junit.Assert.*
+import org.junit.Test
+
+class StepsTest {
+    private val tap = Item("Alarm", true, false, false, "0 20 90 90", "internal-view-id")
+    private val screen = Screen("desk.clock", 1, listOf(tap,
+        Item("Search", false, true, false, "100 20 200 90", "edit"),
+        Item("History", false, false, true, "100 20 300 500", "list")))
+
+    @Test fun localNavigationIsExact() {
+        assertEquals(Kind.HOME, localCommand(" Go Home! ")?.kind)
+        assertEquals("Clock", localCommand("open Clock")?.text)
+        assertEquals("Alarm", localCommand("tap  on Alarm.")?.text)
+        assertEquals(Kind.HOME, localCommand("go to the home screen")?.kind)
+        assertEquals(Kind.DOWN, localCommand("swipe up")?.kind)
+        assertNull(localCommand("go home then look for a recipe"))
+        assertNull(localCommand("tap"))
+    }
+
+    @Test fun russianCompoundCommandsSplitOnlyAtExplicitActionBoundaries() {
+        assertEquals(listOf(Step(Kind.OPEN, text = "Калькулятор"), Step(Kind.TAP, text = "7")),
+            localSequence("Открой Калькулятор, затем нажми 7"))
+        assertEquals(listOf(Step(Kind.OPEN, text = "Часы"), Step(Kind.TAP, text = "Будильник")),
+            localSequence("Запусти Часы и нажми Будильник"))
+        assertEquals(listOf(Step(Kind.TAP, text = "Семь"), Step(Kind.TAP, text = "Плюс")),
+            localSequence("Нажми Семь, потом нажми Плюс"))
+    }
+
+    @Test fun onlyUniqueVisibleControlsAreSelected() {
+        val request = localCommand("Tap alarm")!!
+        assertEquals(0, localTarget(request, screen)?.target)
+        assertNull(localTarget(localCommand("Tap Secret")!!, screen))
+        assertThrows(UserNotice::class.java) { localTarget(request, screen.copy(items = listOf(tap, tap))) }
+        assertEquals(2, localTarget(localCommand("Scroll down")!!, screen)?.target)
+    }
+
+    @Test fun screenIdentityIncludesWindowAppAndGeometry() {
+        assertNotEquals(screen, screen.copy(window = 8))
+        assertNotEquals(screen, screen.copy(app = "system"))
+        assertNotEquals(screen, screen.copy(items = screen.items.toMutableList().also { it[0] = tap.copy(bounds = "5 6 90 90") }))
+    }
+
+    @Test fun ordinaryActionsRunAndTheModelCanEscalate() {
+        assertEquals(Decision.RUN, decide(decodeStep("""{"action":"launch","text":"Clock"}""", screen), screen))
+        assertEquals(Decision.RUN, decide(decodeStep("""{"action":"tap","target":0}""", screen), screen))
+        val step = decodeStep("""{"action":"type","target":1,"text":"hello","sensitive":true}""", screen)
+        assertEquals(Decision.REVIEW, decide(step, screen, step.sensitive))
+        assertEquals(Kind.UP, decodeStep("""{"action":"up","target":2}""", screen).kind)
+    }
+
+    @Test fun rejectsUnsupportedOrMalformedActions() {
+        listOf(
+            """{"action":"back"}{"action":"home"}""",
+            """{"action":"shell"}""", """{"action":"tap","target":20}""",
+            """{"action":"tap","target":0.2}""", """{"action":"tap","target":"0"}""",
+            """{"action":"type","target":0,"text":"hello"}""", """{"action":"type","target":1,"text":""}""",
+            """{"action":"up","target":0}""", """{"action":"open","text":"arbitrary.package"}"""
+        ).forEach { input -> assertThrows(UserNotice::class.java) { decodeStep(input, screen) } }
+    }
+
+    @Test fun requestUsesPlanContractAndOmitsLocalIdentifiers() {
+        val edit = screen.items[1].copy(fieldValue = "private draft")
+        val changed = screen.copy(items = listOf(tap, edit, screen.items[2]))
+        assertNotEquals(screen, changed)
+        val body = planRequest("Show alarms", changed, listOf("home"))
+        assertFalse("private draft" in body.toString())
+        assertFalse(body.getBoolean("store"))
+        assertTrue(body.getBoolean("stream"))
+        assertTrue(body.getJSONArray("input").length() == 1)
+        assertFalse(body.has("tools"))
+        assertTrue("Alarm" in body.toString())
+        assertFalse("internal-view-id" in body.toString())
+        assertFalse("0 20 90 90" in body.toString())
+    }
+}
