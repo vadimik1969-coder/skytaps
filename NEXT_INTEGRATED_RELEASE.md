@@ -23,6 +23,15 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] Add robust verification gates so a tool call, tap, or typed value alone never counts as completion.
 - [ ] Diagnose and fix permissions/session restoration after device reboot on Xiaomi/Android 12; do not assume the cause without testing.
 
+## Implementation progress from the diagnostic log
+
+- Implemented: passive Accessibility scroll events no longer trigger manual-takeover cancellation by themselves; explicit click/long-click takeover remains active.
+- Implemented: Gemini's visual `DONE` response is no longer accepted as proof. The controller reports an unverified outcome instead of returning success.
+- Implemented: encrypted on-device execution lessons are stored separately from user facts. Only app package, coarse task category, action kinds, outcome and evidence category are retained; dictated content and raw screen trees are excluded.
+- Implemented: relevant lessons are supplied to the visual planner; failed and unverified attempts are recorded; verified app launches can be retained as successful examples; user corrections reject the latest matching lesson. Experience memory is included in clear/forget operations.
+- Added unit tests for privacy filtering, scoping, persistence, rejection and forgetting. Full automated test/build result is pending.
+- Still required before release: outcome-specific verification for general visual tasks and forms, stronger stale-tool/session ownership handling, robust recovery after provider interruption, and device acceptance checks.
+
 ## Acceptance tests on the user's Redmi Note 9 / Android 12
 - [ ] Add a record in the budget app; verify field contents before submit and the resulting table row after submit.
 - [ ] Confirm no delayed/duplicate cursor or stale action sequence after completion or interruption.
