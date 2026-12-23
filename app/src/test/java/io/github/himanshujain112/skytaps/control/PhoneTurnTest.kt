@@ -1,5 +1,7 @@
 package io.github.himanshujain112.skytaps.control
 
+import io.github.himanshujain112.skytaps.Mode
+
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -108,6 +110,14 @@ class PhoneTurnTest {
         assertFalse(turn.requiresObservation(action(next), updated))
         val numeric = action(next).put("revision", next.toDouble()).put("target", 0.0)
         assertEquals(Kind.TAP, turn.consume(numeric, updated).kind)
+    }
+
+    @Test fun geminiLiveIsTheOnlyPhoneActionExecutorInGeminiModes() {
+        assertFalse(shouldRunTranscriptExecutor(Mode.GEMINI_LIVE))
+        assertFalse(shouldRunTranscriptExecutor(Mode.DUPLEX))
+        assertTrue(shouldRunTranscriptExecutor(Mode.LOCAL))
+        assertTrue(shouldRunTranscriptExecutor(Mode.SKYDIVE))
+        assertTrue(shouldRunTranscriptExecutor(Mode.COMPAT))
     }
 
     @Test fun directResultAnswersDuplicatesOnlyForTheSameRecentUtterance() {

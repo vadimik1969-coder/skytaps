@@ -3,7 +3,7 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [main, russian-localization]
+    branches: [main, russian-localization, control-latency-fix]
     tags: ['v*']
   workflow_dispatch:
     inputs:

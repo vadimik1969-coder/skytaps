@@ -1,5 +1,6 @@
 package io.github.himanshujain112.skytaps.control
 
+import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import org.json.JSONObject
 import org.json.JSONArray
@@ -161,3 +162,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return step
     }
 }
+
+
+/** Gemini Live is already the single decision-maker and tool caller; never run a second transcript executor. */
+internal fun shouldRunTranscriptExecutor(mode: Mode): Boolean = mode.provider != io.github.himanshujain112.skytaps.Provider.GEMINI

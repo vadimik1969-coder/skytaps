@@ -87,6 +87,14 @@ internal object PhoneTool {
         For other requests call observe first for numbered controls. Use that exact numeric revision.
         If a result reports completed=true, the task already ran. Do not repeat it.
         If a result has retry, use the returned controls and new revision to decide the next step.
+        For adding or editing a record, treat this as a strict two-stage commit:
+        first type the complete text/value, then inspect the fresh screen and verify that the exact
+        text is visible in the intended field before pressing Add/Save. After pressing Add/Save,
+        inspect the fresh screen again and verify that the new row/item visibly contains the requested
+        text and value. A successful tap or a changed screen is NOT proof that the record was saved.
+        If the row is absent, stop the old action sequence, observe the current screen and make a new
+        decision from that screen only. Never replay queued taps or continue an earlier plan after the
+        requested result is already visible. Once the row is verified, stop immediately and report success.
         Finish every requested step. Opening a tab, submitting a search and opening a result are distinct.
         When completed=false, use the fresh controls and finish the remaining steps before answering.
         For "open the first chat and play the video", select the conversation, then inspect the new

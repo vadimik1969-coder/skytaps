@@ -514,6 +514,13 @@ class PhoneService : AccessibilityService() {
         if (turn.hasActed) return
         actionRequest = first != null || isActionRequest(text)
         if (first?.kind !in setOf(Kind.TYPE, Kind.SEARCH)) launchSpeech = text.take(600)
+        // Gemini Live already owns the spoken conversation and phone-tool loop.
+        // Starting visualTask here creates a second, independent executor that can
+        // tap after Gemini has already completed the same action.
+        if (!shouldRunTranscriptExecutor(planner.mode.value)) {
+            voiceTrace("gemini owns phone actions; transcript executor skipped")
+            return
+        }
         val single = plan.size == 1
         val browser = (plan.isBrowserTask() || single && first?.kind == Kind.SEARCH) && isChrome(activePackage)
         val quick = single && (first?.kind in directKinds || first?.kind in deviceKinds || first?.kind == Kind.SEND_DRAFT)
