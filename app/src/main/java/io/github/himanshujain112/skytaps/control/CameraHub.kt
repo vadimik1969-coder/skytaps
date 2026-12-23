@@ -43,22 +43,19 @@ internal object CameraHub {
     @Volatile private var capture: CameraCaptureSession? = null
     @Volatile private var reader: ImageReader? = null
     @Volatile private var worker: HandlerThread? = null
-    @Volatile private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
     @Volatile private var opened = false
     private val lastFrameAt = AtomicLong(0)
 
     val active: Boolean get() = opened
-    val facing: Int get() = lensFacing
 
-    suspend fun start(context: Context, front: Boolean): String = mutex.withLock {
+    suspend fun start(context: Context): String = mutex.withLock {
         stopNow()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
             throw UserNotice("Camera permission is not granted. Open Skytaps settings to allow camera access.")
-        val facing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
         val manager = context.getSystemService(CameraManager::class.java)
         val id = manager.cameraIdList.firstOrNull { candidate ->
-            manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING) == facing
-        } ?: throw UserNotice(if (front) "The front camera is unavailable." else "The rear camera is unavailable.")
+            manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+        } ?: throw UserNotice("The rear camera is unavailable.")
         val characteristics = manager.getCameraCharacteristics(id)
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?: throw UserNotice("The camera does not provide image frames.")
@@ -77,7 +74,6 @@ internal object CameraHub {
             camera = device
             val session = configure(device, images, handler)
             capture = session
-            lensFacing = facing
             lastFrameAt.set(0)
             latest.value = null
             opened = true
@@ -104,17 +100,13 @@ internal object CameraHub {
             session.setRepeatingRequest(request, null, handler)
             val first = withTimeout(4_000) { latest.filterNotNull().first() }
             if (first.isBlank()) throw UserNotice("The camera did not provide an image.")
-            if (front) "Front camera is active. Live camera frames are now available for visual assistance."
-            else "Rear camera is active. Live camera frames are now available for visual assistance."
+            "Rear camera is active. Live camera frames are now available for visual assistance."
         } catch (error: Exception) {
             stopNow()
             if (error is TimeoutCancellationException) throw UserNotice("The camera opened but no image arrived.")
             throw error
         }
     }
-
-    suspend fun switch(context: Context): String =
-        start(context, front = lensFacing != CameraCharacteristics.LENS_FACING_FRONT)
 
     fun stop() {
         stopNow()
