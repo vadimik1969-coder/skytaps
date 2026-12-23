@@ -19,7 +19,10 @@ internal class VoiceTurns {
         val text = raw.trim()
         val normalized = text.lowercase().trimEnd('.', '!', '?', ',', '؟', '،', '!')
             .replace('ي', 'ی').replace('ك', 'ک').trim()
-        if (normalized in setOf(
+        val command = normalized.replace(
+            Regex("^(?:skytaps|sky\\s*taps|скайтапс|скай\\s*тапс)[,\\s:;—-]+"), ""
+        ).trim()
+        if (command in setOf(
                 "stop listening", "end session", "disconnect", "turn off",
                 "отключись", "отключи", "отключи меня", "заверши сеанс",
                 "закончи сеанс", "закончи работу", "прекрати слушать",
@@ -28,7 +31,7 @@ internal class VoiceTurns {
             )) return Event.End
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
-        when (normalized) {
+        when (command) {
             "stop", "stop everything", "stop skytaps",
             "отключись", "выключись", "заверши сеанс", "закончи сеанс",
             "прекрати слушать", "останови прослушивание",

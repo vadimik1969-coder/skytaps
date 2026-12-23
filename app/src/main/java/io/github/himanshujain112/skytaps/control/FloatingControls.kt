@@ -122,32 +122,39 @@ internal class FloatingControls(
 
     /** A spoken approval question is pending. The answer is given by voice; Stop is optional. */
     fun asking(label: String, bounds: String?, stop: () -> Unit) = display(label, Mood.ASKING, bounds) {
-        button("Stop", red, stop)
+        visualControls()
+        button("Остановить", red, stop)
     }
 
     fun busy(status: String, stop: () -> Unit, bounds: String? = null) = display(status, Mood.THINKING, bounds) {
-        if (ListeningService.active.value) button("Pause", purple, ListeningService::pause)
-        button("Stop", red, stop)
+        visualControls()
+        if (ListeningService.active.value) button("Пауза", purple, ListeningService::pause)
+        button("Остановить", red, stop)
     }
 
     fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
-        if (ListeningService.visualAllowed()) {
-            button(if (FrameHub.running.value) "Стоп экран" else "Трансляция экрана", purple) {
-                if (FrameHub.running.value) ListeningService.stopScreen()
-                else context.startActivity(VisualSourceActivity.intent(context, "screen"))
-            }
-            button(if (CameraHub.active) "Стоп камера" else "Камера", purple) {
-                if (CameraHub.active) ListeningService.stopCamera()
-                else context.startActivity(VisualSourceActivity.intent(context, "camera"))
-            }
-        }
+        visualControls()
         button("Пауза", purple, ListeningService::pause)
         button("Остановить", red, stop)
     }
 
     fun paused(resume: () -> Unit, stop: () -> Unit) = display("Paused · Tap Nimbus to resume", Mood.RESTING) {
-        button("Resume", purple, resume)
-        button("Stop", red, stop)
+        visualControls()
+        button("Продолжить", purple, resume)
+        button("Остановить", red, stop)
+    }
+
+    /** Visual sources stay available from the bubble menu in every live-session state. */
+    private fun LinearLayout.visualControls() {
+        if (!ListeningService.visualAllowed()) return
+        button(if (FrameHub.running.value) "Стоп экран" else "Трансляция экрана", purple) {
+            if (FrameHub.running.value) ListeningService.stopScreen()
+            else context.startActivity(VisualSourceActivity.intent(context, "screen"))
+        }
+        button(if (CameraHub.active) "Стоп камера" else "Задняя камера", purple) {
+            if (CameraHub.active) ListeningService.stopCamera()
+            else context.startActivity(VisualSourceActivity.intent(context, "camera"))
+        }
     }
 
     fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit,

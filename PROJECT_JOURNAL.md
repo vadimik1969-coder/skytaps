@@ -200,3 +200,9 @@
 - Removed the in-session `Скрыть значок` action and the idle `Hide Nimbus` action. Screen sharing and rear-camera capture remain independent opt-in controls; Pause and the optional Stop button remain available. Full stop continues to use Gemini's spoken `Отключись` flow; after farewell playback drains, `liveEnded()` removes the overlay along with the session. The user can start again through Android's assistant invocation or by opening Skytaps.
 - CI #121 failure was lint-only: CAMERA permission lacked the optional `android.hardware.camera` feature declaration. Added `uses-feature` with `required=false`; no camera hardware is made mandatory.
 - Automated build/test rerun and Redmi Note 9 device acceptance are pending. No APK delivered.
+
+
+### 2026-12-24 — voice stop phrase and persistent live controls
+- The live Nimbus menu now exposes screen-share and rear-camera start/stop controls in listening, busy/tool-running, approval, and paused states, not only while idle-listening. The existing captions setting remains separate.
+- The stop parser now strips the optional English/Russian SkyTaps wake-name prefix before matching disconnect phrases, so both `Отключись` and `SkyTaps, отключись` enter the same Gemini-owned farewell flow. Added unit coverage for English and Russian wake-name variants.
+- CI and device verification are pending; do not claim the new parser or panel state transitions are tested until the new workflow finishes and the Redmi Note 9 checks are performed.

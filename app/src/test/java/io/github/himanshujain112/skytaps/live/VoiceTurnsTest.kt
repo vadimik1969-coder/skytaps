@@ -40,6 +40,14 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("отключись", false))
     }
 
+    @Test fun wakeWordPrefixedDisconnectCommandsEndTheSession() {
+        assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, отключись", false))
+        assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps отключись", true))
+        assertSame(VoiceTurns.Event.End, turns.accept("Скайтапс, отключись", true))
+        assertSame(VoiceTurns.Event.End, turns.accept("Скай тапс отключись", true))
+        assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, turn off", true))
+    }
+
     @Test fun ordinaryRussianConversationIsNotMistakenForDisconnect() {
         assertTrue(turns.accept("Открой приложение Траты", true) is VoiceTurns.Event.Command)
     }

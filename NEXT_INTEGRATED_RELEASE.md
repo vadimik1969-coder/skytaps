@@ -101,3 +101,9 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] Keep screen sharing, rear camera, pause, and optional Stop in the expanded live panel. The stop phrase remains voice-first (`Отключись` / `SkyTaps, отключись`); `liveEnded()` removes the bubble only after the Gemini farewell playback drain and session shutdown.
 - [x] Add the optional `android.hardware.camera` feature declaration so camera permission does not imply mandatory camera hardware on ChromeOS/large-screen devices.
 - [ ] Re-run CI and verify on Redmi Note 9 / Android 12. No APK until CI and device checks are complete.
+
+
+## 2026-12-24 — stop phrase and live-panel coverage
+- [x] Keep screen-share and rear-camera controls available in every live session state (listening, tool execution, approval, and paused).
+- [x] Recognize both bare `Отключись` and wake-name-prefixed `SkyTaps, отключись` / `Скайтапс, отключись` as the same disconnect event; added unit tests.
+- [ ] Confirm Gemini farewell, playback drain, microphone release, and bubble removal on Redmi Note 9 / Android 12.

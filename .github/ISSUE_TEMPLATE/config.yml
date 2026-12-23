@@ -1,5 +1,0 @@
-blank_issues_enabled: true
-contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/himanshujain112/skytaps/security/advisories/new
-    about: Send a confidential report to the maintainers.
