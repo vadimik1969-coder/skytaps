@@ -42,7 +42,13 @@ class CompatProtocolTest {
         assertNull(text.tool)
         assertEquals("سلام!", text.text)
         assertThrows(UserNotice::class.java) { CompatProtocol.parseReply(JSONObject("""{"error":{"message":"bad key"}}""")) }
+        assertThrows(UserNotice::class.java) { CompatProtocol.parseReply(JSONObject("""{"choices":[{"message":{"content":""},"error":{"code":502,"message":"","metadata":{"provider_name":"ExampleProvider","error_type":"provider_unavailable","raw":"upstream disconnected"}}}] }""")) }
+        assertThrows(UserNotice::class.java) { CompatProtocol.parseReply(JSONObject("""{"choices":[{"finish_reason":"error","message":{"content":""}}]}""")) }
         assertThrows(UserNotice::class.java) { CompatProtocol.parseReply(JSONObject("""{"choices":[]}""")) }
+        val diagnostic = CompatProtocol.errorMessage(JSONObject("""{"code":502,"message":"","metadata":{"provider_name":"ExampleProvider","error_type":"provider_unavailable","raw":"upstream disconnected"}}"""))
+        assertTrue(diagnostic.contains("provider=ExampleProvider"))
+        assertTrue(diagnostic.contains("type=provider_unavailable"))
+        assertTrue(diagnostic.contains("upstream disconnected"))
     }
 
     @Test fun normalisesBaseUrlsAndListsModels() {
