@@ -274,6 +274,7 @@ class ListeningService : Service() {
                 }
 
                 override fun heard(text: String, final: Boolean) {
+                    if (endingRequested) return
                     answering = false
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
@@ -289,8 +290,14 @@ class ListeningService : Service() {
                     }
                 }
 
-                override suspend fun phone(arguments: JSONObject) = service.tool(arguments)
-                override suspend fun memory(arguments: JSONObject) = app.memory.handle(arguments)
+                override suspend fun phone(arguments: JSONObject): String {
+                    if (endingRequested) return JSONObject().put("stopped", true)
+                        .put("error", "The session is ending. No more phone actions are allowed.").toString()
+                    return service.tool(arguments)
+                }
+                override suspend fun memory(arguments: JSONObject) =
+                    if (endingRequested) JSONObject().put("stopped", true).toString()
+                    else app.memory.handle(arguments)
             }
             try {
                 engine.run(audio, if (images) service.frames() else emptyFlow(), events)
