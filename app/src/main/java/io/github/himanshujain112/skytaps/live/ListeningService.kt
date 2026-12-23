@@ -404,8 +404,9 @@ class ListeningService : Service() {
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Microphone disconnected.")
-                if (endingRequested) break
-                emit(data.copyOf(n))
+                // Keep the Live audio stream open for Gemini's farewell, but never forward
+                // anything the user says after the disconnect request.
+                emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
             }
         } finally {
             try {
