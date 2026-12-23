@@ -237,8 +237,10 @@ class PhoneService : AccessibilityService() {
         // Chrome updates its URL and page position as results arrive. A passive update to
         // an unfocused field doesn't mean the user took over. Clicks still interrupt.
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.source?.isFocused == false) return
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
-            (loadingResults || event.packageName.toString() == openingApp && event.eventTime <= layoutUntil)) return
+        // A scroll event (Accessibility type 4096) is not proof of user takeover.
+        // It is commonly emitted by our own swipe, inertial scrolling, and live page layout.
+        // Treat explicit clicks/long-clicks as takeover; a scroll alone must not cancel the task.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) return
         // The user changed the app while we were observing, deciding or waiting for approval.
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) chatApproval.clear()
@@ -731,21 +733,32 @@ class PhoneService : AccessibilityService() {
                 voiceTrace("visual planning step $index")
                 val app = application as Skytaps
                 // The model sees the current part, the whole request and facts the user asked Nimbus to keep.
-                val context = listOfNotNull(plan?.context()) + app.memory.facts(goal) + app.memory.recent.recent()
+                val lessons = app.memory.experience(page.app, goal)
+                val context = listOfNotNull(plan?.context()) + lessons + app.memory.facts(goal) + app.memory.recent.recent()
                 val response = app.gemini.visualStep(choice, goal, history.takeLast(25), frame.jpeg,
                     context, app.planner.visionModel.value)
                 guard()
                 checkScreen(page)
                 val action = computerStep(response, page, frame.viewport)
                 if (action.kind == Kind.DONE) {
-                    // Inside a longer task a part can already be satisfied by the current screen.
-                    if (!acted && plan == null) throw UserNotice("I couldn’t verify a phone action.")
-                    return if (plan == null) "Done." else goal.take(80)
+                    // Gemini's DONE is a claim, not evidence. A previous tap or changed screen
+                    // cannot prove the requested outcome (for example, that a form was saved).
+                    app.memory.recordExperience(page.app, goal, history.takeLast(8),
+                        "attempted_unverified", "model_claim_only")
+                    throw UserNotice("I tried, but I couldn't verify that the requested result was completed. Please check the app.")
                 }
                 if (action.kind == Kind.WAIT && ++waits > 2) throw UserNotice("The page is still loading.")
-                val next = act(page, action, guard)
+                val next = try {
+                    act(page, action, guard)
+                } catch (error: Exception) {
+                    if (action.kind != Kind.WAIT) app.memory.recordExperience(page.app, goal,
+                        (history + action.kind.name).takeLast(8), "failed", "action_not_verified")
+                    throw error
+                }
                 if (action.kind != Kind.WAIT) {
                     acted = true
+                    app.memory.recordExperience(page.app, goal, (history + action.kind.name).takeLast(8),
+                        "attempted_unverified", "screen_changed_only")
                     conversation.remember(next.app, action, page)
                     if (action.kind == Kind.TAP) conversation.picked(page, action.target, next)
                 }
