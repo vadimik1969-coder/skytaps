@@ -92,9 +92,16 @@ class PhoneService : AccessibilityService() {
             try {
                 val summary = withTimeout(TASK_MILLIS) { performApproved(pending, guard) }
                 guard()
+                val current = readScreen().view
                 handled = true
-                result(summary)
-                JSONObject().put("completed", true).put("result", summary)
+                val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                    .put("completed", false)
+                    .put("taskStatus", "in_progress")
+                    .put("actionStatus", "action_verified")
+                    .put("result", summary)
+                    .put("next", "The approved action was performed and its immediate UI response was observed. This does NOT prove the user's whole requested outcome. Inspect this fresh screen and verify the final result before reporting completion.")
+                result("The approved action was performed. I’m checking the final result.")
+                observation
             } catch (needed: VoiceApprovalNeeded) {
                 approvalResult(needed)
             } catch (_: TimeoutCancellationException) {
@@ -828,6 +835,8 @@ class PhoneService : AccessibilityService() {
                             rest, conversation.history(page.app))
                     }
                     voiceTrace("tool reused direct task")
+                    if (!localResult.optBoolean("completed", false) && localResult.has("taskStatus"))
+                        return@withLock localResult.toString()
                     return@withLock turn.finish(localResult.toString(), epoch, directKind)
                 }
                 if (action == "watch") {
