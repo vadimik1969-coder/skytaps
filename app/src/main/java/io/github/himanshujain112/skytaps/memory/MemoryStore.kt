@@ -79,6 +79,11 @@ class MemoryStore(context: Context) {
             useExperience(true) { it.rejectLatest(app, goal) }
         }.getOrDefault(false)
 
+    suspend fun forgetExperience(app: String, goal: String): Int =
+        if (!on.value) 0 else runCatching {
+            useExperience(true) { it.forget(app, goal) }
+        }.getOrDefault(0)
+
     private suspend fun <T> use(write: Boolean, block: (MemoryBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             val current = load()
@@ -97,6 +102,7 @@ class MemoryStore(context: Context) {
 
     suspend fun clear() {
         use(true) { it.clear() }
+        useExperience(true) { it.clear() }
         recent.clear()
     }
 
