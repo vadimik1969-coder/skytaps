@@ -848,6 +848,44 @@ class PhoneService : AccessibilityService() {
                 }
                 val screen = readScreen().view
                 if (action == "observe") return@withLock turn.observe(screen, epoch, conversation.history(screen.app))
+                if (action == "tap_point" || action == "long_press_point") {
+                    turn.consumePoint(arguments, screen, epoch)
+                    if (!planner.images.value)
+                        throw UserNotice("Turn on Share screen images to point at a visible button.")
+                    val frame = visualFrame(screen)
+                        ?: throw UserNotice("I couldn't get a fresh screen image. Try again when the screen settles.")
+                    if (frame.lease != null && !FrameHub.valid(frame.lease)) {
+                        val current = readScreen().view
+                        return@withLock turn.refresh(current, epoch, conversation.history(current.app))
+                    }
+                    checkScreenUnchanged(screen)
+                    val (x, y) = pointOnScreen(arguments, "x", "y", frame.viewport)
+                    val hold = action == "long_press_point"
+                    val target = screen.itemAt(x, y) { if (hold) true else it.clickable || it.editable }
+                    val after = if (target != null) {
+                        val step = Step(if (hold) Kind.LONG_PRESS else Kind.TAP, target,
+                            if (hold) "$x $y" else "", arguments.optBoolean("sensitive"))
+                        val updated = act(screen, step) { turn.check(epoch) }
+                        conversation.remember(updated.app, step, screen)
+                        if (step.kind == Kind.TAP) conversation.picked(screen, step.target, updated)
+                        updated
+                    } else {
+                        if (arguments.optBoolean("sensitive"))
+                            throw UserNotice("Point at a labelled control for that action.")
+                        pointGesture(x, y, hold)
+                        readScreen().view
+                    }
+                    val actionLabel = if (target != null) {
+                        screen.items[target].label.ifBlank { screen.items[target].role.ifBlank { "visible control" } }
+                    } else "screen position"
+                    val observation = JSONObject(turn.observe(after, epoch, conversation.history(after.app)))
+                        .put("lastAction", if (hold) "long-pressed $actionLabel" else "tapped $actionLabel")
+                        .put("verificationRequired", true)
+                        .put("next", "The input was sent. Inspect this fresh screen and verify the visible result before saying the action succeeded.")
+                    voiceTrace("tool sent ${if (hold) "LONG_PRESS_POINT" else "TAP_POINT"}")
+                    result(if (hold) "Long press sent. Checking the updated screen." else "Tap sent. Checking the updated screen.")
+                    return@withLock observation.toString()
+                }
                 val step = turn.initialNavigation(arguments, screen, epoch) ?: run {
                     if (turn.requiresObservation(arguments, screen)) {
                         voiceTrace("tool needs current controls")

@@ -136,6 +136,18 @@ internal class PhoneTurn(private val clock: () -> Long) {
             .put("retry", "No action was taken. Reconsider the target using these updated controls and revision.").toString()
     }
 
+    /** A screenshot-coordinate action consumes the same one-use observation as a numbered control. */
+    fun consumePoint(arguments: JSONObject, screen: Screen, expected: Int) {
+        check(expected)
+        val last = snapshot
+        snapshot = null
+        if (last == null || last != screen || arguments.index("revision") != revision)
+            throw UserNotice("This view changed or was already used. Observe again.")
+        if (++count > PhoneService.STEP_BUDGET)
+            throw UserNotice("${PhoneService.STEP_BUDGET} steps reached. Wait for another command.")
+        refreshes = 0
+    }
+
     fun consume(arguments: JSONObject, screen: Screen): Step {
         check(epoch)
         val last = snapshot

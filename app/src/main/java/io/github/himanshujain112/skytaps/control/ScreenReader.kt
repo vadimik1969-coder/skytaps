@@ -37,19 +37,40 @@ internal fun PhoneService.readScreen(): LiveScreen {
         val hold = active && node.isLongClickable
         val custom = if (active) customActions(node) else emptyList()
         var label = if (node.isVisibleToUser) {
-            (node.contentDescription ?: node.hintText ?: if (!node.isEditable) node.text else null)
-                ?.toString()?.trim()?.take(100).orEmpty()
+            listOf(node.contentDescription, node.hintText, if (!node.isEditable) node.text else null)
+                .firstNotNullOfOrNull { value ->
+                    value?.toString()?.trim()?.take(100)?.takeIf { it.isNotBlank() }
+                }.orEmpty()
         } else ""
         if (node.isEditable && label.isBlank()) label = "Text field"
         val ownLabel = label.isNotBlank()
+        val childLabels = mutableListOf<String>()
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             val childLabel = visit(child, depth + 1)
-            if (label.isBlank() && !scroll) label = childLabel
+            if (childLabel.isNotBlank() && childLabel !in childLabels) childLabels.add(childLabel)
         }
-        if (node.isVisibleToUser && (tap || edit || scroll || hold || ownLabel || custom.isNotEmpty())) {
+        if (label.isBlank() && !scroll) label = childLabels.take(3).joinToString(" ").take(100)
+        val className = node.className?.toString().orEmpty()
+        val roleDescription = node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")
+            ?.toString()?.trim()?.take(40).orEmpty()
+        val role = roleDescription.ifBlank {
+            when {
+                className.endsWith("CheckBox", true) -> "checkbox"
+                className.endsWith("RadioButton", true) -> "radio button"
+                className.endsWith("Switch", true) -> "switch"
+                className.endsWith("Spinner", true) -> "dropdown"
+                className.endsWith("ImageButton", true) || className.endsWith("Button", true) -> "button"
+                node.isCheckable -> "checkable control"
+                edit -> "text field"
+                scroll -> "scroll region"
+                tap -> "interactive control"
+                else -> ""
+            }
+        }
+        if (node.isVisibleToUser && (tap || edit || scroll || hold || ownLabel || role.isNotBlank() || custom.isNotEmpty())) {
             // Keep room for the parent scroll region and the app toolbar even on a long web page.
-            if (items.size >= 120 || items.size >= 90 && !scroll && !edit && !tap) return label
+            if (items.size >= 120 || items.size >= 90 && !scroll && !edit && !tap && role.isBlank()) return label
             val rect = Rect().also(node::getBoundsInScreen)
             @Suppress("DEPRECATION") // isChecked works on every supported version.
             val state = when {
@@ -73,7 +94,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
                 }
             }.sorted().joinToString(" ") else ""
             val row = if (tap) node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } else null
-            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row, custom))
+            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row, custom, role, node.isEnabled))
             controls.add(node)
         }
         return label

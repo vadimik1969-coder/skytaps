@@ -23,6 +23,16 @@ class PhoneTurnTest {
     }
     private fun action(id: Int) = JSONObject().put("revision", id).put("action", "tap").put("target", 0)
 
+    @Test fun observationsExposeControlRoleAndEnabledState() {
+        val described = Screen("test.app", 1, listOf(
+            Item("Save", false, false, false, "0 0 10 10", "save", role = "button"),
+            Item("Unavailable", false, false, false, "0 10 10 20", "disabled", enabled = false)
+        )).observation().getJSONArray("controls")
+        assertEquals("button", described.getJSONObject(0).getString("role"))
+        assertTrue(described.getJSONObject(0).getBoolean("enabled"))
+        assertFalse(described.getJSONObject(1).getBoolean("enabled"))
+    }
+
     @Test fun aModelCannotStartItsOwnTask() {
         assertThrows(UserNotice::class.java) { revision() }
         turn.begin()
@@ -37,6 +47,33 @@ class PhoneTurnTest {
         val second = revision()
         assertThrows(UserNotice::class.java) { turn.consume(action(second), screen.copy(window = 2)) }
         assertThrows(UserNotice::class.java) { turn.consume(action(second), screen) }
+    }
+
+    @Test fun screenshotCoordinatesRequireAndConsumeTheLatestObservation() {
+        turn.begin()
+        val first = revision()
+        val point = JSONObject().put("action", "tap_point").put("revision", first).put("x", 500).put("y", 500)
+        turn.consumePoint(point, screen, turn.epoch)
+        assertThrows(UserNotice::class.java) { turn.consumePoint(point, screen, turn.epoch) }
+
+        val second = revision()
+        val nextPoint = JSONObject(point.toString()).put("revision", second)
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(nextPoint, screen.copy(window = 2), turn.epoch)
+        }
+        assertThrows(UserNotice::class.java) { turn.consumePoint(nextPoint, screen, turn.epoch) }
+    }
+
+    @Test fun screenshotCoordinateActionsCountTowardTheSameStepBudget() {
+        turn.begin()
+        repeat(PhoneService.STEP_BUDGET) {
+            val id = revision()
+            turn.consumePoint(JSONObject().put("revision", id), screen, turn.epoch)
+        }
+        val last = revision()
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(JSONObject().put("revision", last), screen, turn.epoch)
+        }
     }
 
     @Test fun interruptionInvalidatesEvenAnIdenticalScreen() {

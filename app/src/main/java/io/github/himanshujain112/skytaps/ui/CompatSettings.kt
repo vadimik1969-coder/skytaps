@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.himanshujain112.skytaps.Skytaps
+import io.github.himanshujain112.skytaps.compat.CompatClient
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -50,6 +51,8 @@ fun CompatSettings(connection: Connection? = null) {
                 throw e
             } catch (e: UserNotice) {
                 e.message
+            } catch (e: CompatClient.HttpFailure) {
+                e.userMessage()
             } catch (_: Exception) {
                 "Couldn’t complete that. Check the values and try again."
             } finally {
