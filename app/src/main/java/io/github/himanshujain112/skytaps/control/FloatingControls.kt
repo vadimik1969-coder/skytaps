@@ -13,6 +13,7 @@ import android.widget.*
 import androidx.core.view.isEmpty
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.live.ListeningService
+import io.github.himanshujain112.skytaps.VisualSourceActivity
 import io.github.himanshujain112.skytaps.ui.NimbusView
 import io.github.himanshujain112.skytaps.ui.NimbusView.Mood
 import kotlin.math.abs
@@ -25,7 +26,7 @@ internal class FloatingControls(
     private val captions: () -> Boolean = { true }
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
-    private val ink = Color.rgb(29, 30, 54)
+    private val ink = Color.argb(224, 29, 30, 54)
     private val purple = Color.rgb(96, 79, 235)
     private val red = Color.rgb(193, 41, 68)
     private val metrics get() = context.resources.displayMetrics
@@ -73,7 +74,7 @@ internal class FloatingControls(
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val scroll = ScrollView(context).apply { addView(label) }
-    private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL }
     private var folded = true
     private var expanded = false
     private var done: (() -> Unit)? = null
@@ -130,8 +131,19 @@ internal class FloatingControls(
     }
 
     fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
-        button("Pause", purple, ListeningService::pause)
-        button("Stop", red, stop)
+        if (ListeningService.visualAllowed()) {
+            button(if (FrameHub.running.value) "Стоп экран" else "Трансляция экрана", purple) {
+                if (FrameHub.running.value) ListeningService.stopScreen()
+                else context.startActivity(VisualSourceActivity.intent(context, "screen"))
+            }
+            button(if (CameraHub.active) "Стоп камера" else "Камера", purple) {
+                if (CameraHub.active) ListeningService.stopCamera()
+                else context.startActivity(VisualSourceActivity.intent(context, "camera"))
+            }
+            if (CameraHub.active) button("Сменить камеру", ink, ListeningService::switchCamera)
+        }
+        button("Пауза", purple, ListeningService::pause)
+        button("Остановить", red, stop)
     }
 
     fun paused(resume: () -> Unit, stop: () -> Unit) = display("Paused · Tap Nimbus to resume", Mood.RESTING) {
@@ -156,7 +168,7 @@ internal class FloatingControls(
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)
             expanded = mood == Mood.ASKING
-        val refreshActions = menu.isEmpty() || nimbus.mood != mood || mood == Mood.ASKING
+        val refreshActions = menu.isEmpty() || nimbus.mood != mood || mood == Mood.ASKING || mood == Mood.LISTENING
         highlight(bounds)
         nimbus.mood = mood
         folded = false
