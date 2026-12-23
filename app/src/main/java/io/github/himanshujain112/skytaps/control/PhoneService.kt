@@ -364,7 +364,7 @@ class PhoneService : AccessibilityService() {
     }
 
     private fun hideNimbus() {
-        overlay.hide()
+        overlay.hideBubble()
     }
 
     fun showControls() {
