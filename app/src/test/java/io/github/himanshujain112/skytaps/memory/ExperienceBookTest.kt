@@ -28,6 +28,12 @@ class ExperienceBookTest {
         assertTrue(lesson.contains("do not repeat blindly"))
     }
 
+    @Test fun searchVerbTakesPrecedenceOverTheNounRecord() {
+        assertEquals("search", ExperienceBook.intentOf("Найди запись"))
+        assertEquals("search", ExperienceBook.intentOf("Поиск записи"))
+        assertEquals("data_entry", ExperienceBook.intentOf("Добавь запись"))
+    }
+
     @Test fun lessonsAreScopedByAppAndIntent() {
         book.record("com.example.app", "Сохрани запись", listOf("TYPE"), "failed", "none")
         assertTrue(book.recall("com.other.app", "Сохрани запись").isEmpty())
