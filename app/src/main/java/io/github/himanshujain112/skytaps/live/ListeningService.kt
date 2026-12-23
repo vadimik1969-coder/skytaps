@@ -174,20 +174,22 @@ class ListeningService : Service() {
     private fun startVideo(app: Skytaps, projection: Intent) {
         if (!visualAllowed) return
         try {
+            updateForegroundTypes(forceScreen = true)
             val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
             val media = manager.getMediaProjection(Activity.RESULT_OK, projection) ?: return
             io.github.himanshujain112.skytaps.control.FrameHub.start(this, media, app.planner.videoFps.value)
             updateForegroundTypes()
             voiceTrace("live screen sharing started")
         } catch (e: RuntimeException) {
+            updateForegroundTypes()
             voiceTrace("live video unavailable ${e.javaClass.simpleName}")
         }
     }
 
-    private fun updateForegroundTypes(forceCamera: Boolean = false) {
+    private fun updateForegroundTypes(forceCamera: Boolean = false, forceScreen: Boolean = false) {
         val notice = foregroundNotice ?: return
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        if (io.github.himanshujain112.skytaps.control.FrameHub.running.value)
+        if (forceScreen || io.github.himanshujain112.skytaps.control.FrameHub.running.value)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         if (forceCamera || io.github.himanshujain112.skytaps.control.CameraHub.active)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
