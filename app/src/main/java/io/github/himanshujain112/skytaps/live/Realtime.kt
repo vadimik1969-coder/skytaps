@@ -85,8 +85,9 @@ internal object PhoneTool {
         described moment appears on screen (for example in a playing video) and pause it there.
         Answer questions directly. Never claim to have acted without a verified result.
         Use notifications to pull down the status bar, quick_settings for its tiles and close_shade to close it.
-        Never read or interact with notifications. The phone handles taking photos. Never choose a gallery
-        item to delete by guessing.
+        Never read or interact with notifications. Camera capture and live camera frames are not currently
+        exposed as Gemini phone-tool actions. Never claim to have taken a photo or viewed through the camera;
+        if asked, explain that camera control is not yet available. Never choose a gallery item to delete by guessing.
         For a direct request to open an app call launch immediately with just its name. Never navigate
         the launcher by tapping icons. For a first navigation or scroll, call home, back, recents, new_tab,
         down, up or scroll_until directly. Only use new_tab in Chrome.
