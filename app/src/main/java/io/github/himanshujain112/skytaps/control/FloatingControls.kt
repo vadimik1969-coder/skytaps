@@ -77,6 +77,7 @@ internal class FloatingControls(
     private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL }
     private var folded = true
     private var expanded = false
+    private var suppressed = false
     private var done: (() -> Unit)? = null
     private val collapse = Runnable {
         if (!expanded && row.isAttachedToWindow && nimbus.mood != Mood.ASKING) {
@@ -113,12 +114,19 @@ internal class FloatingControls(
         bubble.removeAllViews()
     }
 
-    fun idle(speak: () -> Unit, type: () -> Unit, close: () -> Unit) =
+    fun idle(speak: () -> Unit, type: () -> Unit, close: () -> Unit): Unit {
+        suppressed = false
         display("Tap Nimbus for controls", Mood.RESTING) {
             icon(R.drawable.ic_mic, "Speak", purple, speak)
             icon(R.drawable.ic_keyboard, "Type a command", ink, type)
             icon(R.drawable.ic_close, "Hide Nimbus", ink, close)
         }
+    }
+
+    fun hideBubble() {
+        suppressed = true
+        hide()
+    }
 
     /** A spoken approval question is pending. The answer is given by voice; Stop is optional. */
     fun asking(label: String, bounds: String?, stop: () -> Unit) = display(label, Mood.ASKING, bounds) {
@@ -164,6 +172,7 @@ internal class FloatingControls(
     }
 
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
+        if (suppressed) return
         row.removeCallbacks(collapse)
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)
