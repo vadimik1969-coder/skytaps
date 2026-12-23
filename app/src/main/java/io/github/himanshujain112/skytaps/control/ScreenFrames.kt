@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 
 /** Optional, in-memory images. Nothing is captured until an explicitly enabled voice session connects. */
 internal fun PhoneService.frames(includeScreen: Boolean): Flow<String> =
-    if (includeScreen) merge(screenFrames(), CameraHub.frames) else CameraHub.frames
+    if (includeScreen || FrameHub.running.value) merge(screenFrames(), CameraHub.frames) else CameraHub.frames
 
 private fun PhoneService.screenFrames(): Flow<String> = flow {
     // Live video (screen-share consent given): forward on-device keyframes as they arrive, newest only.
