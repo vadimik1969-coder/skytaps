@@ -92,6 +92,16 @@ internal fun List<Step>.videoAfterChat(step: Step, before: Screen, after: Screen
         before.items.none { it.editable && !isSearchField(it) } }
 }
 
+internal fun Screen.videoPlaybackActive(): Boolean {
+    val pauseLabels = setOf("pause", "pause video")
+    val pauseIds = setOf("pause", "pause_button", "media_pause", "media_pause_button",
+        "video_pause", "video_pause_button")
+    return items.any { item ->
+        item.clickable && (canonical(item.label) in pauseLabels ||
+            item.viewId.substringAfterLast('/') in pauseIds)
+    }
+}
+
 internal suspend fun PhoneService.activateMedia(step: Step, guard: () -> Unit): String {
     fun match(view: Screen) = when (step.kind) {
         Kind.INBOX -> view.inboxButton()
@@ -105,18 +115,21 @@ internal suspend fun PhoneService.activateMedia(step: Step, guard: () -> Unit): 
     }
     val page = awaitView(readScreen().view, guard) { match(it) != null } ?: throw UnresolvedControl(hint)
     val index = match(page) ?: throw UnresolvedControl(hint)
-    val after = act(page, Step(Kind.TAP, index), guard)
+    var after = act(page, Step(Kind.TAP, index), guard)
     if (step.kind != Kind.PLAY_VIDEO) {
         if (after.app != page.app) throw UserNotice("The chat app changed.")
         return if (step.kind == Kind.INBOX) "Inbox opened." else "Chat opened."
     }
     // A thumbnail can open a viewer that still needs a separate Play action.
-    val pause = after.items.any { it.clickable && canonical(it.label) in setOf("pause", "pause video") }
-    if (!pause && after.app == page.app && after.items.none { it == page.items[index] }) {
+    if (!after.videoPlaybackActive() && after.app == page.app && after.items.none { it == page.items[index] }) {
         val play = after.items.indices.singleOrNull { i ->
             canonical(after.items[i].label) in setOf("play", "play video") && after.safeButton(i)
         }
-        if (play != null) act(after, Step(Kind.TAP, play), guard)
+        if (play != null) after = act(after, Step(Kind.TAP, play), guard)
     }
-    return if (pause) "Video playing." else "Video playback requested."
+    guard()
+    val verified = readScreen().view
+    if (verified.app != page.app || !verified.videoPlaybackActive())
+        throw UserNotice("I opened the video, but couldn’t verify that playback started.")
+    return "Video playback verified."
 }
