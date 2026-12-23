@@ -140,7 +140,6 @@ internal class FloatingControls(
                 if (CameraHub.active) ListeningService.stopCamera()
                 else context.startActivity(VisualSourceActivity.intent(context, "camera"))
             }
-            if (CameraHub.active) button("Сменить камеру", ink, ListeningService::switchCamera)
         }
         button("Пауза", purple, ListeningService::pause)
         button("Остановить", red, stop)
