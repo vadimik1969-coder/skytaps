@@ -91,15 +91,15 @@ internal object PhoneTool {
         first type the complete text/value. Typing may focus the field, show a cursor and open
         Android's on-screen keyboard; this is expected and does NOT mean the record was added.
         Before searching for Add/Save, inspect the fresh screen. If the visible keyboard covers
-        the required Add/Save control, first identify a clearly visible, genuinely empty area of the
-        app outside the keyboard that is not a field, button, list item or other interactive target.
-        Use tap_point exactly once on that safe blank area, using the latest screen revision, to
-        dismiss the keyboard as a user would. Do NOT use back for this purpose and do not tap an
-        arbitrary or guessed location. If no clearly safe blank area is visible, do not guess or
-        press unrelated controls; report that the keyboard blocks the next step. Observe the screen
-        again after the outside tap. Confirm the entered text is still present in the intended field.
-        Only then locate and press Add/Save using the newest screen revision. Never reuse a
-        button/control ID from before the keyboard appeared or disappeared. After pressing Add/Save,
+        the required Add/Save control, first try scrolling the app's main content upward (use the
+        correct scrollable control and latest revision) so the Add/Save button may move above the
+        keyboard. Observe again and, if the button is now visible, continue using its newest control
+        or visible image position. If scrolling cannot reveal the button, use back exactly once to
+        dismiss the visibly open keyboard; on this user's app the Back control is accessible and
+        does not sit beneath the keyboard. Then observe again and confirm the entered text remains
+        in the intended field. Do not use back when the keyboard is not visibly open. Only then
+        locate and press Add/Save using the newest screen revision. Never reuse a button/control ID
+        from before the keyboard appeared or disappeared. After pressing Add/Save,
         inspect the fresh screen again and verify that the new row/item visibly contains the requested
         text and value. A successful tap or a changed screen is NOT proof that the record was saved.
         If the row is absent, stop the old action sequence, observe the current screen and make a new
