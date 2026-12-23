@@ -54,22 +54,11 @@ class ListeningService : Service() {
             service.updateForegroundTypes(forceCamera = true)
             service.scope.launch {
                 try {
-                    io.github.himanshujain112.skytaps.control.CameraHub.start(context, front = false)
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(context)
                     PhoneService.current.value?.listening("Камера включена")
                 } catch (error: Exception) {
                     service.updateForegroundTypes()
                     PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
-                }
-            }
-        }
-        fun switchCamera() {
-            val service = running ?: return
-            service.scope.launch {
-                try {
-                    io.github.himanshujain112.skytaps.control.CameraHub.switch(service)
-                    PhoneService.current.value?.listening("Камера переключена")
-                } catch (error: Exception) {
-                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось переключить камеру")
                 }
             }
         }
@@ -367,7 +356,7 @@ class ListeningService : Service() {
     /** The phone tool instructions plus long-term memory and the last minutes of conversation. */
     private suspend fun sessionInstructions(app: Skytaps, memoryOn: Boolean): String {
         val parts = mutableListOf(PhoneTool.instructions)
-        if (app.planner.images.value) parts += Notes.SCREEN_IMAGES_NOTE
+        if (app.planner.selected.value == Provider.GEMINI) parts += Notes.SCREEN_IMAGES_NOTE
         if (memoryOn) {
             parts += MemoryTool.instructions
             app.memory.prompt().takeIf { it.isNotBlank() }?.let { parts += it }
@@ -379,10 +368,10 @@ class ListeningService : Service() {
     }
 
     private object Notes {
-        const val SCREEN_IMAGES_NOTE = "You CAN see the phone screen: live images of it are streamed to you " +
-            "continuously during this session, whenever it changes (only password and protected system screens are skipped). " +
-            "Use the latest image to understand the screen and never say you cannot see it. Use observe for " +
-            "numbered controls before acting; if a control has no label, the phone can still act on it from the image."
+        const val SCREEN_IMAGES_NOTE = "Visual input is optional and starts OFF. At session launch neither the screen nor camera is being shared. " +
+            "The user may explicitly start screen sharing or the REAR camera from the translucent Nimbus panel; only then will live frames arrive. " +
+            "When frames arrive, inspect them for the current request. Never imply that you can see the screen or camera before frames arrive. " +
+            "The user can stop either source from the same panel or by voice. The front camera is not available."
     }
 
     /** Custom provider: the phone's speech recognizer and text-to-speech, in the user's language. */
