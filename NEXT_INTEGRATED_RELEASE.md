@@ -68,4 +68,4 @@ Do not merge to main or publish a signed release until the user has tested the u
 ## 2026-12-24 audit update
 - [x] Audited Gemini `watch` completion path: a media pause key is now treated as dispatched-but-unverified; a fresh screen is returned and Gemini must verify playback state before reporting completion.
 - [ ] Add/extend automated coverage for the watch truth gate and complete the audit of media activation, panel transitions, photo capture, launch, sendDraft and approval completion paths.
-- [ ] Run one final CI verification/build only after the remaining audit fixes are complete. Do not distribute intermediate APK artifacts.
+- [ ] Run one final CI verification/build only after the remaining audit fixes are complete. Do not distribute intermediate APK artifacts.- [x] Audit video activation: playback is reported only when a fresh screen exposes an explicit Pause control; added unit coverage for positive and negative evidence.
