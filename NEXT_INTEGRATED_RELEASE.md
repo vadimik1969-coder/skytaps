@@ -64,3 +64,8 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] An approved individual action no longer ends the entire request as completed; Gemini receives a fresh screen and must verify the user's goal.
 - [x] Pressing Send or clearing the draft is no longer reported as successful delivery. The controller returns `attempted_unverified` and forbids an automatic duplicate send.
 - [ ] Verify these changes with unit tests, lint and Android build.
+
+## 2026-12-24 audit update
+- [x] Audited Gemini `watch` completion path: a media pause key is now treated as dispatched-but-unverified; a fresh screen is returned and Gemini must verify playback state before reporting completion.
+- [ ] Add/extend automated coverage for the watch truth gate and complete the audit of media activation, panel transitions, photo capture, launch, sendDraft and approval completion paths.
+- [ ] Run one final CI verification/build only after the remaining audit fixes are complete. Do not distribute intermediate APK artifacts.
