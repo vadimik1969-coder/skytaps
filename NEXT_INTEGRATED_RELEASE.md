@@ -83,3 +83,14 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [ ] CI compilation, unit tests and lint for these changes.
 - [ ] Device verification of goodbye timing, single voice and microphone release.
 - [ ] Integrated rear/front camera support remains unimplemented; no camera tool is advertised to Gemini.
+
+
+## Visual input / Nimbus panel acceptance criteria (2026-12-24)
+- [x] Voice-only session startup: no automatic screen-share consent request.
+- [x] Screen sharing starts only from Nimbus via Android's consent dialog; stop is available in Nimbus.
+- [x] Rear camera starts only from Nimbus after runtime permission; no front camera path or switch control.
+- [x] Stop camera from Nimbus; camera and screen capture are closed at session end.
+- [x] Nimbus panel uses a translucent surface and can hide its floating overlay without ending Gemini.
+- [ ] CI build and tests pass on the latest branch head.
+- [ ] Verify on Redmi Note 9 / Android 12: voice starts with no visual indicators; panel start/stop for screen and rear camera; hide and restore controls.
+- No intermediate APK or signed release until these checks are complete.
