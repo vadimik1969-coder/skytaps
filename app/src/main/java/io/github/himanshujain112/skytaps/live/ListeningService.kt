@@ -59,6 +59,9 @@ class ListeningService : Service() {
     private var buffered = ""
     private var submit: Job? = null
     private val sessionStart = System.currentTimeMillis()
+    @Volatile private var endingRequested = false
+    private var endingTimeout: Job? = null
+    private var farewellJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +76,9 @@ class ListeningService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        endingRequested = false
+        endingTimeout?.cancel()
+        farewellJob?.cancel()
         val app = application as Skytaps
         val phone = PhoneService.current.value
         val provider = app.planner.selected.value
@@ -129,6 +135,22 @@ class ListeningService : Service() {
             voiceTrace("live video started")
         } catch (e: RuntimeException) {
             voiceTrace("live video unavailable ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Gemini already heard the spoken stop request. Let its one voice say goodbye, then drain audio. */
+    private fun requestGeminiGoodbye(service: PhoneService, playback: VoicePlayback) {
+        if (endingRequested) return
+        endingRequested = true
+        voiceTrace("waiting for Gemini goodbye")
+        service.interruptTools()
+        endingTimeout?.cancel()
+        endingTimeout = scope.launch {
+            delay(9_000)
+            if (endingRequested && running === this@ListeningService) {
+                playback.drain()
+                finishSession()
+            }
         }
     }
 
@@ -219,7 +241,16 @@ class ListeningService : Service() {
                 override fun turnComplete() {
                     if (lastReply.isNotBlank()) app.memory.recent.add(user = false, text = lastReply)
                     lastReply = ""
-                    service.responseEnded()
+                    if (endingRequested) {
+                        if (farewellJob?.isActive != true) {
+                            endingTimeout?.cancel()
+                            farewellJob = scope.launch {
+                                playback.drain()
+                                if (endingRequested && running === this@ListeningService)
+                                    finishSession()
+                            }
+                        }
+                    } else service.responseEnded()
                 }
                 override fun speechStarted() {
                     turns.speechStarted()
@@ -245,7 +276,10 @@ class ListeningService : Service() {
                 override fun heard(text: String, final: Boolean) {
                     answering = false
                     when (turns.accept(text, final)) {
-                        VoiceTurns.Event.End -> finishSession()
+                        VoiceTurns.Event.End -> {
+                            if (provider == Provider.GEMINI) requestGeminiGoodbye(service, playback)
+                            else finishSession()
+                        }
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
                             service.cancelAction()
@@ -370,6 +404,7 @@ class ListeningService : Service() {
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Microphone disconnected.")
+                if (endingRequested) break
                 emit(data.copyOf(n))
             }
         } finally {
