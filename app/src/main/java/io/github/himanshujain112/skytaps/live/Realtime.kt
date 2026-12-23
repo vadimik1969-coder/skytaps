@@ -88,8 +88,14 @@ internal object PhoneTool {
         If a result reports completed=true, the task already ran. Do not repeat it.
         If a result has retry, use the returned controls and new revision to decide the next step.
         For adding or editing a record, treat this as a strict two-stage commit:
-        first type the complete text/value, then inspect the fresh screen and verify that the exact
-        text is visible in the intended field before pressing Add/Save. After pressing Add/Save,
+        first type the complete text/value. Typing may focus the field, show a cursor and open
+        Android's on-screen keyboard; this is expected and does NOT mean the record was added.
+        Before searching for Add/Save, inspect the fresh screen. If the visible keyboard covers
+        the required Add/Save control, use back exactly once to dismiss the keyboard, then observe
+        the screen again. Do not use back if the keyboard is not visibly open. Confirm the entered
+        text is still present in the intended field after the keyboard closes. Only then locate
+        and press Add/Save using the newest screen revision. Never reuse a button/control ID from
+        before the keyboard appeared or disappeared. After pressing Add/Save,
         inspect the fresh screen again and verify that the new row/item visibly contains the requested
         text and value. A successful tap or a changed screen is NOT proof that the record was saved.
         If the row is absent, stop the old action sequence, observe the current screen and make a new
