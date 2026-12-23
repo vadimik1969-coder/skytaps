@@ -19,12 +19,20 @@ internal class VoiceTurns {
         val text = raw.trim()
         val normalized = text.lowercase().trimEnd('.', '!', '?', ',', '؟', '،', '!')
             .replace('ي', 'ی').replace('ك', 'ک').trim()
-        if (normalized == "stop listening" || normalized == "end session" ||
-            normalized in setOf("گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن")) return Event.End
+        if (normalized in setOf(
+                "stop listening", "end session", "disconnect", "turn off",
+                "отключись", "отключи", "отключи меня", "заверши сеанс",
+                "закончи сеанс", "закончи работу", "прекрати слушать",
+                "останови прослушивание", "выключись",
+                "گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن"
+            )) return Event.End
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
         when (normalized) {
-            "stop", "stop everything", "stop skytaps", "بس کن", "بسه", "توقف", "تمام", "تموم" -> return Event.End
+            "stop", "stop everything", "stop skytaps",
+            "отключись", "выключись", "заверши сеанс", "закончи сеанс",
+            "прекрати слушать", "останови прослушивание",
+            "بس کن", "بسه", "توقف", "تمام", "تموم" -> return Event.End
             "cancel", "cancel task", "cancel that", "لغو", "لغو کن", "کنسل", "کنسلش کن" -> return Event.Cancel
         }
         if (commandDispatched) return Event.Ignore
