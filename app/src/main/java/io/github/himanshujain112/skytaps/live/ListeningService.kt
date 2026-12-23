@@ -51,12 +51,13 @@ class ListeningService : Service() {
         fun visualAllowed() = running?.visualAllowed == true
         fun startCamera(context: Context) {
             val service = running ?: return
+            service.updateForegroundTypes(forceCamera = true)
             service.scope.launch {
                 try {
                     io.github.himanshujain112.skytaps.control.CameraHub.start(context, front = false)
-                    service.updateForegroundTypes()
                     PhoneService.current.value?.listening("Камера включена")
                 } catch (error: Exception) {
+                    service.updateForegroundTypes()
                     PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
                 }
             }
@@ -183,12 +184,12 @@ class ListeningService : Service() {
         }
     }
 
-    private fun updateForegroundTypes() {
+    private fun updateForegroundTypes(forceCamera: Boolean = false) {
         val notice = foregroundNotice ?: return
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         if (io.github.himanshujain112.skytaps.control.FrameHub.running.value)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        if (io.github.himanshujain112.skytaps.control.CameraHub.active)
+        if (forceCamera || io.github.himanshujain112.skytaps.control.CameraHub.active)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
     }
