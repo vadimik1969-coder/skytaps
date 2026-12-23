@@ -30,6 +30,15 @@ internal class ExperienceBook(private val clock: () -> Long = System::currentTim
         while (lessons.size > MAX_LESSONS) lessons.removeAt(0)
     }
 
+    /** User correction invalidates the newest matching lesson; it is never treated as success. */
+    fun rejectLatest(app: String, goal: String): Boolean {
+        val intent = intentOf(goal)
+        val index = lessons.indexOfLast { it.app == app && it.intent == intent }
+        if (index < 0) return false
+        lessons[index] = lessons[index].copy(outcome = "rejected", evidence = "none", time = clock())
+        return true
+    }
+
     fun recall(app: String, goal: String, limit: Int = 4): List<String> {
         val intent = intentOf(goal)
         return lessons.asReversed().filter { it.app == app && it.intent == intent }.take(limit).map {
