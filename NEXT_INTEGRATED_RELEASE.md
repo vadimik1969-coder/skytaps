@@ -1,5 +1,7 @@
 # Next integrated assistant release
 
+**Persistent project journal:** see [`PROJECT_JOURNAL.md`](./PROJECT_JOURNAL.md). Update it after every material code change, discovered defect, test, and build. Read it before resuming work after a session break.
+
 This branch is the implementation branch for the next integrated SkyTaps debug release.
 Do not merge to main or publish a signed release until the user has tested the unsigned APK.
 
