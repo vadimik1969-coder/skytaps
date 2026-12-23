@@ -57,9 +57,15 @@ internal class VoicePlayback(scope: CoroutineScope) {
 
     fun submit(bytes: ByteArray) {
         if (bytes.isEmpty()) return
-        if (bytes.size % 2 != 0 || queued.addAndGet(bytes.size) > 48_000 * 15 ||
-            queue.trySend(generation.get() to bytes).isFailure)
+        if (bytes.size % 2 != 0) throw UserNotice("Invalid voice audio.")
+        if (queued.addAndGet(bytes.size) > 48_000 * 15) {
+            queued.addAndGet(-bytes.size)
             throw UserNotice("Voice playback fell behind. Start a new session.")
+        }
+        if (queue.trySend(generation.get() to bytes).isFailure) {
+            queued.addAndGet(-bytes.size)
+            throw UserNotice("Voice playback fell behind. Start a new session.")
+        }
     }
 
     /** Wait until every submitted PCM frame has actually left AudioTrack before releasing the mic. */
