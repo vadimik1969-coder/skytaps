@@ -10,9 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,13 +33,7 @@ class VisualSourceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val source = intent.getStringExtra(EXTRA_SOURCE)
         setContent {
-            MaterialTheme {
-                Surface {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (source == SCREEN) "Запрос разрешения на трансляцию экрана…" else "Подготовка камеры…")
-                    }
-                }
-            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { }
             val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) ListeningService.startCamera(this)
                 else Toast.makeText(this, "Доступ к камере не разрешён.", Toast.LENGTH_SHORT).show()
