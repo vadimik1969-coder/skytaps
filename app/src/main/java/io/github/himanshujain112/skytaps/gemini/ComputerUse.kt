@@ -32,6 +32,13 @@ internal fun computerRequest(
             an item (for example onto a Remove target) or a vertical drag to scroll, go_back, type into a
             focused field, or wait. Deleting or removing things on the phone itself is routine; only payments,
             messages to other people and account changes need confirmation. Only press Enter for a search.
+            Numeric-entry and calculator requests: first interpret every spoken number phrase as one complete
+            numeric value in the user's language (for example Russian "пятьсот семьдесят четыре" means 574,
+            not three separate numbers). On a calculator keypad, enter each digit of that value in left-to-right
+            order as an individual key press; never look for a key labelled with the whole number. Check the
+            displayed operand after entering it before continuing, use the requested arithmetic operator, and
+            inspect the final displayed result before declaring DONE. In a text field, enter the complete numeric
+            value as text rather than tapping keypad digits.
             Do not list installed apps.
             If the user goal is visibly complete, reply with exactly DONE. If unclear or blocked, reply STOP.
         """.trimIndent()).put("tools", JSONArray().put(tool))

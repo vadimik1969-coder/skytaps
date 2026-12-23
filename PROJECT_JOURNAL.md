@@ -208,3 +208,8 @@
 - CI and device verification are pending; do not claim the new parser or panel state transitions are tested until the new workflow finishes and the Redmi Note 9 checks are performed.
 
 - Follow-up panel audit: the same screen-share and rear-camera controls are also shown during the review/confirmation panel state.
+
+
+### 2026-12-24 — numeric entry reliability
+- Updated the visual phone-action planner instructions for calculator and numeric-entry tasks: spoken Russian number phrases are interpreted as complete values (e.g. `пятьсот семьдесят четыре` = `574`), keypad digits are entered in order, operands are checked on screen, and the final result is inspected before reporting completion. Text fields receive the complete number as text.
+- This is a planner instruction, not a device-verified fix yet. Calculator tests on the Redmi Note 9 remain part of the required acceptance check.
