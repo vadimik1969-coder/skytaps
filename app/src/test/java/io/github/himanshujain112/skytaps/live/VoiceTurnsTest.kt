@@ -25,6 +25,18 @@ class VoiceTurnsTest {
         assertTrue(turns.accept("Stopwatch", true) is VoiceTurns.Event.Command)
     }
 
+    @Test fun russianDisconnectCommandsEndTheSession() {
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключись", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Заверши сеанс.", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Останови прослушивание", false))
+    }
+
+    @Test fun ordinaryRussianConversationIsNotMistakenForDisconnect() {
+        assertTrue(turns.accept("Открой приложение Траты", true) is VoiceTurns.Event.Command)
+    }
+
     @Test fun emptyOrOverlongTranscriptsDoNothing() {
         assertSame(VoiceTurns.Event.Ignore, turns.accept("  ", true))
         assertSame(VoiceTurns.Event.Ignore, turns.accept("x".repeat(601), true))
