@@ -185,3 +185,11 @@
 - Статус: **Implemented**. CI для актуальной серии ещё ожидает запуска/завершения; компиляция и тесты не подтверждены. Прощание и освобождение микрофона на Redmi Note 9 не проверены.
 - Камера front/rear, runtime permission, запуск/остановка сессии и передача кадров Gemini остаются **не реализованы**. Не выдавать это за готовую функцию.
 - APK не передавать. До полной проверки пользователем допускаются только проверочные debug/unsigned APK; подписанные APK и Release запрещены.
+
+
+## 2026-12-24 — visual input made opt-in
+- Voice entry (`VoiceStartActivity`) and the Home start action (`MainActivity`) now start the Gemini voice session without requesting MediaProjection. Screen sharing is initiated only by the Nimbus panel through `VisualSourceActivity`.
+- Nimbus visual controls remain available during Gemini sessions: explicit screen-share start/stop and explicit rear-camera start/stop. The camera implementation is rear-only; front-camera selection/switching has been removed.
+- Nimbus panel background is more translucent. A live-session `Скрыть значок` action removes the overlay without stopping Gemini; opening Skytaps and invoking Show controls can restore it.
+- Gemini instructions now explicitly state that screen/camera are OFF at session start and that it must not claim visual access until the user starts a source. This is code-complete but still awaiting CI and Redmi Note 9 device verification.
+- No APK was delivered and no signed release was created. All changes remain on `next-integrated-assistant`; `main` is untouched.
