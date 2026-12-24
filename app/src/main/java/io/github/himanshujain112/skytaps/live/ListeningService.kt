@@ -56,8 +56,10 @@ class ListeningService : Service() {
             service.updateForegroundTypes(forceCamera = true)
             service.cameraJob?.cancel()
             service.cameraJob = service.scope.launch {
+                val overlayContext = PhoneService.current.value
+                    ?: throw UserNotice("Accessibility controls are not available for the camera preview.")
                 val preview = service.cameraPreview ?: CameraPreviewOverlay(
-                    service,
+                    overlayContext,
                     onSwitchCamera = ::switchCamera,
                     onStopCamera = ::stopCamera
                 ).also { service.cameraPreview = it }
