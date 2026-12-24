@@ -93,5 +93,8 @@ class ConversationTest {
         assertTrue(isActionRequest("Открой Viber"))
         assertTrue(isActionRequest("Добавь трату сахар 38"))
         assertTrue(isActionRequest("Можешь открыть Viber?"))
+        assertTrue(isActionRequest("Не мог бы ты открыть Viber?"))
+        assertTrue(isActionRequest("Пожалуйста, открой Viber"))
+        assertFalse(isActionRequest("Что сейчас происходит?"))
     }
 }
