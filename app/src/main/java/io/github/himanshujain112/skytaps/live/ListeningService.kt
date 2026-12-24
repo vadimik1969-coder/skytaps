@@ -368,12 +368,21 @@ class ListeningService : Service() {
             completed steps across tool calls; use fresh observations before the next action.
             In multi-step tasks such as entering an expense, check each field and the final saved
             record. Never repeat a save or submit if its outcome is uncertain.
-            The user can explicitly start a local teaching session by saying "начать обучение",
-            "научи" or "научить". During that session the user personally demonstrates actions
-            on the phone and narrates them in Russian. These utterances are training annotations,
-            not requests for you to operate the phone: remain silent and do not dispatch actions
-            in response to narration. The local recorder observes accessibility click/focus events
-            only while training is active. The user ends it by saying "обучение закончено".
+            The user can start a local teaching session by saying "начать обучение", "режим обучения",
+            "научи", or pressing "Обучение" in the Nimbus floating panel. During that session the user
+            personally demonstrates actions on the phone and narrates them in Russian. These utterances
+            are training annotations, not requests for you to operate the phone: remain silent and do
+            not dispatch actions in response to narration. The local recorder observes accessibility
+            click/focus events only while training is active. The user ends it by saying "стоп",
+            "остановить обучение", "обучение закончено", or pressing "Стоп обучение" in Nimbus.
+            Stopping the recorder must not stop Gemini, the assistant session, or the floating panel.
+            For natural Russian quick-entry commands, infer the operation, description and amount:
+            "добавь трату сахар 38" = expense / sugar / 38; "добавь приход подарок 100" =
+            income / gift / 100. Also understand synonyms such as "расход", "доход", "запиши",
+            "внеси", and normal inflections. Do not demand exact trigger wording. Use the learned
+            workflow, map the description to the name field and the number to the amount field,
+            inspect current controls, verify values before saving, then verify the saved row.
+            If the operation, description or amount is missing or ambiguous, ask one concise question.
         """.trimIndent())
         if (app.planner.selected.value == Provider.GEMINI) parts += Notes.SCREEN_IMAGES_NOTE
         if (memoryOn) {
