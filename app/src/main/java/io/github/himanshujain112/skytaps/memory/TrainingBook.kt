@@ -62,7 +62,12 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
             listOf("назад", "верн").any(text::contains) -> "back"
             else -> ""
         }
-        if (action.isNotBlank()) pendingAction = action
+        if (action == "submit" && captured.lastOrNull()?.action == "tap") {
+            captured[captured.lastIndex] = captured.last().copy(action = "submit")
+            pendingAction = ""
+        } else if (action.isNotBlank()) {
+            pendingAction = action
+        }
         if (variable.isNotBlank()) {
             val lastField = captured.lastIndex.takeIf { it >= 0 && captured[it].action == "type" && captured[it].variable.isBlank() }
             if (lastField != null) {
