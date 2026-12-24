@@ -86,6 +86,9 @@ class MemoryStore(context: Context) {
             useTraining(true) { it.recordControl(app, action, viewId, label, role) }
         }.getOrDefault(false)
 
+    suspend fun isTrainingRecording(): Boolean =
+        if (!on.value) false else runCatching { useTraining(false) { it.isRecording } }.getOrDefault(false)
+
     suspend fun finishTraining(): TrainingBook.Workflow? =
         if (!on.value) null else runCatching { useTraining(true) { it.finish() } }.getOrNull()
 
