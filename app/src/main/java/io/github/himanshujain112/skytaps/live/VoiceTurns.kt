@@ -11,6 +11,10 @@ internal class VoiceTurns {
         data class Preview(val text: String) : Event
         data class Command(val text: String) : Event
         data object End : Event
+        data object CameraStop : Event
+        data object CameraSwitch : Event
+        data object CameraFront : Event
+        data object CameraRear : Event
         data object Cancel : Event
         data object Ignore : Event
     }
@@ -31,6 +35,17 @@ internal class VoiceTurns {
             )) return Event.End
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
+        when (command) {
+            "останови камеру", "остановить камеру", "выключи камеру", "выключить камеру",
+            "закрой камеру", "отключи камеру", "останови трансляцию камеры",
+            "прекрати трансляцию камеры" -> return Event.CameraStop
+            "переключи камеру", "сменить камеру", "поменяй камеру", "переключи на другую камеру" ->
+                return Event.CameraSwitch
+            "включи переднюю камеру", "переключи на переднюю камеру", "передняя камера" ->
+                return Event.CameraFront
+            "включи заднюю камеру", "переключи на заднюю камеру", "задняя камера" ->
+                return Event.CameraRear
+        }
         when (command) {
             "stop", "stop everything", "stop skytaps",
             "отключись", "выключись", "заверши сеанс", "закончи сеанс",
