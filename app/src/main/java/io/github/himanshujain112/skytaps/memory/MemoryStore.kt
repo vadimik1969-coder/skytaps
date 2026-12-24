@@ -173,6 +173,7 @@ class MemoryStore(context: Context) {
                     result.put("saved", true).put("alreadyKnown", saved == MemoryBook.Saved.ALREADY_KNOWN)
                 }
                 "recall" -> result.put("facts", JSONArray(use(false) { it.recall(text) }))
+                "workflows" -> result.put("workflows", trainingPrompt())
                 "forget" -> result.put("forgotten", use(true) { it.forget(text) })
                 "forget_all" -> {
                     clear()
