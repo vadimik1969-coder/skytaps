@@ -24,6 +24,14 @@ class GeminiLiveTest {
     private val socket = Socket()
     private val events = Events()
 
+    @Test fun memoryToolCanRetrieveNewlySavedTrainingWorkflows() {
+        val schema = MemoryTool.schema()
+        val actions = schema.getJSONObject("properties").getJSONObject("action").getJSONArray("enum")
+        assertTrue((0 until actions.length()).any { actions.getString(it) == "workflows" })
+        assertTrue(MemoryTool.instructions.contains("current live session"))
+        assertTrue(MemoryTool.instructions.contains("action \"workflows\""))
+    }
+
     @Test fun negotiatesSpeechAndPhoneBeforeOpeningMicrophoneAndScreen() = runBlocking {
         val pcm = flow {
             assertTrue(events.ready.isCompleted)
