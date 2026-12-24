@@ -26,6 +26,8 @@ import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
+import io.github.himanshujain112.skytaps.control.CameraPreviewOverlay
+import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -53,17 +55,49 @@ class ListeningService : Service() {
             val service = running ?: return
             service.updateForegroundTypes(forceCamera = true)
             service.scope.launch {
+                val preview = service.cameraPreview ?: CameraPreviewOverlay(
+                    service,
+                    onSwitchCamera = ::switchCamera,
+                    onStopCamera = ::stopCamera
+                ).also { service.cameraPreview = it }
                 try {
-                    io.github.himanshujain112.skytaps.control.CameraHub.start(context)
-                    PhoneService.current.value?.listening("Камера включена")
+                    preview.show()
+                    val texture = preview.awaitSurfaceTexture()
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(
+                        service, texture, CameraLensFacing.BACK
+                    )
+                    preview.setFacing(CameraLensFacing.BACK)
+                    PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
                 } catch (error: Exception) {
+                    io.github.himanshujain112.skytaps.control.CameraHub.stop()
+                    preview.hide()
+                    if (service.cameraPreview === preview) service.cameraPreview = null
                     service.updateForegroundTypes()
                     PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
                 }
             }
         }
+        fun switchCamera() {
+            val service = running ?: return
+            val preview = service.cameraPreview ?: return
+            service.scope.launch {
+                val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
+                    CameraLensFacing.FRONT else CameraLensFacing.BACK
+                try {
+                    val texture = preview.awaitSurfaceTexture()
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(service, texture, next)
+                    preview.setFacing(next)
+                    PhoneService.current.value?.listening(if (next == CameraLensFacing.FRONT)
+                        "Переключил на переднюю камеру" else "Переключил на заднюю камеру")
+                } catch (error: Exception) {
+                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось переключить камеру")
+                }
+            }
+        }
         fun stopCamera() {
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            running?.cameraPreview?.hide()
+            running?.cameraPreview = null
             running?.updateForegroundTypes()
             PhoneService.current.value?.listening("Камера остановлена")
         }
@@ -93,6 +127,7 @@ class ListeningService : Service() {
     private var farewellJob: Job? = null
     @Volatile private var visualAllowed = false
     private var foregroundNotice: android.app.Notification? = null
+    internal var cameraPreview: CameraPreviewOverlay? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -527,6 +562,8 @@ class ListeningService : Service() {
             if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
             PhoneService.current.value?.liveEnded(message)
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            cameraPreview?.hide()
+            cameraPreview = null
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
