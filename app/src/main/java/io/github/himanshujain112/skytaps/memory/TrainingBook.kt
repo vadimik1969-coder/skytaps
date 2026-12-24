@@ -139,6 +139,11 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         pendingVariable = ""
     }
 
+    fun clearAll() {
+        cancel()
+        workflows.clear()
+    }
+
     fun find(app: String, request: String): Workflow? {
         val words = request.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
         return workflows.asReversed().firstOrNull { workflow ->
