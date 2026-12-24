@@ -56,6 +56,19 @@ class TrainingBookTest {
         assertEquals(listOf("com.example.traty", "com.example.traty", "com.example.other"), saved.steps.map { it.app })
     }
 
+    @Test fun promptIsBoundedAndKeepsRecentCompleteWorkflow() {
+        repeat(24) { index ->
+            book.begin("workflow number $index", "com.example.app")
+            book.annotate("Tap button")
+            book.recordControl("com.example.app", "click", "button_$index", "Button $index", "button")
+            book.finish()
+        }
+        val prompt = book.prompt(2_000)
+        assertTrue(prompt.length <= 2_000)
+        assertTrue(prompt.contains("workflow number 23"))
+        assertFalse(prompt.contains("workflow number 0"))
+    }
+
     @Test fun cancelDiscardsIncompleteTraining() {
         book.begin("Добавить приход", "com.example.traty")
         book.annotate("Нажимаю Приход")
