@@ -116,6 +116,7 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] Start teaching by voice or panel button; stop by voice (`стоп`, `остановить обучение`, `обучение закончено`) or panel button. The recorder toggle does not stop Gemini or hide the panel.
 - [x] Give Gemini semantic Russian command rules for examples such as `добавь трату сахар 38` and `добавь приход подарок 100`, including synonyms and decimal comma.
 - [x] Allow voice-started lessons to span apps while preserving app scoping for lessons begun with a known app.
+- [x] Retrieve newly saved workflows dynamically through the encrypted Gemini memory tool during the same live session.
 - [ ] CI tests, lint and APK build on the updated branch.
 - [ ] Verify on Redmi Note 9 / Android 12: train a «Траты» add-entry workflow, stop via the button and voice, then execute both expense and income commands with different values and confirm the exact saved rows.
 - Limitation until device acceptance: learned workflows are supplied to Gemini as semantic selectors and instructions; end-to-end replay is not yet verified.
