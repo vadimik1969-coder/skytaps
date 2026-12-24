@@ -147,8 +147,7 @@ class MemoryStore(context: Context) {
     suspend fun clear() {
         use(true) { it.clear() }
         useExperience(true) { it.clear() }
-        useTraining(true) { it.cancel() }
-        trainingFile.write(TrainingBook().toJson())
+        useTraining(true) { it.clearAll() }
         recent.clear()
     }
 
