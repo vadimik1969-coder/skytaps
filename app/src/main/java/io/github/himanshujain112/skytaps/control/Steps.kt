@@ -298,6 +298,7 @@ internal fun Screen.observation(): JSONObject {
             .put("scroll", item.scrollable).put("state", item.state)
             .put("enabled", item.enabled).apply {
                 if (item.role.isNotBlank()) put("role", item.role)
+                item.row?.let { put("row", it) }
                 if (isSearchField(item)) put("search", true)
                 if (item.link) put("link", true)
                 if (item.longClickable) put("hold", true)
