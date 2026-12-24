@@ -195,7 +195,7 @@ class PhoneService : AccessibilityService() {
         val text = utterance.trim()
         if (text.isBlank()) return trainingRecording
         val normalized = text.lowercase().replace('ё', 'е')
-        val stopNow = trainingRecording && normalized in setOf("стоп", "стоп обучение", "остановить")
+        val stopNow = trainingRecording && (normalized in setOf("стоп", "стоп обучение", "остановить") || normalized.startsWith("стоп "))
         val finish = stopNow || listOf("обучение закончено", "закончи обучение", "заверши обучение",
             "останови обучение", "остановить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
         if (finish) {
@@ -203,9 +203,14 @@ class PhoneService : AccessibilityService() {
             return trainingRecording || !stopNow
         }
         val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
-            "режим научить", "научи меня", "научи", "научить").any(normalized::contains)
+            "включи режим обучения", "режим обучения", "режим научить", "научи меня", "научи", "научить")
+            .any(normalized::contains)
         if (start) {
-            val trigger = text.replace(Regex("(?i)начать обучение|начинаем обучение|включи обучение|режим научить|научи меня|научи|научить"), "")
+            if (trainingRecording) {
+                result("Режим обучения уже включён. Показывай действия или скажи «стоп».")
+                return true
+            }
+            val trigger = text.replace(Regex("(?i)включи режим обучения|начать обучение|начинаем обучение|включи обучение|режим обучения|режим научить|научи меня|научи|научить"), "")
                 .trim().ifBlank { "новое действие" }.take(100)
             scope.launch { startTrainingRecording(trigger) }
             return true
