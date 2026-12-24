@@ -22,7 +22,7 @@ class TrainingBookTest {
         val json = book.toJson().toString()
         assertFalse(json.contains("хлеб"))
         assertFalse(json.contains("25"))
-        assertEquals(listOf("name", "amount", ""), saved.steps.map { it.variable })
+        assertEquals(listOf("", "name", "amount", ""), saved.steps.map { it.variable })
     }
 
     @Test fun ignoresEventsOutsideRecordingAndOtherApps() {
@@ -52,7 +52,7 @@ class TrainingBookTest {
         book.recordControl("com.example.other", "click", "continue", "Продолжить", "Button")
         val saved = book.finish()!!
         assertEquals("com.example.traty", saved.app)
-        assertEquals(listOf("amount", ""), saved.steps.map { it.variable })
+        assertEquals(listOf("", "amount", ""), saved.steps.map { it.variable })
         assertEquals(listOf("com.example.traty", "com.example.other"), saved.steps.map { it.app })
     }
 
