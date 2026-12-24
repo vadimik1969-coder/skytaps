@@ -61,6 +61,18 @@ class StepsTest {
         ).forEach { input -> assertThrows(UserNotice::class.java) { decodeStep(input, screen) } }
     }
 
+    @Test fun observationsExposeCollectionRowForRelatedRecordControls() {
+        val rowScreen = screen.copy(items = listOf(
+            tap.copy(row = 3),
+            Item("Сахар 85", false, false, false, "0 20 90 90", "description", row = 3),
+            Item("Удалить", true, false, false, "90 20 120 90", "delete", row = 3)
+        ))
+        val controls = rowScreen.observation().getJSONArray("controls")
+        assertEquals(3, controls.getJSONObject(0).getInt("row"))
+        assertEquals(3, controls.getJSONObject(1).getInt("row"))
+        assertEquals(3, controls.getJSONObject(2).getInt("row"))
+    }
+
     @Test fun requestUsesPlanContractAndOmitsLocalIdentifiers() {
         val edit = screen.items[1].copy(fieldValue = "private draft")
         val changed = screen.copy(items = listOf(tap, edit, screen.items[2]))
