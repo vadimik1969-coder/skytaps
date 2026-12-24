@@ -242,9 +242,12 @@ class PhoneService : AccessibilityService() {
 
     private suspend fun finishTrainingRecording() {
         if (!trainingGate.stop()) return
+        val sessionWasLive = live
         val workflow = saveTrainingRecording()
-        result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
-            else "Обучение сохранено: ${workflow.steps.size} действий. Теперь можешь вызывать его обычной командой.")
+        if (!sessionWasLive || live) {
+            result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
+                else "Обучение сохранено: ${workflow.steps.size} действий. Теперь можешь вызывать его обычной командой.")
+        }
     }
 
     private suspend fun saveTrainingRecording(): io.github.himanshujain112.skytaps.memory.TrainingBook.Workflow? {
