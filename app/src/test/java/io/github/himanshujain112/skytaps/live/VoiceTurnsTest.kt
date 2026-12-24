@@ -70,4 +70,11 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("Отключайся", true))
     }
 
+    @Test fun duplicateCameraSwitchFinalsDoNotToggleTwice() {
+        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+        assertSame(VoiceTurns.Event.Ignore, turns.accept("Переключи камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+    }
+
 }
