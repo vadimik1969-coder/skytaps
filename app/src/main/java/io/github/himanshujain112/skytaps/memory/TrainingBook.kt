@@ -68,10 +68,11 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
             if (lastField != null) {
                 captured[lastField] = captured[lastField].copy(variable = variable)
                 pendingVariable = ""
+                pendingAction = ""
             } else {
                 pendingVariable = variable
+                pendingAction = "type"
             }
-            pendingAction = "type"
         }
         return when {
             variable.isNotBlank() -> "variable:$variable"
