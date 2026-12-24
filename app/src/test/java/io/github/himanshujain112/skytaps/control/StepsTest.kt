@@ -73,6 +73,24 @@ class StepsTest {
         assertEquals(3, controls.getJSONObject(2).getInt("row"))
     }
 
+    @Test fun recordDeleteRequiresTheRequestedDescriptionAndAmountInItsOwnRow() {
+        val rows = screen.copy(items = listOf(
+            Item("Удалить запись", true, false, false, "0 0 20 20", "delete", row = 1),
+            Item("Сахар", false, false, false, "20 0 80 20", "note", row = 1),
+            Item("85", false, false, false, "80 0 100 20", "amount", row = 1),
+            Item("Удалить запись", true, false, false, "0 30 20 50", "delete2", row = 2),
+            Item("Хлеб", false, false, false, "20 30 80 50", "note2", row = 2),
+            Item("25", false, false, false, "80 30 100 50", "amount2", row = 2)
+        ))
+        assertTrue(rows.matchesRequestedRecord(0, "удали трату сахар 85"))
+        assertFalse(rows.matchesRequestedRecord(3, "удали трату сахар 85"))
+        assertFalse(rows.matchesRequestedRecord(0, "удали эту запись"))
+        val selfDescribing = screen.copy(items = listOf(
+            Item("Удалить запись: сахар, дата 24, расход 85", true, false, false, "0 0 20 20", "delete")
+        ))
+        assertTrue(selfDescribing.matchesRequestedRecord(0, "удали сахар 85"))
+    }
+
     @Test fun requestUsesPlanContractAndOmitsLocalIdentifiers() {
         val edit = screen.items[1].copy(fieldValue = "private draft")
         val changed = screen.copy(items = listOf(tap, edit, screen.items[2]))
