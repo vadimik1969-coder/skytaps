@@ -197,7 +197,8 @@ class PhoneService : AccessibilityService() {
         val normalized = text.lowercase().replace('ё', 'е')
         val stopNow = trainingRecording && (normalized in setOf("стоп", "стоп обучение", "остановить") || normalized.startsWith("стоп "))
         val finish = stopNow || listOf("обучение закончено", "закончи обучение", "заверши обучение",
-            "останови обучение", "остановить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
+            "останови обучение", "остановить обучение", "останови режим обучения", "остановить режим обучения",
+            "выключи обучение", "выключить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
         if (finish) {
             if (trainingRecording) scope.launch { finishTrainingRecording() }
             return trainingRecording || !stopNow
