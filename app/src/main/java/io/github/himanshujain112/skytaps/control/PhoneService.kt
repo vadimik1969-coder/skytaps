@@ -1125,10 +1125,7 @@ class PhoneService : AccessibilityService() {
                     val requestWords = canonical(launchSpeech).split(' ')
                     val deleteIntent = requestWords.any { it.startsWith("удал") || it == "стереть" ||
                         it == "delete" || it == "remove" }
-                    val recordRequest = deleteIntent && listOf("трат", "расход", "приход", "доход",
-                        "запис", "операц", "платеж", "transaction", "expense", "income", "record")
-                        .any(canonical(launchSpeech)::contains)
-                    if (action == "tap_point" && recordRequest)
+                    if (action == "tap_point" && deleteIntent)
                         throw UserNotice("For record deletion I need a labelled control tied to the exact row. I won't delete by screen coordinates.")
                     turn.consumePoint(arguments, screen, epoch)
                     if (!planner.images.value)
