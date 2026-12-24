@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Draggable, expandable live camera window that stays above the app being controlled. */
@@ -26,7 +27,14 @@ internal class CameraPreviewOverlay(
     private fun dp(value: Int) = (value * density).roundToInt()
     private val surfaceReady = CompletableDeferred<SurfaceTexture>()
     private val preview = TextureView(context).apply { setBackgroundColor(Color.BLACK) }
-    private val title = TextView(context).apply {
+    private val title = object : TextView(context) {
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+    }.apply {
+        isClickable = true
+        setOnClickListener { }
         text = "КАМЕРА · задняя"
         setTextColor(Color.WHITE)
         textSize = 12f
@@ -97,24 +105,31 @@ internal class CameraPreviewOverlay(
         var rawY = 0f
         var originX = 0
         var originY = 0
-        title.setOnTouchListener { _, event ->
+        var moved = false
+        title.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     rawX = event.rawX
                     rawY = event.rawY
                     originX = params.x
                     originY = params.y
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!expanded) {
+                    if (abs(event.rawX - rawX) > dp(5) || abs(event.rawY - rawY) > dp(5)) moved = true
+                    if (!expanded && moved) {
                         params.x = (originX + event.rawX - rawX).roundToInt()
                         params.y = (originY + event.rawY - rawY).roundToInt()
                         if (root.isAttachedToWindow) runCatching { wm.updateViewLayout(root, params) }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) view.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> true
             }
         }
