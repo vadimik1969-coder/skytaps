@@ -597,7 +597,8 @@ class PhoneService : AccessibilityService() {
                 } ?: return@async null
                 guard()
                 handled = true
-                result(summary)
+                // A dispatched sequence is not proof of the requested outcome. Let Gemini
+                // inspect the fresh screen before reporting success to the user.
                 val current = readScreen().view
                 val captureUnverified = first?.kind == Kind.CAPTURE &&
                     summary.contains("photo saving is not verified", ignoreCase = true)
@@ -1013,7 +1014,7 @@ class PhoneService : AccessibilityService() {
                 }
                 val observation = turn.observe(after, epoch, conversation.history(after.app))
                 voiceTrace("tool verified ${step.kind}")
-                if (step.kind != Kind.WAIT) result(verifiedAction(step))
+                // The tool response carries the observation; do not announce task success here.
                 // The individual input may have been accepted, but the user's whole goal is still
                 // owned by Gemini and must be checked against this fresh observation.
                 JSONObject(observation)
