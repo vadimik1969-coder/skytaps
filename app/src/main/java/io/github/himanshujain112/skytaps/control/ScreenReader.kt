@@ -3,6 +3,7 @@ package io.github.himanshujain112.skytaps.control
 import android.app.KeyguardManager
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import io.github.himanshujain112.skytaps.chat.UserNotice
 
 internal class LiveScreen(val view: Screen, val controls: List<AccessibilityNodeInfo>, val allowImage: Boolean)
@@ -115,3 +116,11 @@ internal fun performCustomAction(node: AccessibilityNodeInfo, label: String): Bo
     val action = node.actionList.firstOrNull { it.label?.toString()?.trim()?.take(40) == label } ?: return false
     return node.performAction(action.id)
 }
+
+
+/** True only when Android exposes a separate on-screen input-method window. */
+internal fun hasInputMethodWindow(windowTypes: Iterable<Int>): Boolean =
+    windowTypes.any { it == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
+internal fun PhoneService.isInputMethodVisible(): Boolean =
+    hasInputMethodWindow(windows.map { it.type })
