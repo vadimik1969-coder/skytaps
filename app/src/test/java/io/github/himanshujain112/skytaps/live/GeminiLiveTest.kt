@@ -32,6 +32,14 @@ class GeminiLiveTest {
         assertTrue(MemoryTool.instructions.contains("action \"workflows\""))
     }
 
+    @Test fun phoneToolRequiresRevisionOnEveryCall() {
+        val schema = PhoneTool.schema()
+        val required = schema.getJSONArray("required")
+        assertTrue((0 until required.length()).any { required.getString(it) == "revision" })
+        assertTrue(PhoneTool.instructions.contains("Include the revision field in EVERY phone tool call"))
+        assertTrue(PhoneTool.instructions.contains("send revision:0"))
+    }
+
     @Test fun negotiatesSpeechAndPhoneBeforeOpeningMicrophoneAndScreen() = runBlocking {
         val pcm = flow {
             assertTrue(events.ready.isCompleted)
