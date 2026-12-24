@@ -42,6 +42,20 @@ class TrainingBookTest {
         assertEquals(1, restored.all().single().steps.size)
     }
 
+    @Test fun annotationCanArriveAfterFieldFocusAndWorkflowCanSpanApps() {
+        book.begin("Добавить запись", "")
+        book.annotate("Открываю приложение")
+        book.recordControl("com.example.traty", "click", "income", "Приход", "Button")
+        book.recordControl("com.example.traty", "focus", "amount", "Сумма", "EditText")
+        book.annotate("Ввожу сумму")
+        book.annotate("Открываю следующий экран")
+        book.recordControl("com.example.other", "click", "continue", "Продолжить", "Button")
+        val saved = book.finish()!!
+        assertEquals("com.example.traty", saved.app)
+        assertEquals(listOf("amount", ""), saved.steps.map { it.variable })
+        assertEquals(listOf("com.example.traty", "com.example.other"), saved.steps.map { it.app })
+    }
+
     @Test fun cancelDiscardsIncompleteTraining() {
         book.begin("Добавить приход", "com.example.traty")
         book.annotate("Нажимаю Приход")
