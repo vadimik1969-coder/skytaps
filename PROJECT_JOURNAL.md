@@ -305,3 +305,8 @@
 - Added configurable memory/training prompt limits and reserved instruction space for the most recent conversation turns before assembling the final Gemini prompt.
 - Added a regression test that checks bounded learned-workflow output and retention of the newest complete workflow.
 - CI status: validation pending on the latest diagnostic branch commit; no APK is approved until unit tests, lint, and debug assembly all pass.
+
+## 2026-12-24 — wake phrase, initial component
+- User chose "Привет, Бабл"; screen-on operation only. Standby audio should stay local; "Отключись" should return to standby.
+- Added Russian phrase matching and an offline Vosk detector using the existing Russian model. This is a component only: not yet connected to the microphone/service lifecycle or live session. No APK ready for testing.
+- Remaining: foreground-service standby lifecycle, release microphone before live session, return to standby after disconnect, UI enable/disable and screen-off stop, tests and CI. Android background microphone restrictions require starting the service from a visible user action.
