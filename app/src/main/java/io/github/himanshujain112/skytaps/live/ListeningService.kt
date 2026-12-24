@@ -35,7 +35,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
 
-/** Only a visible activity may initiate a session. Nothing resumes it automatically. */
+/** A visible activity enables standby; screen state pauses/resumes only the local hotword listener. */
 class ListeningService : Service() {
     companion object {
         private const val CHANNEL = "listening"
@@ -132,7 +132,7 @@ class ListeningService : Service() {
         fun resume() { running?.setPaused(false) }
     }
 
-    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+    private var scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val turns = VoiceTurns()
     private val paused = MutableStateFlow(false)
     private var buffered = ""
@@ -146,7 +146,7 @@ class ListeningService : Service() {
     internal var cameraPreview: CameraPreviewOverlay? = null
     internal var cameraJob: Job? = null
     private var wakeJob: Job? = null
-    private var screenOffReceiver: BroadcastReceiver? = null
+    private var screenStateReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -218,21 +218,16 @@ class ListeningService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Screen-on standby. Audio is decoded locally and is never sent to Gemini until the wake phrase matches. */
+    /** Local standby. The foreground service remains alive while the screen is off; only AudioRecord pauses. */
     private fun startWakeStandby() {
         val app = application as Skytaps
-        val phone = PhoneService.current.value
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (phone == null || !getSystemService(PowerManager::class.java).isInteractive || keyguard.isKeyguardLocked) {
-            Toast.makeText(this, "Ожидание запускается только при включённом и разблокированном экране.", Toast.LENGTH_LONG).show()
-            stopSelf(); return
-        }
+        if (running != null && running !== this) return
         if (app.planner.selected.value != Provider.GEMINI) {
             Toast.makeText(this, "Для голосового пробуждения выберите Gemini.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
-        if (!app.speech.russianModelFolder.resolve("am/final.mdl").isFile) {
-            Toast.makeText(this, "Сначала загрузите русскую модель распознавания речи в настройках.", Toast.LENGTH_LONG).show()
+        if (!app.speech.englishModelFolder.resolve("am/final.mdl").isFile) {
+            Toast.makeText(this, "Сначала загрузите модель для фразы «Hi Bubble».", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -240,13 +235,16 @@ class ListeningService : Service() {
             stopSelf(); return
         }
         try {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Live listening", NotificationManager.IMPORTANCE_LOW))
-            val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "Live listening", NotificationManager.IMPORTANCE_LOW)
+            )
+            val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
                 .setContentTitle("Скайтапс: ожидание команды")
-                .setContentText("Скажите «Привет, Бабл». Распознавание выполняется на телефоне.")
+                .setContentText("Скажите «Hi Bubble». Локальное распознавание; экран выключен — микрофон на паузе.")
                 .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .addAction(R.drawable.ic_stop, "Отключить", stop).build()
+                .addAction(R.drawable.ic_stop, "Отключить помощника", stop).build()
             foregroundNotice = notice
             ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } catch (_: RuntimeException) { stopSelf(); return }
@@ -254,27 +252,66 @@ class ListeningService : Service() {
         started.value = false
         waitingForWake.value = true
         visualAllowed = false
-        screenOffReceiver = object : BroadcastReceiver() {
+        registerWakeScreenReceiver()
+        PhoneService.current.value?.listening("Ожидание фразы «Hi Bubble»")
+        resumeWakeIfReady()
+    }
+
+    private fun registerWakeScreenReceiver() {
+        if (screenStateReceiver != null) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        screenStateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action == Intent.ACTION_SCREEN_OFF) { voiceTrace("wake standby stopped: screen off"); finishSession() }
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> pauseWakeForScreenOff()
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> resumeWakeIfReady()
+                }
             }
-        }.also { ContextCompat.registerReceiver(this, it, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED) }
-        phone.listening("Ожидание фразы «Привет, Бабл»")
+        }.also { ContextCompat.registerReceiver(this, it, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+    }
+
+    private fun pauseWakeForScreenOff() {
+        if (!waitingForWake.value) return
+        wakeJob?.cancel()
+        wakeJob = null
+        voiceTrace("wake standby paused: screen off or locked; foreground service retained")
+    }
+
+    private fun resumeWakeIfReady() {
+        if (running !== this || !waitingForWake.value || wakeJob?.isActive == true) return
+        if (!getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        val app = application as Skytaps
+        if (!app.speech.englishModelFolder.resolve("am/final.mdl").isFile ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            finishSession("Не найдена модель «Hi Bubble» или нет разрешения на микрофон.")
+            return
+        }
+        voiceTrace("wake standby listening resumed")
         wakeJob = scope.launch {
             try {
-                awaitWakePhrase(app.speech.russianModelFolder, microphone())
-                if (running !== this@ListeningService || !getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
-                voiceTrace("wake phrase recognized locally")
+                awaitWakePhrase(app.speech.englishModelFolder, microphone())
+                if (running !== this@ListeningService ||
+                    !getSystemService(PowerManager::class.java).isInteractive ||
+                    getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
+                voiceTrace("Hi Bubble recognized locally")
+                wakeJob = null
                 waitingForWake.value = false
-                screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
-                screenOffReceiver = null
+                screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
+                screenStateReceiver = null
                 running = null
-                // Keep the microphone foreground service alive across the handoff; the app may now be backgrounded.
-                ContextCompat.startForegroundService(this@ListeningService, Intent(this@ListeningService, ListeningService::class.java).setAction(WAKE_TRIGGERED))
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
+                ContextCompat.startForegroundService(this@ListeningService,
+                    Intent(this@ListeningService, ListeningService::class.java).setAction(WAKE_TRIGGERED))
+            } catch (cancelled: CancellationException) {
+                wakeJob = null
+                throw cancelled
+            } catch (error: Exception) {
                 voiceTrace("wake standby failed " + error.javaClass.simpleName)
-                finishSession("Не удалось распознать фразу пробуждения. Проверьте микрофон и модель русского языка.")
+                finishSession("Не удалось распознать «Hi Bubble». Проверьте микрофон и английскую модель.")
             }
         }
     }
@@ -318,7 +355,7 @@ class ListeningService : Service() {
             if (endingRequested && running === this@ListeningService) {
                 voiceTrace("goodbye timeout; forcing session shutdown")
                 playback.interrupt()
-                finishSession()
+                returnToWakeStandby()
             }
         }
     }
@@ -418,7 +455,7 @@ class ListeningService : Service() {
                                     drain = { playback.drain() },
                                     finish = {
                                         if (endingRequested && running === this@ListeningService)
-                                            finishSession()
+                                            returnToWakeStandby()
                                     }
                                 )
                             }
@@ -639,8 +676,6 @@ class ListeningService : Service() {
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
             while (currentCoroutineContext().isActive) {
-                if (waitingForWake.value && (!getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked))
-                    throw UserNotice("Ожидание фразы остановлено: экран выключен или заблокирован.")
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Microphone disconnected.")
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
@@ -657,6 +692,51 @@ class ListeningService : Service() {
         }
     }.flowOn(Dispatchers.IO).buffer(0)
 
+    /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
+    private fun returnToWakeStandby() {
+        if (running !== this) return
+        voiceTrace("Gemini session ended; returning to Hi Bubble standby")
+        val app = application as Skytaps
+        val summary = app.memory.recent.summary(sessionStart)
+        if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
+        endingRequested = false
+        endingTimeout?.cancel()
+        endingTimeout = null
+        farewellJob = null
+        submit?.cancel()
+        submit = null
+        buffered = ""
+        paused.value = false
+        PhoneService.current.value?.liveEnded(null)
+        cameraJob?.cancel()
+        cameraJob = null
+        io.github.himanshujain112.skytaps.control.CameraHub.stop()
+        cameraPreview?.hide()
+        cameraPreview = null
+        io.github.himanshujain112.skytaps.control.FrameHub.stop()
+        visualAllowed = false
+        started.value = false
+        waitingForWake.value = true
+
+        scope.cancel()
+        scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        running = this
+        val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle("Скайтапс: ожидание команды")
+            .setContentText("Скажите «Hi Bubble». Локальное распознавание; экран выключен — микрофон на паузе.")
+            .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(R.drawable.ic_stop, "Отключить помощника", stop).build()
+        foregroundNotice = notice
+        runCatching {
+            ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        }.onFailure { voiceTrace("wake standby foreground update failed " + it.javaClass.simpleName) }
+        registerWakeScreenReceiver()
+        PhoneService.current.value?.listening("Ожидание фразы «Hi Bubble»")
+        resumeWakeIfReady()
+    }
+
     private fun finishSession(message: String? = null) {
         if (running === this) {
             voiceTrace("session ended")
@@ -664,8 +744,8 @@ class ListeningService : Service() {
             waitingForWake.value = false
             wakeJob?.cancel()
             wakeJob = null
-            screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
-            screenOffReceiver = null
+            screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
+            screenStateReceiver = null
             visualAllowed = false
             foregroundNotice = null
             started.value = false
