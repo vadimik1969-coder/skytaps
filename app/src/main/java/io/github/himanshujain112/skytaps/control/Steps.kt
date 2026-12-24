@@ -290,6 +290,30 @@ private val instructions = """
     sentence in the user's language.
 """.trimIndent()
 
+private val recordActionWords = setOf(
+    "удали", "удалить", "удаление", "стереть", "delete", "remove", "record", "transaction",
+    "expense", "income", "запись", "записи", "трату", "трата", "траты", "расход", "расхода",
+    "приход", "доход", "операцию", "операция", "платеж", "платежа", "эту", "этот", "мне"
+)
+
+/** A delete control is actionable only when its label/row identifies the requested record. */
+internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolean {
+    val item = items.getOrNull(target) ?: return false
+    val row = item.row
+    val related = if (row == null) listOf(item) else items.filter { it.row == row }
+    val label = canonical(item.label)
+    val selfDescribing = listOf("удалить запись", "delete record", "delete transaction")
+        .any(label::contains) && label.substringAfter(':', "").isNotBlank()
+    if (row == null && !selfDescribing) return false
+    val requested = canonical(request).split(' ').filter { token ->
+        token.isNotBlank() && token !in recordActionWords &&
+            (token.any(Char::isLetter) || token.all(Char::isDigit))
+    }
+    if (requested.isEmpty()) return false
+    val rowText = canonical(related.joinToString(" ") { it.label })
+    return requested.all { it in rowText }
+}
+
 internal fun Screen.observation(): JSONObject {
     val nodes = JSONArray()
     items.forEachIndexed { i, item ->
