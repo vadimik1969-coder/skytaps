@@ -1037,9 +1037,30 @@ class PhoneService : AccessibilityService() {
                     (application as Skytaps).memory.recordExperience(activePackage, "open $opened",
                         listOf("OPEN"), "verified", "result_verified")
                     conversation.remember(activePackage, Step(Kind.OPEN, text = opened))
-                    result("Opened $opened.")
-                    return@withLock JSONObject().put("opened", opened)
-                        .put("next", "Observe the new screen if the user requested more steps.").toString()
+                    // Launch confirmation and the next screen observation are one hand-off.
+                    // Do not return only a bare "opened" flag: Gemini needs fresh controls
+                    // from the destination app before it can continue the spoken request.
+                    var current = readScreen().view
+                    for (attempt in 0 until 18) {
+                        if (current.app == candidate.packageName) break
+                        delay(120)
+                        turn.check(epoch)
+                        current = readScreen().view
+                    }
+                    val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                        .put("opened", opened)
+                        .put("launchVerified", true)
+                        .put("completed", false)
+                        .put("taskStatus", "in_progress")
+                        .put("actionStatus", if (current.app == candidate.packageName)
+                            "launch_verified_screen_ready" else "launch_verified_wait_for_screen")
+                        .put("result", "The requested app launch was verified.")
+                        .put("next", if (current.app == candidate.packageName)
+                            "The requested app is open. These are its fresh controls. Continue the user's request using this screen; do not report a launch failure."
+                        else
+                            "The app launch was verified by its foreground-window event, but the accessibility controls are still updating. Observe again and wait for the destination app's controls; do not report a launch failure or launch it again.")
+                    result("Opened $opened. Checking the screen.")
+                    return@withLock observation.toString()
                 }
                 if (action in setOf("notifications", "quick_settings", "close_shade")) {
                     val requested = deviceCommand(launchSpeech)
