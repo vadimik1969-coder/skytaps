@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.WindowManager
+import io.github.himanshujain112.skytaps.voiceTrace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,7 +108,10 @@ internal object FrameHub {
         val handler = Handler(worker.looper)
         val images = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         media.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() = stop()
+            override fun onStop() {
+                voiceTrace("screen projection stopped by Android")
+                stop()
+            }
         }, handler)
         images.setOnImageAvailableListener({ source ->
             val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
