@@ -144,6 +144,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
     fun cancel() {
         activeTrigger = ""
         activeApp = ""
+        allowCrossApp = false
         captured.clear()
         pendingAction = ""
         pendingVariable = ""
