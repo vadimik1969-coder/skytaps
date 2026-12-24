@@ -345,8 +345,9 @@ class ListeningService : Service() {
         } else {
             voiceTrace("wake phrase confirmed; no validated internet connection")
             PhoneService.current.value?.showOfflineWake()
+            // An offline wake attempt ends after its local notice. Re-arm Vosk rather
+            // than waiting for network restoration with the wake listener stopped.
             speakOfflineInternetNotice()
-            registerInternetCallback()
         }
     }
 
@@ -418,7 +419,7 @@ class ListeningService : Service() {
             if (status != TextToSpeech.SUCCESS) {
                 voiceTrace("offline TTS initialization failed")
                 offlineSpeechFinished = true
-                checkInternetAndLaunch()
+                finishOfflineWakeNotice()
                 return@TextToSpeech
             }
             val russianOfflineVoice = tts.voices?.firstOrNull {
@@ -427,14 +428,14 @@ class ListeningService : Service() {
             if (russianOfflineVoice == null) {
                 voiceTrace("offline Russian TTS voice unavailable")
                 offlineSpeechFinished = true
-                checkInternetAndLaunch()
+                finishOfflineWakeNotice()
                 return@TextToSpeech
             }
             tts.voice = russianOfflineVoice
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 private fun completed() {
                     offlineSpeechFinished = true
-                    checkInternetAndLaunch()
+                    finishOfflineWakeNotice()
                 }
                 override fun onStart(utteranceId: String?) = Unit
                 override fun onDone(utteranceId: String?) = completed()
@@ -445,7 +446,7 @@ class ListeningService : Service() {
             if (result != TextToSpeech.SUCCESS) {
                 voiceTrace("offline TTS could not start")
                 offlineSpeechFinished = true
-                checkInternetAndLaunch()
+                finishOfflineWakeNotice()
             } else {
                 voiceTrace("offline voice notice started")
             }
@@ -456,9 +457,25 @@ class ListeningService : Service() {
             if (!offlineSpeechFinished && pendingGeminiLaunch) {
                 voiceTrace("offline TTS completion timeout")
                 offlineSpeechFinished = true
-                checkInternetAndLaunch()
+                finishOfflineWakeNotice()
             }
         }
+    }
+
+    /** Finish the offline response and return to local, network-free wake standby. */
+    private fun finishOfflineWakeNotice() {
+        if (!waitingForWake.value || running !== this) return
+        pendingGeminiLaunch = false
+        networkCallback?.let { callback ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        offlineTts?.stop()
+        offlineTts?.shutdown()
+        offlineTts = null
+        offlineSpeechFinished = true
+        voiceTrace("offline notice finished; rearming local wake listener")
+        resumeWakeIfReady()
     }
 
     private fun launchGeminiAfterWake() {
