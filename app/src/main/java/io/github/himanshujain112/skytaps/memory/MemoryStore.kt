@@ -21,10 +21,12 @@ import org.json.JSONObject
 class MemoryStore(context: Context) {
     private val file = AccountFile(context, "memory.bin", "skytaps.memory.v1")
     private val experienceFile = AccountFile(context, "experience.bin", "skytaps.experience.v1")
+    private val trainingFile = AccountFile(context, "training.bin", "skytaps.training.v1")
     private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private var book: MemoryBook? = null
     private var experienceBook: ExperienceBook? = null
+    private var trainingBook: TrainingBook? = null
     private val on = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled: StateFlow<Boolean> = on.asStateFlow()
     private val facts = MutableStateFlow(0)
@@ -54,6 +56,45 @@ class MemoryStore(context: Context) {
     } catch (_: Exception) {
         ExperienceBook()
     }.also { experienceBook = it }
+
+    private fun loadTraining(): TrainingBook = trainingBook ?: try {
+        TrainingBook.fromJson(trainingFile.read())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        TrainingBook()
+    }.also { trainingBook = it }
+
+    private suspend fun <T> useTraining(write: Boolean, block: (TrainingBook) -> T): T = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val current = loadTraining()
+            val result = block(current)
+            if (write) trainingFile.write(current.toJson())
+            result
+        }
+    }
+
+    /** Explicit training is opt-in; only semantic control selectors are stored, never entered values. */
+    suspend fun beginTraining(trigger: String, app: String): Boolean =
+        if (!on.value) false else runCatching { useTraining(true) { it.begin(trigger, app) } }.getOrDefault(false)
+
+    suspend fun annotateTraining(narration: String): String =
+        if (!on.value) "" else runCatching { useTraining(true) { it.annotate(narration) } }.getOrDefault("")
+
+    suspend fun recordTrainingControl(app: String, action: String, viewId: String, label: String, role: String): Boolean =
+        if (!on.value) false else runCatching {
+            useTraining(true) { it.recordControl(app, action, viewId, label, role) }
+        }.getOrDefault(false)
+
+    suspend fun finishTraining(): TrainingBook.Workflow? =
+        if (!on.value) null else runCatching { useTraining(true) { it.finish() } }.getOrNull()
+
+    suspend fun cancelTraining() {
+        runCatching { useTraining(true) { it.cancel() } }
+    }
+
+    suspend fun trainedWorkflow(app: String, request: String): TrainingBook.Workflow? =
+        if (!on.value) null else runCatching { useTraining(false) { it.find(app, request) } }.getOrNull()
 
     private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -103,6 +144,8 @@ class MemoryStore(context: Context) {
     suspend fun clear() {
         use(true) { it.clear() }
         useExperience(true) { it.clear() }
+        useTraining(true) { it.cancel() }
+        trainingFile.write(TrainingBook().toJson())
         recent.clear()
     }
 
