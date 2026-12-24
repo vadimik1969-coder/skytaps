@@ -323,9 +323,6 @@ class ListeningService : Service() {
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
                     answering = false
-                    // Training narration is handled locally by the explicit recorder, not sent
-                    // into the phone-action planner as a command.
-                    if (final && service.acceptTrainingSpeech(text)) return
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
                             if (provider == Provider.GEMINI) requestGeminiGoodbye(service, playback)
@@ -336,7 +333,12 @@ class ListeningService : Service() {
                             service.cancelAction()
                         }
                         VoiceTurns.Event.Ignore -> Unit
-                        else -> service.spoken(text, final)
+                        else -> {
+                            // Training narration is handled locally by the explicit recorder,
+                            // not sent into the phone-action planner as a command.
+                            if (final && service.acceptTrainingSpeech(text)) return
+                            service.spoken(text, final)
+                        }
                     }
                 }
 
