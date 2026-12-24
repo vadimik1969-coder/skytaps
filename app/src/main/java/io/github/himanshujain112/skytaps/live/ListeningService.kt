@@ -355,7 +355,15 @@ class ListeningService : Service() {
 
     /** The phone tool instructions plus long-term memory and the last minutes of conversation. */
     private suspend fun sessionInstructions(app: Skytaps, memoryOn: Boolean): String {
-        val parts = mutableListOf(PhoneTool.instructions)
+        val parts = mutableListOf(PhoneTool.instructions, """
+            For phone tasks, do not say done, completed, saved or imply success until the actual
+            requested outcome has been verified on the current screen. A dispatched tap or typed
+            text is not proof of completion. If stuck, stop repeating taps and tell the user
+            plainly in Russian what failed and what remains. Preserve the original goal and
+            completed steps across tool calls; use fresh observations before the next action.
+            In multi-step tasks such as entering an expense, check each field and the final saved
+            record. Never repeat a save or submit if its outcome is uncertain.
+        """.trimIndent())
         if (app.planner.selected.value == Provider.GEMINI) parts += Notes.SCREEN_IMAGES_NOTE
         if (memoryOn) {
             parts += MemoryTool.instructions
