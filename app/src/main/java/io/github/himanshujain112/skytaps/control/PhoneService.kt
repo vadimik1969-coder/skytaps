@@ -210,7 +210,7 @@ class PhoneService : AccessibilityService() {
                 result("Режим обучения уже включён. Показывай действия или скажи «стоп».")
                 return true
             }
-            val trigger = text.replace(Regex("(?i)включи режим обучения|начать обучение|начинаем обучение|включи обучение|режим обучения|режим научить|научи меня|научи|научить"), "")
+            val trigger = text.replace(Regex("(?i)включи режим обучения|начать обучение|начинаем обучение|включи обучение|режим обучения|режим научить|научи меня|научить|научи"), "")
                 .trim().ifBlank { "новое действие" }.take(100)
             scope.launch { startTrainingRecording(trigger) }
             return true
