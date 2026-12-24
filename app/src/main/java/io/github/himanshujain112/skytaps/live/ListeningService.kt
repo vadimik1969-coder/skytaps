@@ -269,8 +269,7 @@ class ListeningService : Service() {
                 screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
                 screenOffReceiver = null
                 running = null
-                foregroundNotice = null
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                // Keep the microphone foreground service alive across the handoff; the app may now be backgrounded.
                 ContextCompat.startForegroundService(this@ListeningService, Intent(this@ListeningService, ListeningService::class.java).setAction(WAKE_TRIGGERED))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
