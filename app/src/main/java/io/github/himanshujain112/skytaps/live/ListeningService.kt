@@ -103,15 +103,15 @@ class ListeningService : Service() {
         }
         fun startScreen(context: Context, projection: Intent) {
             val service = running ?: run {
-                voiceTrace("screen share grant received without live service")
+                context.voiceTrace("screen share grant received without live service")
                 return
             }
-            voiceTrace("screen share consent granted")
+            service.voiceTrace("screen share consent granted")
             service.startVideo(context.applicationContext as Skytaps, projection)
             PhoneService.current.value?.listening("Трансляция экрана включена")
         }
         fun stopScreen() {
-            voiceTrace("screen share stopped by user")
+            running?.voiceTrace("screen share stopped by user")
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
             running?.updateForegroundTypes()
             PhoneService.current.value?.listening("Трансляция экрана остановлена")
