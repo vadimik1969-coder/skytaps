@@ -346,6 +346,7 @@ class PhoneService : AccessibilityService() {
         super.onServiceConnected()
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
+        voiceTrace("accessibility service connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -395,12 +396,18 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        voiceTrace("accessibility service unbound")
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
     }
 
-    override fun onInterrupt() = dismiss()
+    override fun onInterrupt() {
+        voiceTrace("accessibility service interrupted")
+        dismiss()
+    }
+
     override fun onDestroy() {
+        voiceTrace("accessibility service destroyed")
         SkydiveService.accessibilityLost()
         if (service.value === this) {
             service.value = null
