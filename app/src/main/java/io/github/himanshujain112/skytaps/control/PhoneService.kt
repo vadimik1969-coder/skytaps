@@ -1175,10 +1175,14 @@ class PhoneService : AccessibilityService() {
                     canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") } ||
                     listOf("удалить запись", "delete record", "delete transaction", "удалить", "delete")
                         .any(normalizedTarget::contains)
-                val recordRequest = listOf("трат", "расход", "приход", "доход", "запис", "операц",
-                    "платеж", "transaction", "expense", "income", "record")
-                    .any(canonical(launchSpeech)::contains) ||
-                    normalizedTarget.contains("удалить запись") || normalizedTarget.contains("delete record")
+                val requestWords = canonical(launchSpeech).split(' ')
+                val deleteIntent = requestWords.any { it.startsWith("удал") || it == "стереть" ||
+                    it == "delete" || it == "remove" }
+                val recordRequest = deleteIntent && (
+                    listOf("трат", "расход", "приход", "доход", "запис", "операц",
+                        "платеж", "transaction", "expense", "income", "record")
+                        .any(canonical(launchSpeech)::contains) ||
+                    normalizedTarget.contains("удалить запись") || normalizedTarget.contains("delete record"))
                 if (deleteControl && recordRequest &&
                     !screen.matchesRequestedRecord(step.target, launchSpeech)) {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
