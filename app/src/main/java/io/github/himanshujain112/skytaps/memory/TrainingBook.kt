@@ -80,6 +80,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         if (activeApp.isBlank()) activeApp = app
         val kind = when {
             action == "focus" && pendingAction == "type" -> "type"
+            action == "click" && pendingAction == "type" -> return false
             action == "click" && pendingAction in setOf("tap", "submit") -> pendingAction
             action == "click" -> "tap"
             else -> return false
