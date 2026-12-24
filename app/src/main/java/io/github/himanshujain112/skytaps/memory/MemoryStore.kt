@@ -75,28 +75,28 @@ class MemoryStore(context: Context) {
     }
 
     /** Explicit training is opt-in; only semantic control selectors are stored, never entered values. */
-    suspend fun beginTraining(trigger: String, app: String): Boolean =
+    internal suspend fun beginTraining(trigger: String, app: String): Boolean =
         if (!on.value) false else runCatching { useTraining(true) { it.begin(trigger, app) } }.getOrDefault(false)
 
-    suspend fun annotateTraining(narration: String): String =
+    internal suspend fun annotateTraining(narration: String): String =
         if (!on.value) "" else runCatching { useTraining(true) { it.annotate(narration) } }.getOrDefault("")
 
-    suspend fun recordTrainingControl(app: String, action: String, viewId: String, label: String, role: String): Boolean =
+    internal suspend fun recordTrainingControl(app: String, action: String, viewId: String, label: String, role: String): Boolean =
         if (!on.value) false else runCatching {
             useTraining(true) { it.recordControl(app, action, viewId, label, role) }
         }.getOrDefault(false)
 
-    suspend fun isTrainingRecording(): Boolean =
+    internal suspend fun isTrainingRecording(): Boolean =
         if (!on.value) false else runCatching { useTraining(false) { it.isRecording } }.getOrDefault(false)
 
-    suspend fun finishTraining(): TrainingBook.Workflow? =
+    internal suspend fun finishTraining(): TrainingBook.Workflow? =
         if (!on.value) null else runCatching { useTraining(true) { it.finish() } }.getOrNull()
 
-    suspend fun cancelTraining() {
+    internal suspend fun cancelTraining() {
         runCatching { useTraining(true) { it.cancel() } }
     }
 
-    suspend fun trainedWorkflow(app: String, request: String): TrainingBook.Workflow? =
+    internal suspend fun trainedWorkflow(app: String, request: String): TrainingBook.Workflow? =
         if (!on.value) null else runCatching { useTraining(false) { it.find(app, request) } }.getOrNull()
 
     private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
