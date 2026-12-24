@@ -1242,15 +1242,32 @@ class PhoneService : AccessibilityService() {
                 voiceTrace("tool cancelled exception=${cancelled.javaClass.simpleName} epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active} live=$live")
                 if (live && epoch == turn.epoch && !confirmingPhoto) interruptTools()
                 throw cancelled
+            } catch (notice: UserNotice) {
+                val reason = notice.message ?: "Couldn't safely perform that action."
+                if (epoch == turn.epoch && turn.active) {
+                    // A rejected/stale tool call must not destroy the whole Gemini turn.
+                    // The model needs one chance to observe the current screen and recover.
+                    // This is especially important when an action was dispatched but its
+                    // post-action screen could not yet be verified.
+                    handled = true
+                    overlay.clearPointer()
+                    voiceTrace("tool recoverable failure type=${notice.javaClass.simpleName} epoch=$epoch active=${turn.active}")
+                    JSONObject().put("error", reason)
+                        .put("stopped", false)
+                        .put("next", "No further input was performed by this failed call. Observe the current screen with a fresh observation before deciding what to do. Never repeat an action that may already have been dispatched; verify its result first.")
+                        .toString()
+                } else {
+                    voiceTrace("tool stopped type=${notice.javaClass.simpleName} epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
+                    JSONObject().put("error", reason).put("stopped", true).toString()
+                }
             } catch (e: Exception) {
                 val failureKind = when (e) {
-                    is UserNotice -> "user_notice"
                     is TimeoutCancellationException -> "timeout"
                     is ChangedTarget -> "changed_target"
                     else -> "exception"
                 }
                 voiceTrace("tool stopped type=${e.javaClass.simpleName} reason=$failureKind epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
-                val reason = (e as? UserNotice)?.message ?: "Couldn't safely perform that action."
+                val reason = "Couldn't safely perform that action."
                 if (epoch == turn.epoch) {
                     interruptTools()
                     handled = true
