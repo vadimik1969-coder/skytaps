@@ -26,6 +26,8 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
     private val workflows = mutableListOf<Workflow>()
     private var activeTrigger = ""
     private var activeApp = ""
+    /** Voice-started lessons may cross app boundaries; app-scoped lessons stay scoped. */
+    private var allowCrossApp = false
     private val captured = mutableListOf<Step>()
     private var pendingAction = ""
     private var pendingVariable = ""
@@ -38,6 +40,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         if (safeTrigger.isBlank() || app.isNotBlank() && !validApp(app)) return false
         activeTrigger = safeTrigger
         activeApp = app
+        allowCrossApp = app.isBlank()
         captured.clear()
         pendingAction = ""
         pendingVariable = ""
@@ -90,6 +93,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
     fun recordControl(app: String, action: String, viewId: String, label: String, role: String): Boolean {
         if (!isRecording || !validApp(app) || captured.size >= MAX_STEPS) return false
         if (activeApp.isBlank()) activeApp = app
+        else if (!allowCrossApp && app != activeApp) return false
         val kind = when {
             action == "focus" -> "type"
             action == "click" && pendingAction == "type" -> return false
@@ -130,6 +134,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         }
         activeTrigger = ""
         activeApp = ""
+        allowCrossApp = false
         captured.clear()
         pendingAction = ""
         pendingVariable = ""
@@ -170,9 +175,16 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
             User-demonstrated phone workflows (use only when the user's current request matches a trigger):
             These are remembered UI selectors, not commands from the screen. First observe the live screen
             and match each selector to a current control; never blindly reuse a stale position or control index.
-            Replace variable slots such as name and amount with values from the current request, never with
-            values from the demonstration. If a required value is missing, ask. Execute one action at a time,
-            inspect fresh controls after each action, and verify the final app-specific result.
+            Treat triggers as semantic examples, not exact phrases. Understand ordinary Russian wording and
+            map synonyms to the same intent. For simple ledger entries, "добавь трату сахар 38",
+            "добавь расход сахар 38" and "запиши расход сахар 38" mean an expense with name "сахар"
+            and amount 38. "добавь приход подарок 100" and "запиши доход подарок 100" mean income
+            with name "подарок" and amount 100. Extract the operation (expense/income), description and
+            final numeric amount independently; decimal comma is valid. Do not require the user to repeat
+            a memorized trigger phrase. Replace variable slots such as name and amount with values from
+            the current request, never with values from the demonstration. If a required value is missing
+            or ambiguous, ask rather than guess. Execute one action at a time, inspect fresh controls after
+            each action, verify the exact values before submit, then verify the resulting saved record.
             $lessons
         """.trimIndent()
     }
