@@ -31,6 +31,9 @@ internal fun dragStep(screen: Screen, source: Int, destination: Int): Step {
 
 internal data class Step(val kind: Kind, val target: Int = -1, val text: String = "", val sensitive: Boolean = false)
 
+internal fun isUnchangedScroll(step: Step, before: Screen, after: Screen): Boolean =
+    step.kind in setOf(Kind.UP, Kind.DOWN) && before == after
+
 internal data class Item(
     val label: String, val clickable: Boolean, val editable: Boolean, val scrollable: Boolean,
     val bounds: String, val viewId: String, val state: String = "",
