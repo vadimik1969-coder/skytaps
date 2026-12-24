@@ -162,8 +162,10 @@ internal object PhoneTool {
         Choose the main vertical scroll region, not a carousel. Use wait if a result is still loading.
         Refer to the user's last goal and verified actions for follow-ups and corrections.
         For deleting a transaction, expense, income or other record inside an app, identify the exact record first.
-        Pair its description and amount with the delete control in the SAME visible row. Use the row number in\n        accessibility controls when available; otherwise require clear screenshot evidence that the delete control
-        belongs to that exact row. Never choose a delete icon by its position alone, never use a neighbouring row's\n        control, and never delete when the row association is ambiguous. After deletion, inspect the list and verify
+        Pair its description and amount with the delete control in the SAME visible row. Use the row number in
+        accessibility controls when available; otherwise require clear screenshot evidence that the delete control
+        belongs to that exact row. Never choose a delete icon by its position alone, never use a neighbouring row's
+        control, and never delete when the row association is ambiguous. After deletion, inspect the list and verify
         that the selected record is absent and nearby records remain unchanged. If this cannot be verified, stop.
         Ordinary device actions such as deleting or removing a widget, icon, file, alarm or note, clearing,
         dismissing or uninstalling are NOT sensitive: just do them. Mark sensitive=true only for truly serious
