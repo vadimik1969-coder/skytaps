@@ -51,7 +51,7 @@ class ListeningService : Service() {
         }
 
         fun visualAllowed() = running?.visualAllowed == true
-        fun startCamera(context: Context) {
+        fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
             val service = running ?: return
             service.updateForegroundTypes(forceCamera = true)
             service.scope.launch {
@@ -64,9 +64,9 @@ class ListeningService : Service() {
                     preview.show()
                     val texture = preview.awaitSurfaceTexture()
                     io.github.himanshujain112.skytaps.control.CameraHub.start(
-                        service, texture, CameraLensFacing.BACK
+                        service, texture, facing
                     )
-                    preview.setFacing(CameraLensFacing.BACK)
+                    preview.setFacing(facing)
                     PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
                 } catch (error: Exception) {
                     io.github.himanshujain112.skytaps.control.CameraHub.stop()
@@ -79,20 +79,13 @@ class ListeningService : Service() {
         }
         fun switchCamera() {
             val service = running ?: return
-            val preview = service.cameraPreview ?: return
-            service.scope.launch {
-                val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
-                    CameraLensFacing.FRONT else CameraLensFacing.BACK
-                try {
-                    val texture = preview.awaitSurfaceTexture()
-                    io.github.himanshujain112.skytaps.control.CameraHub.start(service, texture, next)
-                    preview.setFacing(next)
-                    PhoneService.current.value?.listening(if (next == CameraLensFacing.FRONT)
-                        "Переключил на переднюю камеру" else "Переключил на заднюю камеру")
-                } catch (error: Exception) {
-                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось переключить камеру")
-                }
-            }
+            val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
+                CameraLensFacing.FRONT else CameraLensFacing.BACK
+            startCamera(service, next)
+        }
+        fun setCameraFacing(facing: CameraLensFacing) {
+            val service = running ?: return
+            startCamera(service, facing)
         }
         fun stopCamera() {
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
@@ -370,6 +363,10 @@ class ListeningService : Service() {
                             if (provider == Provider.GEMINI) requestGeminiGoodbye(service, playback)
                             else finishSession()
                         }
+                        VoiceTurns.Event.CameraStop -> stopCamera()
+                        VoiceTurns.Event.CameraSwitch -> switchCamera()
+                        VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
+                        VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
                             service.cancelAction()
