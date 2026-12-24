@@ -160,7 +160,7 @@ private fun StartActions(connection: Connection, enabled: Boolean, active: Boole
         }
         Spacer(Modifier.height(12.dp))
         if (connection.mode != Mode.SKYDIVE) {
-            TextButton(onClick = wake, enabled = enabled && connection.provider == Provider.GEMINI, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = wake, enabled = enabled && connection.mode.provider == Provider.GEMINI, modifier = Modifier.fillMaxWidth()) {
                 Text(when {
                     wakeActive -> "Отключить ожидание «Привет, Бабл»"
                     !wakeModelReady -> "Загрузить модель для «Привет, Бабл»"
