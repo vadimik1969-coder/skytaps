@@ -230,3 +230,21 @@
 - Fixed this by adding a `workflows` action to the existing encrypted on-device memory tool. Gemini is instructed to request the latest saved workflow immediately before using a learned action, so it can retrieve lessons created earlier in the same live session without restarting or adding a second voice/executor.
 - The lookup returns only the semantic training prompt and selectors; it does not expose entered field values or raw screen trees. Fresh controls and outcome verification remain mandatory.
 - Added a unit test confirming that the dynamic `workflows` action is declared and described for current-session use. CI/device verification pending.
+
+
+## 2026-12-24 — reboot / screen-restoration audit
+
+- Reviewed the two supplied voice traces. They show normal Gemini sessions, repeated tool observations/actions and one explicit `live screen sharing started` event in the newer trace. They do **not** contain a reboot, Accessibility-service disconnect/rebind, or MediaProjection revocation event; therefore they cannot identify the reboot failure by themselves.
+- Reviewed GitHub branch `next-integrated-assistant` at `a63c81fddf3e60d017e1edf0b60bdcdb9df02f1e`. Workflow #200 completed successfully (unit tests/lint/build). This is the current verified CI baseline; no user-device acceptance is implied.
+- Confirmed two separate Android mechanisms were being conflated:
+  1. Accessibility enablement is persistent system state. `MainActivity.hasAccessibilityAccess()` correctly reads Android's enabled-service setting; `PhoneService.current` is only the live bound instance and may temporarily be null while Android rebinds it.
+  2. Screen sharing is a MediaProjection session, not a permanent permission. The current design intentionally starts it only after an explicit Nimbus tap and Android consent. Android ends the projection when the process dies / screen locks / user stops it. A previous projection token cannot be silently restored after reboot; a new consent session is required. See Android's MediaProjection requirements.
+- The supplied trace's `live screen sharing started` confirms the opt-in flow did work during that session. It does not show a failure event afterwards. No code should attempt to persist or replay a MediaProjection token, or silently restart capture after reboot.
+- Created isolated branch `reboot-accessibility-diagnostics` from `next-integrated-assistant`; `main` and the integration branch remain untouched.
+- Added privacy-safe lifecycle diagnostics:
+  - Accessibility service connected / unbound / interrupted / destroyed.
+  - Listening service start, including null restart intent and whether an instance was already running.
+  - Explicit screen-share consent received, user stop, and Android projection stop callback.
+- These diagnostics are intended to distinguish: (a) Android has Accessibility enabled but has not rebound the service; (b) the live service was restarted with no projection consent; (c) Android revoked an active projection. They do not claim to repair Android/OEM policy or make screen sharing persistent.
+- Next: run CI on this diagnostics branch. Then use one post-reboot trace from the Redmi Note 9 to identify which lifecycle path occurs. If Accessibility is enabled but no `accessibility service connected` event appears after reboot, investigate Xiaomi's background/accessibility startup restrictions; if service reconnects but projection is absent, show an explicit one-tap re-consent state in Nimbus rather than trying to auto-restore it.
+- No APK delivered; no signed release; no merge to `main`. User device test remains pending.
