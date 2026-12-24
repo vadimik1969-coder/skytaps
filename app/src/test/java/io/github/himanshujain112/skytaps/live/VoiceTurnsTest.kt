@@ -58,4 +58,16 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.Ignore, turns.accept("  ", true))
         assertSame(VoiceTurns.Event.Ignore, turns.accept("x".repeat(601), true))
     }
+    @Test fun explicitCameraCommandsStaySeparateFromFullDisconnect() {
+        assertSame(VoiceTurns.Event.CameraStop, turns.accept("Останови камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.CameraFront, turns.accept("Включи переднюю камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.CameraRear, turns.accept("Включи заднюю камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключайся", true))
+    }
+
 }
