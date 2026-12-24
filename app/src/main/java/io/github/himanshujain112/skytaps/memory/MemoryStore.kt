@@ -99,6 +99,9 @@ class MemoryStore(context: Context) {
     internal suspend fun trainedWorkflow(app: String, request: String): TrainingBook.Workflow? =
         if (!on.value) null else runCatching { useTraining(false) { it.find(app, request) } }.getOrNull()
 
+    internal suspend fun trainingPrompt(): String =
+        if (!on.value) "" else runCatching { useTraining(false) { it.prompt() } }.getOrDefault("")
+
     private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             val current = loadExperience()
