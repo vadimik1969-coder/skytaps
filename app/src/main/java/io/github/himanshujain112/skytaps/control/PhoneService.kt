@@ -1252,7 +1252,7 @@ class PhoneService : AccessibilityService() {
                 // The tool response carries the observation; do not announce task success here.
                 // The individual input may have been accepted, but the user's whole goal is still
                 // owned by Gemini and must be checked against this fresh observation.
-                val scrollAtBoundary = step.kind in setOf(Kind.UP, Kind.DOWN) && after == screen
+                val scrollAtBoundary = isUnchangedScroll(step, screen, after)
                 JSONObject(observation)
                     .put("completed", false)
                     .put("taskStatus", "in_progress")
@@ -1672,7 +1672,7 @@ class PhoneService : AccessibilityService() {
         // A scroll at the top/bottom boundary is still a completed input. Returning the
         // unchanged screen lets Gemini recognize the boundary instead of treating it as a
         // failed action and retrying against an invalidated snapshot.
-        if (after == current.view && step.kind !in setOf(Kind.UP, Kind.DOWN))
+        if (after == current.view && !isUnchangedScroll(step, current.view, after))
             throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
