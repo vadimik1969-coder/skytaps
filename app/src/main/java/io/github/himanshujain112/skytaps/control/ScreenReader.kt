@@ -9,8 +9,9 @@ import io.github.himanshujain112.skytaps.chat.UserNotice
 internal class LiveScreen(val view: Screen, val controls: List<AccessibilityNodeInfo>, val allowImage: Boolean)
 
 private val restricted = setOf(
-    // Permission and install dialogs are readable so they can be answered by voice (see ActionPolicy).
-    "com.android.systemui", "com.android.settings",
+    // Keep overlays and billing surfaces protected, but allow reading Android Settings.
+    // Settings screens are needed for guided setup, permissions, Wi-Fi, Bluetooth and device help.
+    "com.android.systemui",
     "com.android.vending.billing", "com.android.systemui.accessibility"
 )
 
