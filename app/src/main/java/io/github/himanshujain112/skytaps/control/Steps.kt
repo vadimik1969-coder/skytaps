@@ -303,7 +303,7 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     val related = if (row == null) listOf(item) else items.filter { it.row == row }
     val label = canonical(item.label)
     val selfDescribing = listOf("удалить запись", "delete record", "delete transaction")
-        .any(label::contains) && label.substringAfter(':', "").isNotBlank()
+        .any(label::startsWith)
     if (row == null && !selfDescribing) return false
     val requested = canonical(request).split(' ').filter { token ->
         token.isNotBlank() && token !in recordActionWords &&
