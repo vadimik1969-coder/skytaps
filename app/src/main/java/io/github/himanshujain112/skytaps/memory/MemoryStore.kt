@@ -99,8 +99,8 @@ class MemoryStore(context: Context) {
     internal suspend fun trainedWorkflow(app: String, request: String): TrainingBook.Workflow? =
         if (!on.value) null else runCatching { useTraining(false) { it.find(app, request) } }.getOrNull()
 
-    internal suspend fun trainingPrompt(): String =
-        if (!on.value) "" else runCatching { useTraining(false) { it.prompt() } }.getOrDefault("")
+    internal suspend fun trainingPrompt(maxChars: Int = 5_000): String =
+        if (!on.value || maxChars <= 0) "" else runCatching { useTraining(false) { it.prompt(maxChars) } }.getOrDefault("")
 
     private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -141,7 +141,8 @@ class MemoryStore(context: Context) {
         }
     }
 
-    suspend fun prompt(): String = if (!on.value) "" else runCatching { use(false) { it.prompt() } }.getOrDefault("")
+    suspend fun prompt(maxChars: Int = 4_000): String =
+        if (!on.value || maxChars <= 0) "" else runCatching { use(false) { it.prompt(maxChars) } }.getOrDefault("")
 
     /** Saved facts related to a task, for the visual planner ("my pet" → its name). */
     suspend fun facts(query: String, limit: Int = 5): List<String> = if (!on.value) emptyList() else
