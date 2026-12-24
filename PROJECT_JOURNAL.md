@@ -328,3 +328,13 @@
 - Updated the foreground notification to identify `Hi Bubble` and provide a full-stop action. Changed the ListeningService task behavior so dismissing the app's recent-task card does not intentionally stop the enabled standby service.
 - Implemented the Gemini farewell handoff to clear the live session/Nimbus state, renew the service coroutine scope, retain foreground status, and return to hotword standby.
 - This is code-level implementation only. CI compile/tests/lint/debug APK and Redmi Note 9 acceptance are pending. In particular, confirm offline recognition after the English model is installed, that screen-off pauses the mic without stopping standby, that unlock resumes it, and that `Отключись` returns to standby. No signed release and no merge to the integration branch.
+
+
+## 2026-12-24 — offline Hi Bubble feedback and network handoff
+
+- User specified the offline feedback exactly: no text/captions on the Nimbus bubble; when the local phrase is recognized without internet, speak the fixed Russian phrase “Нет интернета” and turn the cloud red.
+- Added a dedicated OFFLINE Nimbus mood. Its cloud fill and outline turn red; the floating control explicitly suppresses captions in this state, regardless of the captions preference. Normal moods and the existing bubble appearance remain unchanged.
+- Added a wake handoff branch based on Android's validated default network (INTERNET + VALIDATED). If the phrase is recognized offline, the local Vosk microphone is released, the red Nimbus state is shown, and Android TTS is asked to speak “Нет интернета” using only a Russian voice marked as not requiring network access.
+- The helper remains in a pending-wake state while waiting for validated connectivity. When connectivity returns, Gemini starts automatically after the offline phrase finishes; if the screen is locked/off, launch waits until the user unlocks. The full-stop notification action still cancels the pending state.
+- Added bounded microphone retry delays (1, 2, 4, 8, then 15 seconds) instead of terminating standby on the first AudioRecord exception. The trace now records exception class and message.
+- This is implementation, not device verification. Confirm on the Redmi Note 9 that a local Russian offline TTS voice is installed and actually speaks, Nimbus turns red with captions disabled, the pending wake launches Gemini after network restoration/unlock, and standby recovers from a transient microphone error. CI compile/tests/lint/debug APK are pending. No APK delivered, no signed release, no merge.
