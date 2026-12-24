@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -13,6 +14,7 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import android.view.Surface
 import androidx.core.content.ContextCompat
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import kotlinx.coroutines.CompletableDeferred
@@ -42,20 +44,27 @@ internal object CameraHub {
     @Volatile private var camera: CameraDevice? = null
     @Volatile private var capture: CameraCaptureSession? = null
     @Volatile private var reader: ImageReader? = null
+    @Volatile private var previewSurface: Surface? = null
+    @Volatile var currentFacing: CameraLensFacing = CameraLensFacing.BACK
+        private set
     @Volatile private var worker: HandlerThread? = null
     @Volatile private var opened = false
     private val lastFrameAt = AtomicLong(0)
 
     val active: Boolean get() = opened
 
-    suspend fun start(context: Context): String = mutex.withLock {
+    suspend fun start(context: Context, texture: SurfaceTexture, facing: CameraLensFacing): String = mutex.withLock {
         stopNow()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
             throw UserNotice("Camera permission is not granted. Open Skytaps settings to allow camera access.")
         val manager = context.getSystemService(CameraManager::class.java)
-        val id = manager.cameraIdList.firstOrNull { candidate ->
-            manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: throw UserNotice("The rear camera is unavailable.")
+        val id = selectCameraId(manager.cameraIdList.toList(), facing) { candidate ->
+            when (manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING)) {
+                CameraCharacteristics.LENS_FACING_BACK -> CameraLensFacing.BACK
+                CameraCharacteristics.LENS_FACING_FRONT -> CameraLensFacing.FRONT
+                else -> null
+            }
+        } ?: throw UserNotice(if (facing == CameraLensFacing.FRONT) "The front camera is unavailable." else "The rear camera is unavailable.")
         val characteristics = manager.getCameraCharacteristics(id)
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?: throw UserNotice("The camera does not provide image frames.")
@@ -64,19 +73,28 @@ internal object CameraHub {
             ?.maxByOrNull { it.width.toLong() * it.height }
             ?: map.getOutputSizes(ImageFormat.JPEG)?.minByOrNull { it.width.toLong() * it.height }
             ?: throw UserNotice("The camera does not support JPEG frames.")
+        val previewSize = map.getOutputSizes(SurfaceTexture::class.java)
+            ?.filter { it.width <= MAX_EDGE && it.height <= MAX_EDGE }
+            ?.maxByOrNull { it.width.toLong() * it.height }
+            ?: map.getOutputSizes(SurfaceTexture::class.java)?.minByOrNull { it.width.toLong() * it.height }
+            ?: throw UserNotice("The camera cannot display a live preview.")
+        texture.setDefaultBufferSize(previewSize.width, previewSize.height)
+        val preview = Surface(texture)
         val thread = HandlerThread("skytaps-camera").also { it.start() }
         val handler = Handler(thread.looper)
         val images = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
         try {
             worker = thread
             reader = images
+            previewSurface = preview
             val device = open(manager, id, handler)
             camera = device
-            val session = configure(device, images, handler)
+            val session = configure(device, images, preview, handler)
             capture = session
             lastFrameAt.set(0)
             latest.value = null
             opened = true
+            currentFacing = facing
             images.setOnImageAvailableListener({ source ->
                 val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 image.use {
@@ -92,6 +110,7 @@ internal object CameraHub {
             }, handler)
             val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(images.surface)
+                addTarget(preview)
                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
                     ?.minByOrNull { range -> range.upper - range.lower }
@@ -100,7 +119,9 @@ internal object CameraHub {
             session.setRepeatingRequest(request, null, handler)
             val first = withTimeout(4_000) { latest.filterNotNull().first() }
             if (first.isBlank()) throw UserNotice("The camera did not provide an image.")
-            "Rear camera is active. Live camera frames are now available for visual assistance."
+            if (facing == CameraLensFacing.FRONT)
+                "Front camera is active. Live preview and frames are available for visual assistance."
+            else "Rear camera is active. Live preview and frames are available for visual assistance."
         } catch (error: Exception) {
             stopNow()
             if (error is TimeoutCancellationException) throw UserNotice("The camera opened but no image arrived.")
@@ -123,6 +144,8 @@ internal object CameraHub {
         camera = null
         runCatching { reader?.setOnImageAvailableListener(null, null); reader?.close() }
         reader = null
+        runCatching { previewSurface?.release() }
+        previewSurface = null
         worker?.quitSafely()
         worker = null
         lastFrameAt.set(0)
@@ -155,10 +178,11 @@ internal object CameraHub {
     private suspend fun configure(
         device: CameraDevice,
         images: ImageReader,
+        preview: Surface,
         handler: Handler
     ): CameraCaptureSession = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         try {
-            device.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
+            device.createCaptureSession(listOf(images.surface, preview), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
                     if (continuation.isActive) continuation.resume(session) else session.close()
                 }
