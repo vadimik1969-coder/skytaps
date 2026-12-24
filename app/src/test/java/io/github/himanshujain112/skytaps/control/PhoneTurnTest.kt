@@ -157,6 +157,17 @@ class PhoneTurnTest {
         assertNull(turn.finishedResult("notifications"))
     }
 
+    @Test fun imeDetectionOnlyMatchesInputMethodWindow() {
+        assertTrue(hasInputMethodWindow(listOf(
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION,
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+        )))
+        assertFalse(hasInputMethodWindow(listOf(
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+        )))
+        assertFalse(hasInputMethodWindow(emptyList()))
+    }
+
     @Test fun unchangedScrollIsARecognizedBoundaryNotAnActionFailure() {
         val feed = screen.copy(items = screen.items + Item("Feed", false, false, true, "0 10 100 400", "feed"))
         assertTrue(isUnchangedScroll(Step(Kind.DOWN, 1), feed, feed))
