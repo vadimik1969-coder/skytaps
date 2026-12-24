@@ -50,7 +50,7 @@ internal object MemoryTool {
             .put("action", field("string", "One memory operation").put("enum", JSONArray(actions)))
             .put("text", field("string", "The fact to remember, or words to recall or forget."))
         return JSONObject().put("type", "object").put("properties", fields)
-            .put("required", JSONArray(listOf("action"))).put("additionalProperties", false)
+            .put("required", JSONArray(listOf("action", "revision"))).put("additionalProperties", false)
     }
 }
 
@@ -105,7 +105,7 @@ internal object PhoneTool {
         down, up or scroll_until directly. Only use new_tab in Chrome.
         For questions about what is on the screen, ALWAYS call observe first, then describe the image
         together with the returned controls. Name every clearly visible button and read its label aloud.
-        For other requests call observe first for numbered controls. Use that exact numeric revision.
+        Include the revision field in EVERY phone tool call. For the initial observe, direct launch, or first navigation/scroll before any observation, send revision:0; those entry actions do not consume numbered controls. After an observation or retry, copy its exact numeric revision into every screen action. Never omit revision and never reuse an older revision.
         If a result reports completed=true, the task already ran. Do not repeat it.
         If a result has retry, use the returned controls and new revision to decide the next step.
         For any task that enters, edits, submits or saves information in ANY app, adapt to the
@@ -183,7 +183,7 @@ internal object PhoneTool {
             .put("type", type).put("description", description)
         val action = field("string", "One action only").put("enum", JSONArray(actions))
         val fields = JSONObject().put("action", action)
-            .put("revision", field("integer", "Latest observation revision. Required except for observe, direct launch or first navigation or scroll; required for coordinate actions."))
+            .put("revision", field("integer", "Always required. Use 0 only for initial observe, direct launch or first navigation/scroll before an observation; otherwise use the exact latest observation revision."))
             .put("target", field("integer", "Control id for tap, long_press, drag, custom_action, type, search, up or down."))
             .put("destination", field("integer", "Control id to drop onto for drag."))
             .put("x", field("integer", "Screenshot x coordinate from 0 to 1000 for tap_point or long_press_point."))
