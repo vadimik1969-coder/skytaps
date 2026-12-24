@@ -162,9 +162,9 @@ private fun StartActions(connection: Connection, enabled: Boolean, active: Boole
         if (connection.mode != Mode.SKYDIVE) {
             TextButton(onClick = wake, enabled = enabled && connection.mode.provider == Provider.GEMINI, modifier = Modifier.fillMaxWidth()) {
                 Text(when {
-                    wakeActive -> "Отключить ожидание «Привет, Бабл»"
-                    !wakeModelReady -> "Загрузить модель для «Привет, Бабл»"
-                    else -> "Включить фразу «Привет, Бабл»"
+                    wakeActive -> "Отключить ожидание «Hi Bubble»"
+                    !wakeModelReady -> "Загрузить модель для «Hi Bubble»"
+                    else -> "Включить фразу «Hi Bubble»"
                 }, color = if (enabled && connection.provider == Provider.GEMINI) Purple else Subtle, textAlign = TextAlign.Center)
             }
         }
