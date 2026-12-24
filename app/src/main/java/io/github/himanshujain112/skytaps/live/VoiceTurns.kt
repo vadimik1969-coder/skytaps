@@ -36,22 +36,32 @@ internal class VoiceTurns {
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
         when (command) {
-            "останови камеру", "остановить камеру", "выключи камеру", "выключить камеру",
-            "закрой камеру", "отключи камеру", "останови трансляцию камеры",
-            "прекрати трансляцию камеры" -> return Event.CameraStop
-            "переключи камеру", "сменить камеру", "поменяй камеру", "переключи на другую камеру" ->
-                return Event.CameraSwitch
-            "включи переднюю камеру", "переключи на переднюю камеру", "передняя камера" ->
-                return Event.CameraFront
-            "включи заднюю камеру", "переключи на заднюю камеру", "задняя камера" ->
-                return Event.CameraRear
-        }
-        when (command) {
             "stop", "stop everything", "stop skytaps",
             "отключись", "выключись", "заверши сеанс", "закончи сеанс",
             "прекрати слушать", "останови прослушивание",
             "بس کن", "بسه", "توقف", "تمام", "تموم" -> return Event.End
             "cancel", "cancel task", "cancel that", "لغو", "لغو کن", "کنسل", "کنسلش کن" -> return Event.Cancel
+        }
+        if (commandDispatched) return Event.Ignore
+        when (command) {
+            "останови камеру", "остановить камеру", "выключи камеру", "выключить камеру",
+            "закрой камеру", "отключи камеру", "останови трансляцию камеры",
+            "прекрати трансляцию камеры" -> {
+                commandDispatched = true
+                return Event.CameraStop
+            }
+            "переключи камеру", "сменить камеру", "поменяй камеру", "переключи на другую камеру" -> {
+                commandDispatched = true
+                return Event.CameraSwitch
+            }
+            "включи переднюю камеру", "переключи на переднюю камеру", "передняя камера" -> {
+                commandDispatched = true
+                return Event.CameraFront
+            }
+            "включи заднюю камеру", "переключи на заднюю камеру", "задняя камера" -> {
+                commandDispatched = true
+                return Event.CameraRear
+            }
         }
         if (commandDispatched) return Event.Ignore
         commandDispatched = true
