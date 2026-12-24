@@ -33,6 +33,7 @@ class OfflineSpeech(context: Context) {
     private val englishFolder = File(root, ENGLISH.name)
     private val russianFolder = File(root, RUSSIAN.name)
     internal val russianModelFolder: File get() = russianFolder
+    internal val englishModelFolder: File get() = englishFolder
     private val englishInstalled = MutableStateFlow(File(englishFolder, "am/final.mdl").isFile)
     private val russianInstalled = MutableStateFlow(File(russianFolder, "am/final.mdl").isFile)
     val englishAvailable = englishInstalled.asStateFlow()
