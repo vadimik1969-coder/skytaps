@@ -140,6 +140,7 @@ class PhoneService : AccessibilityService() {
     private var review: CompletableDeferred<Boolean>? = null
     private var ignoreOwnEventsUntil = 0L
     private var openingApp: String? = null
+    @Volatile private var lastWindowPackage: String? = null
     private var layoutUntil = 0L
     private var touched = false
     private var nextUtterance = true
@@ -358,6 +359,10 @@ class PhoneService : AccessibilityService() {
         }
         if (photos.capturing || panelTransition || takingScreenshot) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            // Keep the actual foreground-window signal separately from rootInActiveWindow.
+            // On some Android launchers the accessibility root can lag behind the window
+            // transition even though the requested app is already visible.
+            lastWindowPackage = event.packageName?.toString()
             if (review != null && !confirmingPhoto && event.packageName != reviewPackage) review?.complete(false)
             return
         }
@@ -1622,20 +1627,25 @@ class PhoneService : AccessibilityService() {
         // A newly opened pager can dispatch its initial scroll after the launch animation.
         // Ignore only its layout event. A real tap in the new app still cancels the task.
         openingApp = app.packageName
-        layoutUntil = SystemClock.uptimeMillis() + 2_000
+        lastWindowPackage = null
+        layoutUntil = SystemClock.uptimeMillis() + 5_500
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 220
         startActivity(Intent.makeMainActivity(launchers.getValue(app)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         if (icon != null) overlay.acted()
         voiceTrace("launch requested")
-        repeat(20) {
+        // Prefer the foreground window event, but also accept the accessibility root.
+        // These signals can arrive in either order on MIUI and some third-party launchers.
+        repeat(55) {
             delay(100)
-            if (rootInActiveWindow?.packageName?.toString() == app.packageName) {
+            val rootPackage = rootInActiveWindow?.packageName?.toString()
+            val windowPackage = lastWindowPackage
+            if (rootPackage == app.packageName || windowPackage == app.packageName) {
                 layoutUntil = SystemClock.uptimeMillis() + 850
-                voiceTrace("launch verified")
+                voiceTrace(if (rootPackage == app.packageName) "launch verified root" else "launch verified window")
                 return app.label
             }
         }
-        throw UserNotice("Couldn’t verify that ${app.label} opened.")
+        throw UserNotice("Couldn’t verify that ${app.label} opened. The launch may have started; check the screen before retrying.")
     }
 }
 
