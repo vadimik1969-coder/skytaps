@@ -413,7 +413,7 @@ class ListeningService : Service() {
 
     /** The phone tool instructions plus long-term memory and the last minutes of conversation. */
     private suspend fun sessionInstructions(app: Skytaps, memoryOn: Boolean): String {
-        val parts = mutableListOf(PhoneTool.instructions, """
+        val core = mutableListOf(PhoneTool.instructions, """
             For phone tasks, do not say done, completed, saved or imply success until the actual
             requested outcome has been verified on the current screen. A dispatched tap or typed
             text is not proof of completion. If stuck, stop repeating taps and tell the user
@@ -437,16 +437,28 @@ class ListeningService : Service() {
             inspect current controls, verify values before saving, then verify the saved row.
             If the operation, description or amount is missing or ambiguous, ask one concise question.
         """.trimIndent())
-        if (app.planner.selected.value == Provider.GEMINI) parts += Notes.SCREEN_IMAGES_NOTE
-        if (memoryOn) {
-            parts += MemoryTool.instructions
-            app.memory.prompt().takeIf { it.isNotBlank() }?.let { parts += it }
-            app.memory.trainingPrompt().takeIf { it.isNotBlank() }?.let { parts += it }
-        }
-        val recent = app.memory.recent.recent()
-        if (recent.isNotEmpty()) parts += "Recent conversation on this phone (continue it naturally):\n" +
-            recent.joinToString("\n")
-        return parts.joinToString("\n\n").take(14_000)
+        if (app.planner.selected.value == Provider.GEMINI) core += Notes.SCREEN_IMAGES_NOTE
+        if (memoryOn) core += MemoryTool.instructions
+
+        // Reserve room for current conversation first; old memory must never push the latest turns out.
+        val memory = if (memoryOn) app.memory.prompt(1_200).takeIf { it.isNotBlank() } else null
+        val training = if (memoryOn) app.memory.trainingPrompt(3_200).takeIf { it.isNotBlank() } else null
+        val recentLines = app.memory.recent.recent(max = 20)
+        val recent = buildList {
+            var used = 0
+            for (line in recentLines.asReversed()) {
+                if (used + line.length + 1 > 2_000) break
+                add(0, line)
+                used += line.length + 1
+            }
+        }.joinToString("\n").takeIf { it.isNotBlank() }
+
+        val context = listOfNotNull(memory, training, recent?.let {
+            "Recent conversation on this phone (continue it naturally):\n$it"
+        }).joinToString("\n\n")
+        val coreText = core.joinToString("\n\n")
+        val availableForCore = (14_000 - context.length - if (context.isNotBlank()) 2 else 0).coerceAtLeast(0)
+        return listOf(coreText.take(availableForCore), context).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
     private object Notes {
