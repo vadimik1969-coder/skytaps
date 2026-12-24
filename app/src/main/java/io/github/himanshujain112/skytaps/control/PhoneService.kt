@@ -202,8 +202,9 @@ class PhoneService : AccessibilityService() {
             "останови обучение", "остановить обучение", "останови режим обучения", "остановить режим обучения",
             "выключи обучение", "выключить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
         if (finish) {
-            if (trainingRecording) finishTrainingRecordingAsync()
-            return trainingRecording || !stopNow
+            val wasRecording = trainingRecording
+            if (wasRecording) finishTrainingRecordingAsync()
+            return wasRecording || !stopNow
         }
         val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
             "включи режим обучения", "режим обучения", "режим научить", "научи меня", "научи", "научить")
