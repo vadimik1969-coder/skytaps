@@ -264,3 +264,12 @@
   - `b9b18d934fab8b6ffd4f9533c45d5b2354301b6c` — ListeningService receivers.
 - Следующая проверка: CI автоматически запускается на каждом push в эту ветку. Нужно подтвердить compile, tests, lint и сборку; до этого APK не выдавать.
 - Это исправление только диагностических вызовов. Оно не меняет поведение Accessibility, MediaProjection, голосового управления или калькулятора.
+
+
+### 2026-12-24 — diagnostics CI #204 and APK artifact audit
+- Workflow #204 completed successfully on commit `a70599f97f6cc35ea4c57324d3cbf0fa1cac943c` (`reboot-accessibility-diagnostics`). The job completed the release-version unit checks, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleDebug`, and `:app:assembleRelease`; both APK artifact upload steps succeeded. The signing/release job was skipped, as expected for a branch push.
+- Artifacts: `skytaps-debug` (artifact ID `17764634317`) and `skytaps-unsigned` (artifact ID `17764668993`); reports artifact ID `17765177739`.
+- Downloaded and unpacked the debug artifact for integrity inspection. It contains one `app-debug.apk` (147,117,183 bytes); SHA-256: `0f32f527f60e7b9a187a5a6c774a9a0cde137937594101ca065c1d8ede93edbf`. ZIP archive size: 60,264,150 bytes. This verifies artifact retrieval and archive integrity, not installation or runtime behavior on a phone.
+- Manifest/build configuration confirms application ID `io.github.himanshujain112.skytaps`, minSdk 30 (Android 11), targetSdk 37; Redmi Note 9 on Android 12 meets the declared minimum. Device installation, upgrade/signature compatibility with any previously installed signed build, and post-reboot trace collection remain unverified.
+- The branch remains isolated and is 8 commits ahead of `next-integrated-assistant`, with no commits behind; the file diff is limited to the workflow branch filter, this journal, and lifecycle trace additions in `PhoneService.kt`, `FrameHub.kt`, and `ListeningService.kt`. No merge or signed release was made.
+- Next: inspect the emitted lifecycle events on the Redmi Note 9 after a controlled reboot and one explicit screen-share session. Use that trace to decide whether a code fix is warranted; do not infer a runtime repair from CI success alone.
