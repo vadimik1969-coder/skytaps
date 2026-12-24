@@ -427,7 +427,8 @@ class PhoneService : AccessibilityService() {
     }
 
     fun dismiss() {
-        ListeningService.stop()
+        // Opening the app may dismiss Nimbus, but must not cancel local Hi Bubble standby.
+        if (ListeningService.active.value) ListeningService.stop()
         liveEnded(null)
     }
 
