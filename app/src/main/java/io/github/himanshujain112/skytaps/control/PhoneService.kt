@@ -398,8 +398,13 @@ class PhoneService : AccessibilityService() {
         clearMessage?.cancel()
         task?.cancel()
         task = null
+        // A finished live session must never recreate the floating bubble. Previously,
+        // provider/socket shutdown could pass "Listening ended." here and overlay.result()
+        // made Nimbus reappear after the assistant had said goodbye.
         overlay.hide()
-        if (message != null) overlay.result(message, ::dismiss)
+        if (!message.isNullOrBlank()) {
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     fun preparingLive() {
