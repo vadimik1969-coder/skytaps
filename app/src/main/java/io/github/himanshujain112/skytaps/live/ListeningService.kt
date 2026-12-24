@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -37,13 +40,21 @@ class ListeningService : Service() {
     companion object {
         private const val CHANNEL = "listening"
         private const val STOP = "stop_listening"
+        private const val WAKE = "wake_standby"
+        private const val WAKE_TRIGGERED = "wake_triggered"
         private var running: ListeningService? = null
         private val started = MutableStateFlow(false)
         val active = started.asStateFlow()
+        private val waitingForWake = MutableStateFlow(false)
+        val wakeActive = waitingForWake.asStateFlow()
 
         private const val PROJECTION = "projection"
 
         /** [projection] is the screen-share consent result, when live screen video was allowed. */
+        fun startWake(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, ListeningService::class.java).setAction(WAKE))
+        }
+
         fun start(context: Context, projection: Intent? = null) {
             val intent = Intent(context, ListeningService::class.java)
             if (projection != null) intent.putExtra(PROJECTION, projection)
@@ -134,6 +145,8 @@ class ListeningService : Service() {
     private var foregroundNotice: android.app.Notification? = null
     internal var cameraPreview: CameraPreviewOverlay? = null
     internal var cameraJob: Job? = null
+    private var wakeJob: Job? = null
+    private var screenOffReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -141,6 +154,10 @@ class ListeningService : Service() {
         voiceTrace("listening service start intentNull=${intent == null} alreadyRunning=${running != null}")
         if (intent == null || intent.action == STOP) {
             finishSession()
+            return START_NOT_STICKY
+        }
+        if (intent.action == WAKE) {
+            if (running == null) startWakeStandby()
             return START_NOT_STICKY
         }
         if (running != null) return START_NOT_STICKY
@@ -201,6 +218,67 @@ class ListeningService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Screen-on standby. Audio is decoded locally and is never sent to Gemini until the wake phrase matches. */
+    private fun startWakeStandby() {
+        val app = application as Skytaps
+        val phone = PhoneService.current.value
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (phone == null || !getSystemService(PowerManager::class.java).isInteractive || keyguard.isKeyguardLocked) {
+            Toast.makeText(this, "Ожидание запускается только при включённом и разблокированном экране.", Toast.LENGTH_LONG).show()
+            stopSelf(); return
+        }
+        if (app.planner.selected.value != Provider.GEMINI) {
+            Toast.makeText(this, "Для голосового пробуждения выберите Gemini.", Toast.LENGTH_LONG).show()
+            stopSelf(); return
+        }
+        if (!app.speech.russianModelFolder.resolve("am/final.mdl").isFile) {
+            Toast.makeText(this, "Сначала загрузите русскую модель распознавания речи в настройках.", Toast.LENGTH_LONG).show()
+            stopSelf(); return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Разрешите доступ к микрофону.", Toast.LENGTH_LONG).show()
+            stopSelf(); return
+        }
+        try {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Live listening", NotificationManager.IMPORTANCE_LOW))
+            val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
+                .setContentTitle("Скайтапс: ожидание команды")
+                .setContentText("Скажите «Привет, Бабл». Распознавание выполняется на телефоне.")
+                .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .addAction(R.drawable.ic_stop, "Отключить", stop).build()
+            foregroundNotice = notice
+            ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } catch (_: RuntimeException) { stopSelf(); return }
+        running = this
+        started.value = false
+        waitingForWake.value = true
+        visualAllowed = false
+        screenOffReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) { voiceTrace("wake standby stopped: screen off"); finishSession() }
+            }
+        }.also { ContextCompat.registerReceiver(this, it, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED) }
+        phone.listening("Ожидание фразы «Привет, Бабл»")
+        wakeJob = scope.launch {
+            try {
+                awaitWakePhrase(app.speech.russianModelFolder, microphone())
+                if (running !== this@ListeningService || !getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
+                voiceTrace("wake phrase recognized locally")
+                waitingForWake.value = false
+                screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
+                screenOffReceiver = null
+                running = null
+                foregroundNotice = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                ContextCompat.startForegroundService(this@ListeningService, Intent(this@ListeningService, ListeningService::class.java).setAction(WAKE_TRIGGERED))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                voiceTrace("wake standby failed " + error.javaClass.simpleName)
+                finishSession("Не удалось распознать фразу пробуждения. Проверьте микрофон и модель русского языка.")
+            }
+        }
+    }
     /** Live screen video: capture continuously on device; keyframes feed the model (see FrameHub). */
     private fun startVideo(app: Skytaps, projection: Intent) {
         if (!visualAllowed) return
@@ -582,6 +660,11 @@ class ListeningService : Service() {
         if (running === this) {
             voiceTrace("session ended")
             running = null
+            waitingForWake.value = false
+            wakeJob?.cancel()
+            wakeJob = null
+            screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
+            screenOffReceiver = null
             visualAllowed = false
             foregroundNotice = null
             started.value = false
