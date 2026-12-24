@@ -13,6 +13,12 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.widget.Toast
@@ -34,6 +40,7 @@ import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
+import java.util.Locale
 
 /** A visible activity enables standby; screen state pauses/resumes only the local hotword listener. */
 class ListeningService : Service() {
@@ -147,6 +154,11 @@ class ListeningService : Service() {
     internal var cameraJob: Job? = null
     private var wakeJob: Job? = null
     private var screenStateReceiver: BroadcastReceiver? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var pendingGeminiLaunch = false
+    private var offlineSpeechFinished = true
+    private var offlineTts: TextToSpeech? = null
+    private var wakeRetryCount = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -297,23 +309,164 @@ class ListeningService : Service() {
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
-                voiceTrace("Hi Bubble recognized locally")
-                wakeJob = null
-                waitingForWake.value = false
-                screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
-                screenStateReceiver = null
-                running = null
-                ContextCompat.startForegroundService(this@ListeningService,
-                    Intent(this@ListeningService, ListeningService::class.java).setAction(WAKE_TRIGGERED))
+                onWakePhraseRecognized()
             } catch (cancelled: CancellationException) {
                 wakeJob = null
                 throw cancelled
             } catch (error: Exception) {
-                voiceTrace("wake standby failed " + error.javaClass.simpleName)
-                finishSession("Не удалось распознать «Hi Bubble». Проверьте микрофон и английскую модель.")
+                voiceTrace("wake standby failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+                wakeJob = null
+                if (running === this@ListeningService && waitingForWake.value) {
+                    val delays = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
+                    val delayMs = delays[wakeRetryCount.coerceAtMost(delays.lastIndex)]
+                    wakeRetryCount++
+                    voiceTrace("wake standby will retry in ${delayMs}ms")
+                    scope.launch {
+                        delay(delayMs)
+                        resumeWakeIfReady()
+                    }
+                }
             }
         }
     }
+
+    private fun onWakePhraseRecognized() {
+        voiceTrace("Hi Bubble recognized locally")
+        wakeJob = null
+        wakeRetryCount = 0
+        waitingForWake.value = false
+        screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenStateReceiver = null
+        pendingGeminiLaunch = true
+        if (hasValidatedInternet()) {
+            offlineSpeechFinished = true
+            launchGeminiAfterWake()
+        } else {
+            voiceTrace("wake phrase confirmed; no validated internet connection")
+            PhoneService.current.value?.showOfflineWake()
+            speakOfflineInternetNotice()
+            registerInternetCallback()
+        }
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun registerInternetCallback() {
+        if (networkCallback != null) return
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = checkInternetAndLaunch()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    checkInternetAndLaunch()
+            }
+        }
+        try {
+            manager.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+            checkInternetAndLaunch()
+        } catch (error: Exception) {
+            voiceTrace("internet callback registration failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+        }
+    }
+
+    private fun checkInternetAndLaunch() {
+        scope.launch {
+            if (pendingGeminiLaunch && hasValidatedInternet() && offlineSpeechFinished) {
+                voiceTrace("validated internet available after local wake")
+                launchGeminiAfterWake()
+            }
+        }
+    }
+
+    private fun speakOfflineInternetNotice() {
+        offlineSpeechFinished = false
+        val engine = TextToSpeech(this) { status ->
+            val tts = offlineTts ?: return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS) {
+                voiceTrace("offline TTS initialization failed")
+                offlineSpeechFinished = true
+                checkInternetAndLaunch()
+                return@TextToSpeech
+            }
+            val russianOfflineVoice = tts.voices?.firstOrNull {
+                it.locale.language == "ru" && !it.isNetworkConnectionRequired
+            }
+            if (russianOfflineVoice == null) {
+                voiceTrace("offline Russian TTS voice unavailable")
+                offlineSpeechFinished = true
+                checkInternetAndLaunch()
+                return@TextToSpeech
+            }
+            tts.voice = russianOfflineVoice
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                private fun completed() {
+                    offlineSpeechFinished = true
+                    checkInternetAndLaunch()
+                }
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) = completed()
+                override fun onError(utteranceId: String?) = completed()
+                override fun onError(utteranceId: String?, errorCode: Int) = completed()
+            })
+            val result = tts.speak("Нет интернета", TextToSpeech.QUEUE_FLUSH, Bundle(), "skytaps-offline-wake")
+            if (result != TextToSpeech.SUCCESS) {
+                voiceTrace("offline TTS could not start")
+                offlineSpeechFinished = true
+                checkInternetAndLaunch()
+            } else {
+                voiceTrace("offline voice notice started")
+            }
+        }
+        offlineTts = engine
+        scope.launch {
+            delay(7_000)
+            if (!offlineSpeechFinished && pendingGeminiLaunch) {
+                voiceTrace("offline TTS completion timeout")
+                offlineSpeechFinished = true
+                checkInternetAndLaunch()
+            }
+        }
+    }
+
+    private fun launchGeminiAfterWake() {
+        if (!pendingGeminiLaunch || running !== this || !hasValidatedInternet() || !offlineSpeechFinished) return
+        pendingGeminiLaunch = false
+        networkCallback?.let { callback ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        offlineTts?.stop()
+        offlineTts?.shutdown()
+        offlineTts = null
+        waitingForWake.value = false
+        screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenStateReceiver = null
+        running = null
+        voiceTrace("handing local wake to Gemini")
+        ContextCompat.startForegroundService(this,
+            Intent(this, ListeningService::class.java).setAction(WAKE_TRIGGERED))
+    }
+
+    private fun clearOfflineWake() {
+        pendingGeminiLaunch = false
+        networkCallback?.let { callback ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        offlineTts?.stop()
+        offlineTts?.shutdown()
+        offlineTts = null
+        offlineSpeechFinished = true
+    }
+
     /** Live screen video: capture continuously on device; keyframes feed the model (see FrameHub). */
     private fun startVideo(app: Skytaps, projection: Intent) {
         if (!visualAllowed) return
@@ -736,6 +889,7 @@ class ListeningService : Service() {
     }
 
     private fun finishSession(message: String? = null) {
+        clearOfflineWake()
         if (running === this) {
             voiceTrace("session ended")
             running = null
