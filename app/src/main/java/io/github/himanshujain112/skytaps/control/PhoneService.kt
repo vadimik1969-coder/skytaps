@@ -156,6 +156,7 @@ class PhoneService : AccessibilityService() {
     private val trainingGate = TrainingRecorderGate()
     private val trainingRecording get() = trainingGate.isActive
     private val trainingWrites = mutableListOf<Job>()
+    private var trainingCleanup: Job? = null
     internal var visualPlanning = false
         private set
     /** The request the Custom provider is working on, kept while it waits for a spoken answer. */
@@ -187,7 +188,7 @@ class PhoneService : AccessibilityService() {
     }
     /** The Nimbus panel and voice both toggle only the recorder, never the live assistant. */
     internal fun toggleTrainingFromBubble() {
-        if (trainingRecording) scope.launch { finishTrainingRecording() }
+        if (trainingRecording) finishTrainingRecordingAsync()
         else scope.launch { startTrainingRecording("новое действие") }
     }
 
@@ -201,7 +202,7 @@ class PhoneService : AccessibilityService() {
             "останови обучение", "остановить обучение", "останови режим обучения", "остановить режим обучения",
             "выключи обучение", "выключить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
         if (finish) {
-            if (trainingRecording) scope.launch { finishTrainingRecording() }
+            if (trainingRecording) finishTrainingRecordingAsync()
             return trainingRecording || !stopNow
         }
         val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
@@ -225,12 +226,17 @@ class PhoneService : AccessibilityService() {
     }
 
     private suspend fun startTrainingRecording(trigger: String) {
+        trainingCleanup?.join()
         // Bind the lesson to the first real app action, not to the launcher or keyboard
         // that happened to be in the foreground when the user spoke the training command.
         val started = (application as Skytaps).memory.beginTraining(trigger, "")
         if (started) trainingGate.start()
         result(if (started) "Обучение началось. Показывай действия и объясняй их голосом. Скажи «обучение закончено», когда закончишь."
             else "Не удалось начать обучение. Проверь, что память SkyTaps включена.")
+    }
+
+    private fun finishTrainingRecordingAsync() {
+        trainingCleanup = scope.launch { finishTrainingRecording() }
     }
 
     private suspend fun finishTrainingRecording() {
@@ -250,9 +256,9 @@ class PhoneService : AccessibilityService() {
     private fun finalizeTrainingOnDisconnect() {
         if (!trainingGate.stop()) return
         val writes = trainingWrites.toList()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        trainingWrites.clear()
+        trainingCleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             writes.joinAll()
-            trainingWrites.clear()
             (application as Skytaps).memory.finishTraining()
         }
     }
