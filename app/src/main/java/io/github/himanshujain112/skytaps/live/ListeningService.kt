@@ -51,7 +51,7 @@ class ListeningService : Service() {
         }
 
         fun visualAllowed() = running?.visualAllowed == true
-        fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
+        internal fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
             val service = running ?: return
             service.updateForegroundTypes(forceCamera = true)
             service.cameraJob?.cancel()
@@ -86,7 +86,7 @@ class ListeningService : Service() {
                 CameraLensFacing.FRONT else CameraLensFacing.BACK
             startCamera(service, next)
         }
-        fun setCameraFacing(facing: CameraLensFacing) {
+        internal fun setCameraFacing(facing: CameraLensFacing) {
             val service = running ?: return
             startCamera(service, facing)
         }
@@ -443,9 +443,9 @@ class ListeningService : Service() {
 
     private object Notes {
         const val SCREEN_IMAGES_NOTE = "Visual input is optional and starts OFF. At session launch neither the screen nor camera is being shared. " +
-            "The user may explicitly start screen sharing or the REAR camera from the translucent Nimbus panel; only then will live frames arrive. " +
+            "The user may explicitly start screen sharing or either camera from the translucent Nimbus panel; only then will live frames arrive. " +
             "When frames arrive, inspect them for the current request. Never imply that you can see the screen or camera before frames arrive. " +
-            "The user can stop either source from the same panel or by voice. The front camera is not available."
+            "The user can stop camera sharing, switch cameras, or choose front/rear by voice or from the floating preview controls."
     }
 
     /** Custom provider: the phone's speech recognizer and text-to-speech, in the user's language. */
@@ -464,6 +464,10 @@ class ListeningService : Service() {
         if (running !== this || paused.value) return
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
+            VoiceTurns.Event.CameraStop -> stopCamera()
+            VoiceTurns.Event.CameraSwitch -> switchCamera()
+            VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
+            VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
                 buffered = ""
