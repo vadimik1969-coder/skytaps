@@ -340,3 +340,14 @@
 - This is implementation, not device verification. Confirm on the Redmi Note 9 that a local Russian offline TTS voice is installed and actually speaks, Nimbus turns red with captions disabled, the pending wake launches Gemini after network restoration/unlock, and standby recovers from a transient microphone error. CI compile/tests/lint/debug APK are pending. No APK delivered, no signed release, no merge.
 
 - Follow-up lifecycle hardening: the Home control remains in its active “disable Hi Bubble” state while the offline wake is waiting for connectivity, so the user can cancel it normally. A bounded-cost 3-second connectivity poll backs up Android's network callback and launches only when connectivity is validated and the screen is unlocked.
+
+## 2026-12-24 — расширенная диагностика действий Gemini / Accessibility
+
+- По просьбе пользователя добавлена диагностическая телеметрия в отдельную тестовую ветку `reboot-accessibility-diagnostics`.
+- Для каждого вызова phone tool фиксируются имя действия, номер эпохи задачи и номер ревизии экрана; для `observe` — пакет приложения, окно, количество доступных/нажимаемых/редактируемых/прокручиваемых элементов и краткая карта элементов управления.
+- Для TAP/TYPE/SEARCH фиксируются тип действия, индекс цели, роль, Android resource ID, экранные границы, доступность элемента и длина вводимого текста. Сам текст команды, подписи полей и вводимые значения не записываются.
+- После действия фиксируется новый снимок экрана и проверка: совпало ли введённое значение с полем (только true/false), осталась ли на экране кнопка/цель, изменилось ли окно или приложение.
+- Для запроса свежих элементов управления фиксируется причина: отсутствующий снимок, смена приложения/окна, изменение дерева элементов или несовпадение ревизии.
+- Для остановки/отмены фиксируются класс исключения, тип причины и состояние эпохи. Текст ошибок, речевые транскрипты, содержимое полей и скриншоты в журнал не добавляются.
+- Цель следующего теста: повторить «Добавь в траты сахар 38» и один поиск трека в AIMP, затем передать новый журнал. Эти события позволят отличить: Gemini не вызвала следующий tool; исполнитель не нашёл/не смог нажать кнопку; экран изменился; поле не подтвердило ввод; действие было прервано новой речью или отменой задачи.
+- Изменения пока не проверены CI и на устройстве; APK не выдаётся до успешной сборки. Не сливать ветку с интеграционной.
