@@ -455,6 +455,9 @@ class PhoneService : AccessibilityService() {
         }
     }
 
+    /** Shows only the red Nimbus mascot; no caption or transcript is rendered. */
+    internal fun showOfflineWake() = overlay.offline()
+
     fun preparingLive() {
         chatApproval.clear()
         photos.clear()
