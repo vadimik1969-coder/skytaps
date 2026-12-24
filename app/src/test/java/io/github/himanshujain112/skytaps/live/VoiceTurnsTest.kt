@@ -26,6 +26,8 @@ class VoiceTurnsTest {
     }
 
     @Test fun russianDisconnectCommandsEndTheSession() {
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключайся", false))
+        assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, отключайся", true))
         assertSame(VoiceTurns.Event.End, turns.accept("Отключись", true))
         turns.speechStarted()
         assertSame(VoiceTurns.Event.End, turns.accept("Заверши сеанс.", true))
