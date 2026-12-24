@@ -149,6 +149,7 @@ class PhoneService : AccessibilityService() {
     private var voiceApproval: VoiceApproval? = null
     private var approvedStep: VoiceApproval? = null
     private var spokeSinceQuestion = false
+    @Volatile private var trainingRecording = false
     internal var visualPlanning = false
         private set
     /** The request the Custom provider is working on, kept while it waits for a spoken answer. */
@@ -178,6 +179,81 @@ class PhoneService : AccessibilityService() {
             voice.close()
         }
     }
+    /** Explicit voice-controlled teaching; samples click/focus events only while enabled. */
+    internal fun acceptTrainingSpeech(utterance: String): Boolean {
+        val text = utterance.trim()
+        if (text.isBlank()) return trainingRecording
+        val normalized = text.lowercase().replace('ё', 'е')
+        val finish = listOf("обучение закончено", "закончи обучение", "заверши обучение",
+            "останови обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
+        if (finish) {
+            if (trainingRecording) scope.launch { finishTrainingRecording() }
+            return true
+        }
+        val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
+            "режим научить", "научи меня", "научить").any(normalized::contains)
+        if (start) {
+            val trigger = text.replace(Regex("(?i)начать обучение|начинаем обучение|включи обучение|режим научить|научи меня|научить"), "")
+                .trim().ifBlank { "новое действие" }.take(100)
+            scope.launch { startTrainingRecording(trigger) }
+            return true
+        }
+        if (trainingRecording) {
+            scope.launch { (application as Skytaps).memory.annotateTraining(text) }
+            return true
+        }
+        return false
+    }
+
+    private suspend fun startTrainingRecording(trigger: String) {
+        val rootPackage = activePackage
+        val home = packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+        val app = rootPackage.takeIf { it.isNotBlank() && it != home && it != packageName }.orEmpty()
+        val started = (application as Skytaps).memory.beginTraining(trigger, app)
+        trainingRecording = started
+        result(if (started) "Обучение началось. Показывай действия и объясняй их голосом. Скажи «обучение закончено», когда закончишь."
+            else "Не удалось начать обучение. Проверь, что память SkyTaps включена.")
+    }
+
+    private suspend fun finishTrainingRecording() {
+        trainingRecording = false
+        val workflow = (application as Skytaps).memory.finishTraining()
+        result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
+            else "Обучение сохранено: ${workflow.steps.size} действий. Пока сценарий записан, но автоматическое воспроизведение ещё разрабатывается.")
+    }
+
+    private fun captureTrainingEvent(event: AccessibilityEvent) {
+        if (!trainingRecording || event.eventTime <= ignoreOwnEventsUntil) return
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            event.eventType != AccessibilityEvent.TYPE_VIEW_FOCUSED) return
+        val app = event.packageName?.toString().orEmpty()
+        if (app.isBlank() || app == packageName || app == "com.android.systemui" ||
+            app == "com.android.inputmethod.latin" || app == "com.google.android.inputmethod.latin") return
+        val home = packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+        if (app == home) return
+        val node = event.source ?: return
+        if (!node.isVisibleToUser || node.isPassword) return
+        val editable = node.isEditable
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && !editable) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && !node.isClickable) return
+        val label = if (editable) {
+            (node.hintText?.toString() ?: node.contentDescription?.toString()).orEmpty().ifBlank { "Поле ввода" }
+        } else {
+            (node.contentDescription?.toString() ?: node.text?.toString()).orEmpty()
+        }
+        val role = if (editable) "text field" else node.className?.toString()?.substringAfterLast('.')?.take(40).orEmpty()
+        val action = if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) "focus" else "click"
+        scope.launch {
+            (application as Skytaps).memory.recordTrainingControl(
+                app, action, node.viewIdResourceName.orEmpty(), label, role
+            )
+        }
+    }
+
     /** A short message on the floating Nimbus (spoken too when a voice is attached). */
     internal fun announce(text: String) = result(text)
     internal fun pendingQuestion(): String? = voiceApproval?.takeUnless { it.expired }?.prompt
@@ -229,7 +305,9 @@ class PhoneService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.packageName == packageName || event.packageName == null) return
+        if (event == null || event.packageName == null) return
+        captureTrainingEvent(event)
+        if (event.packageName == packageName) return
         if (chatApproval.active && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             // Keyboards can open a window without changing the underlying conversation.
             val screen = runCatching { readScreen().view }.getOrNull()
