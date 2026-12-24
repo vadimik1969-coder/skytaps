@@ -102,11 +102,16 @@ class ListeningService : Service() {
             PhoneService.current.value?.listening("Камера остановлена")
         }
         fun startScreen(context: Context, projection: Intent) {
-            val service = running ?: return
+            val service = running ?: run {
+                voiceTrace("screen share grant received without live service")
+                return
+            }
+            voiceTrace("screen share consent granted")
             service.startVideo(context.applicationContext as Skytaps, projection)
             PhoneService.current.value?.listening("Трансляция экрана включена")
         }
         fun stopScreen() {
+            voiceTrace("screen share stopped by user")
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
             running?.updateForegroundTypes()
             PhoneService.current.value?.listening("Трансляция экрана остановлена")
@@ -133,6 +138,7 @@ class ListeningService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        voiceTrace("listening service start intentNull=${intent == null} alreadyRunning=${running != null}")
         if (intent == null || intent.action == STOP) {
             finishSession()
             return START_NOT_STICKY
