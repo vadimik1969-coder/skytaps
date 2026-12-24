@@ -379,6 +379,7 @@ class ListeningService : Service() {
         if (memoryOn) {
             parts += MemoryTool.instructions
             app.memory.prompt().takeIf { it.isNotBlank() }?.let { parts += it }
+            app.memory.trainingPrompt().takeIf { it.isNotBlank() }?.let { parts += it }
         }
         val recent = app.memory.recent.recent()
         if (recent.isNotEmpty()) parts += "Recent conversation on this phone (continue it naturally):\n" +
