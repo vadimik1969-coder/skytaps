@@ -193,9 +193,12 @@ class ListeningService : Service() {
         service.interruptTools()
         endingTimeout?.cancel()
         endingTimeout = scope.launch {
-            delay(9_000)
+            // Gemini may omit turnComplete after a farewell. Do not leave the mic and
+            // floating controls alive indefinitely waiting for that provider event.
+            delay(6_000)
             if (endingRequested && running === this@ListeningService) {
-                playback.drain()
+                voiceTrace("goodbye timeout; forcing session shutdown")
+                playback.interrupt()
                 finishSession()
             }
         }
@@ -292,9 +295,13 @@ class ListeningService : Service() {
                         if (farewellJob?.isActive != true) {
                             endingTimeout?.cancel()
                             farewellJob = scope.launch {
-                                playback.drain()
-                                if (endingRequested && running === this@ListeningService)
-                                    finishSession()
+                                finishAfterGoodbye(
+                                    drain = { playback.drain() },
+                                    finish = {
+                                        if (endingRequested && running === this@ListeningService)
+                                            finishSession()
+                                    }
+                                )
                             }
                         }
                     } else service.responseEnded()
