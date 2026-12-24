@@ -273,6 +273,7 @@ class MainActivity : ComponentActivity() {
         }
         val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
+        val wakeActive by ListeningService.wakeActive.collectAsStateWithLifecycle()
         var consent by rememberSaveable { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
         fun listen(projection: Intent?) {
@@ -366,6 +367,10 @@ class MainActivity : ComponentActivity() {
                     service?.showControls()
                     moveTaskToBack(true)
                 }
+            }, wake = {
+                if (wakeActive) ListeningService.stop()
+                else if (!russianDownloaded) account.download(true)
+                else withAccess(voice = true) { ListeningService.startWake(this) }
             }, github = { url ->
                 open(Intent(Intent.ACTION_VIEW, url.toUri()))
             })
