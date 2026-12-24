@@ -50,6 +50,12 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, turn off", true))
     }
 
+    @Test fun fullStopRemainsASeparateMenuAction() {
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключись", true))
+        turns.speechStarted()
+        assertTrue(turns.accept("Полностью отключись", true) is VoiceTurns.Event.Command)
+    }
+
     @Test fun ordinaryRussianConversationIsNotMistakenForDisconnect() {
         assertTrue(turns.accept("Открой приложение Траты", true) is VoiceTurns.Event.Command)
     }
