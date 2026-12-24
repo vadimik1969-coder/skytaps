@@ -335,7 +335,7 @@ class ListeningService : Service() {
         voiceTrace("Hi Bubble recognized locally")
         wakeJob = null
         wakeRetryCount = 0
-        waitingForWake.value = false
+        waitingForWake.value = true
         pendingGeminiLaunch = true
         if (hasValidatedInternet()) {
             offlineSpeechFinished = true
@@ -371,8 +371,30 @@ class ListeningService : Service() {
             manager.registerDefaultNetworkCallback(callback)
             networkCallback = callback
             checkInternetAndLaunch()
+            scope.launch {
+                while (pendingGeminiLaunch) {
+                    delay(3_000)
+                    if (hasValidatedInternet() && offlineSpeechFinished &&
+                        getSystemService(PowerManager::class.java).isInteractive &&
+                        !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                        launchGeminiAfterWake()
+                        break
+                    }
+                }
+            }
         } catch (error: Exception) {
             voiceTrace("internet callback registration failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+            scope.launch {
+                while (pendingGeminiLaunch) {
+                    delay(3_000)
+                    if (hasValidatedInternet() && offlineSpeechFinished &&
+                        getSystemService(PowerManager::class.java).isInteractive &&
+                        !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                        launchGeminiAfterWake()
+                        break
+                    }
+                }
+            }
         }
     }
 
