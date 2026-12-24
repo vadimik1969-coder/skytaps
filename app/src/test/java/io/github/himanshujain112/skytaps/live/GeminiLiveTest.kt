@@ -141,7 +141,7 @@ class GeminiLiveTest {
         assertEquals("fail", events.actions.receive())
         val result = socket.result()
         assertEquals("failed", result.getString("id"))
-        assertTrue(JSONObject(result.getJSONObject("response").getString("result")).getBoolean("stopped"))
+        assertTrue(result.getJSONObject("response").getJSONObject("result").getBoolean("stopped"))
         delay(100)
         assertTrue("queued sibling actions must be cancelled after a terminal phone failure",
             events.actions.tryReceive().isFailure)
