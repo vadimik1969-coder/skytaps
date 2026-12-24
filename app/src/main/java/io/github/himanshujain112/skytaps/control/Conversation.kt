@@ -3,9 +3,16 @@ package io.github.himanshujain112.skytaps.control
 import io.github.himanshujain112.skytaps.chat.UserNotice
 
 private val imperative = Regex("""^(?:(?:can|could|would) you )?(?:please )?(?:open|click|tap|go|navigate|select|press|swipe|scroll|type|enter|choose|launch|switch|search|move|find|show|return|turn|play|watch|close|drag|expand|dismiss|slide|pull|lower|drop|bring|take|snap|capture|delete|remove|clear|set|mute|lock|hide|collapse|send|erase|discard|start)\b""")
+private val russianAction = Regex(
+    """^(?:(?:а|ну)\\s+)?(?:(?:не\\s+)?(?:мог(?:ла|ли)?\\s+бы|можешь|можете|можно)\\s+(?:ты\\s+)?)?(?:пожалуйста\\s+)?""" +
+        """(?:открой|открыть|нажми|нажать|тапни|кликни|перейди|перейти|зайди|зайти|запусти|запустить|""" +
+        """выбери|выбрать|нажмите|откройте|закрой|закрыть|сверни|свернуть|разверни|развернуть|""" +
+        """прокрути|прокрутить|пролистай|пролистать|введи|ввести|напиши|написать|найди|найти|""" +
+        """покажи|показать|удали|удалить|включи|включить|выключи|выключить|переключи|переключить)\\b"""
+)
 internal fun isActionRequest(text: String): Boolean {
     val clean = canonical(text).removePrefix("hey nimbus ").removePrefix("nimbus ").removePrefix("actually ")
-    if (imperative.containsMatchIn(clean)) return true
+    if (imperative.containsMatchIn(clean) || russianAction.containsMatchIn(clean)) return true
     return isForeignActionRequest(text)
 }
 
