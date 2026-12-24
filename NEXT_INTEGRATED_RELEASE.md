@@ -14,6 +14,8 @@ Do not merge to main or publish a signed release until the user has tested the u
 
 ## Required work
 - [x] Implement a Gemini-owned spoken disconnect flow: wait for the model's brief goodbye, drain its audio, mute further user audio during farewell, then stop the live session and release the microphone. CI/device verification pending.
+- [x] Add Nimbus floating-panel training toggle and voice start/stop commands; stopping training must not stop Gemini or the assistant session. CI/device verification pending.
+- [x] Add natural Russian semantic guidance for ledger quick-entry commands (expense/income, description, amount, synonyms and inflections) and require value plus saved-record verification. CI/device verification pending.
 - [ ] Implement durable experience memory (separate from user facts): record app/context, generalized task intent, action pattern, verification evidence, and outcome. Persist only privacy-safe, useful lessons; never store passwords, codes, dictated private field contents, or raw screen trees. Reuse verified successful workflows on later sessions, but re-observe the live screen and revalidate every target before acting. A failed or ambiguous attempt must never be promoted to a successful lesson. Record failure causes and user corrections as lessons; let the user correct, replace, or forget them. Keep this on-device and encrypted.
 - [ ] Add a feedback path: when the user says an action was not done or corrects the method, mark the related lesson as rejected/corrected, do not keep repeating it, and persist the correction for future sessions.
 - [ ] Enforce a controller-owned truth gate: distinguish requested, attempted, action-dispatched, screen-changed, and outcome-verified states. A tap, tool response, model statement, text entry, navigation, spinner, or changed screen alone is not proof of task completion. For data-entry tasks, verify both exact field value before submission and the resulting saved item/value after submission. For other tasks, define outcome-specific evidence (opened app/package, selected state, playback state, etc.).
@@ -107,3 +109,13 @@ Do not merge to main or publish a signed release until the user has tested the u
 - [x] Keep screen-share and rear-camera controls available in every live session state (listening, tool execution, approval, and paused).
 - [x] Recognize both bare `Отключись` and wake-name-prefixed `SkyTaps, отключись` / `Скайтапс, отключись` as the same disconnect event; added unit tests.
 - [ ] Confirm Gemini farewell, playback drain, microphone release, and bubble removal on Redmi Note 9 / Android 12.
+
+
+## 2026-12-24 — Nimbus teaching and natural-language quick entry
+- [x] Add `Обучение` / `Стоп обучение` to the floating Nimbus controls.
+- [x] Start teaching by voice or panel button; stop by voice (`стоп`, `остановить обучение`, `обучение закончено`) or panel button. The recorder toggle does not stop Gemini or hide the panel.
+- [x] Give Gemini semantic Russian command rules for examples such as `добавь трату сахар 38` and `добавь приход подарок 100`, including synonyms and decimal comma.
+- [x] Allow voice-started lessons to span apps while preserving app scoping for lessons begun with a known app.
+- [ ] CI tests, lint and APK build on the updated branch.
+- [ ] Verify on Redmi Note 9 / Android 12: train a «Траты» add-entry workflow, stop via the button and voice, then execute both expense and income commands with different values and confirm the exact saved rows.
+- Limitation until device acceptance: learned workflows are supplied to Gemini as semantic selectors and instructions; end-to-end replay is not yet verified.
