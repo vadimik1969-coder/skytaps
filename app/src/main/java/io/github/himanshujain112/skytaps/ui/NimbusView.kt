@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 /** Shared by the home screen and the floating accessibility controls. */
 class NimbusView(context: Context) : View(context) {
-    enum class Mood { RESTING, LISTENING, THINKING, ASKING, HAPPY }
+    enum class Mood { RESTING, LISTENING, THINKING, ASKING, HAPPY, OFFLINE }
 
     var mood = Mood.RESTING
         set(value) {
@@ -97,6 +97,7 @@ class NimbusView(context: Context) : View(context) {
         val thinking = weights[Mood.THINKING.ordinal]
         val asking = weights[Mood.ASKING.ordinal]
         val happy = weights[Mood.HAPPY.ordinal]
+        val offline = mood == Mood.OFFLINE
         val breath = sin(time % 4400L * (2 * Math.PI / 4400)).toFloat()
         val beat = sin(time % 840L * (2 * Math.PI / 840)).toFloat()
         val cycle = time % 10300L
@@ -120,8 +121,10 @@ class NimbusView(context: Context) : View(context) {
         drawPath(band, paint(outline, 9f))
         drawPath(band, paint(Color.rgb(146, 130, 255), 4f))
         drawPath(fluff, paint(Color.WHITE, 8f))
-        drawPath(fluff, paint(Color.WHITE, gradient = cloud))
-        drawPath(fluff, paint(outline, 3.4f))
+        val cloudFill = if (offline) LinearGradient(54f, 42f, 54f, 93f,
+            Color.rgb(255, 232, 232), Color.rgb(255, 92, 92), Shader.TileMode.CLAMP) else cloud
+        drawPath(fluff, paint(Color.WHITE, gradient = cloudFill))
+        drawPath(fluff, paint(if (offline) Color.rgb(190, 28, 38) else outline, 3.4f))
         for (side in 0..1) {
             withSave {
                 if (side == 1) scale(-1f, 1f, 54f, 54f)
