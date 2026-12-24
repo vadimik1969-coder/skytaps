@@ -532,8 +532,9 @@ class ListeningService : Service() {
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
         var echo: AcousticEchoCanceler? = null
+        val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
         try {
-            if (duplex && AcousticEchoCanceler.isAvailable()) {
+            if (echoAvailable) {
                 echo = runCatching { AcousticEchoCanceler.create(recorder.audioSessionId) }.getOrNull()
                 try {
                     echo?.enabled = true
@@ -541,8 +542,10 @@ class ListeningService : Service() {
                     // Some vendor audio paths already have a fixed echo canceller.
                 }
             }
+            val echoEnabled = runCatching { echo?.enabled == true }.getOrDefault(false)
             recorder.startRecording()
-            voiceTrace("mic started at $rate")
+            voiceTrace("mic started at $rate source=" + (if (duplex) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION") +
+                " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)

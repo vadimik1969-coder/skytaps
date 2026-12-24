@@ -22,6 +22,7 @@ private val persianAction = Regex(
     "خالی ?کن|ببر|جابجا ?کن|جابه ?جا ?کن|بازش ?کن|پاکش ?کن|ببندش|حذفش ?کن|بفرستش|بده|بکن|کن)(?!\\p{L})"
 )
 private val foreignQuestion = Regex("(?:\\?|؟|^(?:چی|چه|چرا|چطور|چطوری|کی|کجا|کدام|کدوم|آیا|چند|چقدر)(?!\\p{L})|(?<!\\p{L})(?:چیه|کیه|کجاست|چنده)$)")
+private val russianQuestion = Regex("""^(?:(?:а|ну)\s+)?(?:что|кто|кого|кому|кем|чей|чья|чьё|чьи|где|куда|откуда|когда|почему|зачем|как|сколько|какой|какая|какое|какие|который|которая|которое|которые|есть ли|можно ли|правда ли|неужели)(?!\p{L})""")
 
 /** Any non-English request: Persian verbs are recognised directly. Other scripts are treated as actions
  * unless they look like a question, so the model (not an English regex) decides what to do. */
@@ -33,7 +34,8 @@ internal fun isForeignActionRequest(text: String): Boolean {
     if (letters == 0 || latin * 2 >= letters) return false
     val words = persian(raw)
     if (arabicScript.containsMatchIn(raw) && persianAction.containsMatchIn(words)) return true
-    if (foreignQuestion.containsMatchIn(raw.trim()) || foreignQuestion.containsMatchIn(words)) return false
+    if (foreignQuestion.containsMatchIn(raw.trim()) || foreignQuestion.containsMatchIn(words) ||
+        russianQuestion.containsMatchIn(canonical(raw))) return false
     return words.split(' ').count { it.isNotBlank() } >= 2
 }
 

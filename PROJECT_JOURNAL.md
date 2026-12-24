@@ -282,3 +282,10 @@
 - Fix on this diagnostics branch: cancel outstanding Gemini tool jobs immediately when a new user utterance starts; clear the pending VAD finalization job; make the controller close any active/unfinished prior task before accepting the new utterance. This prevents old queued taps/actions from crossing into a new spoken request while keeping the Gemini connection alive.
 - Added a regression test that queues a slow phone action and a second stale action, starts a new utterance, asserts both old jobs are cancelled before the next request, and confirms a fresh tool call still works.
 - This is a targeted voice/task lifecycle fix. It does not change Accessibility service behavior or reboot handling. Await CI before treating the code change as build-verified; no APK is being offered yet.
+
+
+## 2026-12-24 — Russian question classification and audio-path diagnostics
+- Latest user trace confirms a repeated interruption loop: transcription events continue while Gemini is speaking, followed by provider interruptions and cancellation of in-flight phone work. The trace alone cannot prove acoustic echo; the cloud microphone path already requests VOICE_COMMUNICATION and attempts platform AEC.
+- Added explicit privacy-safe microphone diagnostics recording the selected AudioRecord source and whether Android reports AEC available and enabled. This distinguishes an unavailable/failed echo canceller from a working one before changing audio routing or sacrificing barge-in.
+- Fixed a deterministic classifier defect: multiword Russian questions without a trailing question mark were treated as phone-action requests by the generic non-English fallback. Added Russian question prefixes and regression tests while preserving imperative requests such as Открой Viber, Добавь трату сахар 38 and polite action phrasing such as Можешь открыть Viber?
+- CI and runtime verification for this change are pending. No APK delivered; no signed release.
