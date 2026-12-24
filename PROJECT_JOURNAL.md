@@ -351,3 +351,13 @@
 - Для остановки/отмены фиксируются класс исключения, тип причины и состояние эпохи. Текст ошибок, речевые транскрипты, содержимое полей и скриншоты в журнал не добавляются.
 - Цель следующего теста: повторить «Добавь в траты сахар 38» и один поиск трека в AIMP, затем передать новый журнал. Эти события позволят отличить: Gemini не вызвала следующий tool; исполнитель не нашёл/не смог нажать кнопку; экран изменился; поле не подтвердило ввод; действие было прервано новой речью или отменой задачи.
 - Изменения пока не проверены CI и на устройстве; APK не выдаётся до успешной сборки. Не сливать ветку с интеграционной.
+
+
+## 2026-12-24 — Gemini tool errors no longer terminate the spoken turn
+
+- The latest user-provided voice trace showed that after a tool returned `UserNotice`, subsequent Gemini tool calls often arrived with `active=false`. The previous `PhoneService.tool()` catch path called `interruptTools()` for every `UserNotice`, which ended the entire turn, cleared the observation/task state, and made recovery calls impossible.
+- Changed the `UserNotice` path to return a structured recoverable tool error while the same spoken turn is still active. It clears the action pointer but does not cancel the turn, speak a competing error reply, or dispatch another input. Gemini is instructed to obtain a fresh observation and verify whether a possibly dispatched action already took effect before deciding what to do next.
+- Unexpected exceptions and turn/epoch changes remain terminal and retain the existing cancellation path. Stale-screen validation and one-use observation checks are unchanged; no stale action is permitted.
+- This is a targeted correction based on the available trace and current source. It does not yet prove that every provider interruption or AIMP interaction is fixed. Device verification and the full remaining voice trace are still pending.
+- Commit: `6c43a0c8670f2002fa1be9bed50b63076ff835e0` (`Keep Gemini tool turns alive after recoverable action errors`).
+- Build status: pending CI at the time of this journal entry. Debug APK only; no signed release.
