@@ -310,8 +310,8 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
             (token.any(Char::isLetter) || token.all(Char::isDigit))
     }
     if (requested.isEmpty()) return false
-    val rowText = canonical(related.joinToString(" ") { it.label })
-    return requested.all { it in rowText }
+    val rowTokens = canonical(related.joinToString(" ") { it.label }).split(' ').toSet()
+    return requested.all { it in rowTokens }
 }
 
 internal fun Screen.observation(): JSONObject {
