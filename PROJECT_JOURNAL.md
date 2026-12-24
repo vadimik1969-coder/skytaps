@@ -248,3 +248,19 @@
 - These diagnostics are intended to distinguish: (a) Android has Accessibility enabled but has not rebound the service; (b) the live service was restarted with no projection consent; (c) Android revoked an active projection. They do not claim to repair Android/OEM policy or make screen sharing persistent.
 - Next: run CI on this diagnostics branch. Then use one post-reboot trace from the Redmi Note 9 to identify which lifecycle path occurs. If Accessibility is enabled but no `accessibility service connected` event appears after reboot, investigate Xiaomi's background/accessibility startup restrictions; if service reconnects but projection is absent, show an explicit one-tap re-consent state in Nimbus rather than trying to auto-restore it.
 - No APK delivered; no signed release; no merge to `main`. User device test remains pending.
+
+
+### 2026-12-24 — исправление CI диагностики
+
+- Проверен workflow #201: run ID `51577766118`, commit `0704c4a758ad8f32bba5d979337a33aa38635a56`; статус `completed/failure`.
+- Получен полный лог job. Причина падения подтверждена: Kotlin compilation errors, а не тесты и не Android permissions. Вызовы extension-функции `Context.voiceTrace()` находились внутри callback/companion без корректного Context receiver:
+  - `FrameHub.kt:112` — callback MediaProjection;
+  - `ListeningService.kt:106,109,114` — companion methods.
+- Исправлено:
+  - в `FrameHub.kt` callback использует захваченный `context.voiceTrace(...)`;
+  - в `ListeningService.kt` получение grant без live service логируется через переданный `context`, успешный grant — через `service`, остановка — через доступный `running` instance.
+- Коммиты:
+  - `5d4c681ce0c8bf3fb7cb4cc9d54f4aff3c08c5b5` — FrameHub receiver;
+  - `b9b18d934fab8b6ffd4f9533c45d5b2354301b6c` — ListeningService receivers.
+- Следующая проверка: CI автоматически запускается на каждом push в эту ветку. Нужно подтвердить compile, tests, lint и сборку; до этого APK не выдавать.
+- Это исправление только диагностических вызовов. Оно не меняет поведение Accessibility, MediaProjection, голосового управления или калькулятора.
