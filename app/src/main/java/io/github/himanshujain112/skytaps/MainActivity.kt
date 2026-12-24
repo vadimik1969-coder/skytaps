@@ -348,7 +348,7 @@ class MainActivity : ComponentActivity() {
                 ready = true
             }
             settings -> SettingsScreen(access, connection) { settings = false }
-            else -> Home(connection, phase, wakeActive, russianDownloaded, settings = { settings = true }, start = {
+            else -> Home(connection, phase, wakeActive, englishDownloaded, settings = { settings = true }, start = {
                 when {
                     mode == Mode.SKYDIVE && SkydiveState.running -> moveTaskToBack(true)
                     mode == Mode.SKYDIVE && account.skydiveEmail == null -> settings = true
@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity() {
                 }
             }, wake = {
                 if (wakeActive) ListeningService.stop()
-                else if (!russianDownloaded) account.download(true)
+                else if (!englishDownloaded) account.download(false)
                 else withAccess(voice = true) { ListeningService.startWake(this) }
             }, github = { url ->
                 open(Intent(Intent.ACTION_VIEW, url.toUri()))
