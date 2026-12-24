@@ -40,7 +40,6 @@ import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
-import java.util.Locale
 
 /** A visible activity enables standby; screen state pauses/resumes only the local hotword listener. */
 class ListeningService : Service() {
@@ -279,7 +278,9 @@ class ListeningService : Service() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_OFF -> pauseWakeForScreenOff()
-                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> resumeWakeIfReady()
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                        if (pendingGeminiLaunch) checkInternetAndLaunch() else resumeWakeIfReady()
+                    }
                 }
             }
         }.also { ContextCompat.registerReceiver(this, it, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
@@ -335,8 +336,6 @@ class ListeningService : Service() {
         wakeJob = null
         wakeRetryCount = 0
         waitingForWake.value = false
-        screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
-        screenStateReceiver = null
         pendingGeminiLaunch = true
         if (hasValidatedInternet()) {
             offlineSpeechFinished = true
@@ -379,7 +378,9 @@ class ListeningService : Service() {
 
     private fun checkInternetAndLaunch() {
         scope.launch {
-            if (pendingGeminiLaunch && hasValidatedInternet() && offlineSpeechFinished) {
+            if (pendingGeminiLaunch && hasValidatedInternet() && offlineSpeechFinished &&
+                getSystemService(PowerManager::class.java).isInteractive &&
+                !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
                 voiceTrace("validated internet available after local wake")
                 launchGeminiAfterWake()
             }
@@ -437,7 +438,9 @@ class ListeningService : Service() {
     }
 
     private fun launchGeminiAfterWake() {
-        if (!pendingGeminiLaunch || running !== this || !hasValidatedInternet() || !offlineSpeechFinished) return
+        if (!pendingGeminiLaunch || running !== this || !hasValidatedInternet() || !offlineSpeechFinished ||
+            !getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         pendingGeminiLaunch = false
         networkCallback?.let { callback ->
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
