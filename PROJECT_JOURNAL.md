@@ -310,3 +310,11 @@
 - User chose "Привет, Бабл"; screen-on operation only. Standby audio should stay local; "Отключись" should return to standby.
 - Added Russian phrase matching and an offline Vosk detector using the existing Russian model. This is a component only: not yet connected to the microphone/service lifecycle or live session. No APK ready for testing.
 - Remaining: foreground-service standby lifecycle, release microphone before live session, return to standby after disconnect, UI enable/disable and screen-off stop, tests and CI. Android background microphone restrictions require starting the service from a visible user action.
+
+## 2026-12-24 — screen-on Russian wake phrase integration (debug branch)
+- Added a Home control to enable/disable "Привет, Бабл". If the Russian Vosk model is absent, the first press downloads it; the user presses again to enable standby. Wake mode is limited to Gemini.
+- Integrated local Vosk standby into ListeningService. Standby audio is decoded on-device and is not forwarded to Gemini. A confirmed phrase releases the standby AudioRecord before the same foreground service hands over to the normal Gemini Live session.
+- Standby stops on screen-off, screen lock, notification Stop, or microphone/model failure. It requires the screen to be on and unlocked; no screen-off listening.
+- Added exact phrase and finalized-result tests. The custom phrase is decoded without a constrained grammar because "Бабл" may be out of vocabulary in the Russian model.
+- Important implementation detail: keep the microphone foreground service alive during the standby-to-Gemini handoff; do not drop foreground status while the app is backgrounded.
+- CI is still pending on the latest branch commit; no APK is approved or offered until unit tests, lint and debug assembly pass and the handoff is reviewed on-device.
