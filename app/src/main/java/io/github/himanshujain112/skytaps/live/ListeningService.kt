@@ -323,6 +323,9 @@ class ListeningService : Service() {
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
                     answering = false
+                    // Training narration is handled locally by the explicit recorder, not sent
+                    // into the phone-action planner as a command.
+                    if (final && service.acceptTrainingSpeech(text)) return
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
                             if (provider == Provider.GEMINI) requestGeminiGoodbye(service, playback)
@@ -363,6 +366,12 @@ class ListeningService : Service() {
             completed steps across tool calls; use fresh observations before the next action.
             In multi-step tasks such as entering an expense, check each field and the final saved
             record. Never repeat a save or submit if its outcome is uncertain.
+            The user can explicitly start a local teaching session by saying "начать обучение",
+            "научи" or "научить". During that session the user personally demonstrates actions
+            on the phone and narrates them in Russian. These utterances are training annotations,
+            not requests for you to operate the phone: remain silent and do not dispatch actions
+            in response to narration. The local recorder observes accessibility click/focus events
+            only while training is active. The user ends it by saying "обучение закончено".
         """.trimIndent())
         if (app.planner.selected.value == Provider.GEMINI) parts += Notes.SCREEN_IMAGES_NOTE
         if (memoryOn) {
