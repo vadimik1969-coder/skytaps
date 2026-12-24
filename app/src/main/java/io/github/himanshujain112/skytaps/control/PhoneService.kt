@@ -605,7 +605,14 @@ class PhoneService : AccessibilityService() {
 
     fun speechStarted() {
         chatApproval.endTurn()
-        turn.newSpeech()
+        // A new utterance is a new task boundary. Do not let tool calls queued by the
+        // previous Gemini response inherit the next turn's screen and epoch.
+        if (turn.active || !nextUtterance || toolLock.isLocked || directTask?.isActive == true) {
+            voiceTrace("new speech interrupted previous task")
+            interruptTools()
+        } else {
+            turn.newSpeech()
+        }
     }
 
     fun spoken(text: String, final: Boolean) {

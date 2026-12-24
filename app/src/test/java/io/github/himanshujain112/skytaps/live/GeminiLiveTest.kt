@@ -125,6 +125,36 @@ class GeminiLiveTest {
         assertEquals(complete to true, events.heard.receive())
     }
 
+    @Test fun newUserSpeechCancelsQueuedPhoneActionsFromThePreviousTurn() = session {
+        val cancelled = CompletableDeferred<Unit>()
+        events.action = { args ->
+            when (args.getString("action")) {
+                "slow" -> try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+                else -> args.getString("action")
+            }
+        }
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"old-running","name":"phone","args":{"action":"slow"}},
+            {"id":"old-queued","name":"phone","args":{"action":"stale"}}]}}""")
+        assertEquals("slow", events.actions.receive())
+
+        // The user starts a new utterance while the previous tool batch is still running.
+        socket.receive("""{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        cancelled.await()
+        assertTrue("queued action from the old turn must not run", events.actions.tryReceive().isFailure)
+
+        socket.content("""{"inputTranscription":{"text":"open settings","finished":true}}""")
+        assertEquals("open settings" to true, events.heard.receive())
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"new-turn","name":"phone","args":{"action":"observe"}}]}}""")
+        assertEquals("observe", events.actions.receive())
+        assertEquals("observe", socket.result().getJSONObject("response").getString("result"))
+    }
+
     @Test fun interruptionClearsPriorWordsAndReturnsStructuredEvidence() = session {
         socket.content("""{"inputTranscription":{"text":"open"}}""")
         assertEquals("open" to false, events.heard.receive())

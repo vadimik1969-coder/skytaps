@@ -211,6 +211,11 @@ internal class GeminiLive(
             calls.values.toList().asReversed().forEach { it.cancel() }
         }
 
+        /** Cancel actions from an earlier user turn without ending the live connection. */
+        private fun cancelPendingCalls() {
+            calls.values.toList().filter { it.isActive }.forEach { it.cancel() }
+        }
+
         fun accept(message: JSONObject) {
             scope.ensureActive()
             message.optJSONObject("toolCallCancellation")?.optJSONArray("ids")?.let { ids ->
@@ -222,6 +227,10 @@ internal class GeminiLive(
                 "ACTIVITY_START" -> {
                     speaking = true
                     finish?.cancel()
+                    finish = null
+                    // A new user utterance supersedes any unfinished phone action from the
+                    // previous turn. Cancel queued calls before the controller opens the next turn.
+                    cancelPendingCalls()
                     events.speechStarted()
                 }
                 "ACTIVITY_END" -> {
