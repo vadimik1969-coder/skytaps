@@ -54,7 +54,8 @@ class ListeningService : Service() {
         fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
             val service = running ?: return
             service.updateForegroundTypes(forceCamera = true)
-            service.scope.launch {
+            service.cameraJob?.cancel()
+            service.cameraJob = service.scope.launch {
                 val preview = service.cameraPreview ?: CameraPreviewOverlay(
                     service,
                     onSwitchCamera = ::switchCamera,
@@ -68,6 +69,8 @@ class ListeningService : Service() {
                     )
                     preview.setFacing(facing)
                     PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     io.github.himanshujain112.skytaps.control.CameraHub.stop()
                     preview.hide()
@@ -89,6 +92,8 @@ class ListeningService : Service() {
         }
         fun stopCamera() {
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            running?.cameraJob?.cancel()
+            running?.cameraJob = null
             running?.cameraPreview?.hide()
             running?.cameraPreview = null
             running?.updateForegroundTypes()
@@ -121,6 +126,7 @@ class ListeningService : Service() {
     @Volatile private var visualAllowed = false
     private var foregroundNotice: android.app.Notification? = null
     internal var cameraPreview: CameraPreviewOverlay? = null
+    internal var cameraJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -558,6 +564,8 @@ class ListeningService : Service() {
             val summary = app.memory.recent.summary(sessionStart)
             if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
             PhoneService.current.value?.liveEnded(message)
+            cameraJob?.cancel()
+            cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
             cameraPreview?.hide()
             cameraPreview = null
