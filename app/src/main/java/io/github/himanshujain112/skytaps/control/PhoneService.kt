@@ -117,7 +117,11 @@ class PhoneService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var task: Job? = null
     private val overlay by lazy {
-        FloatingControls(this) { planner.captions.value || planner.selected.value == Provider.LOCAL }
+        FloatingControls(
+            this,
+            trainingActive = { trainingRecording },
+            onTrainingToggle = ::toggleTrainingFromBubble
+        ) { planner.captions.value || planner.selected.value == Provider.LOCAL }
     }
     internal val planner get() = (application as Skytaps).planner
     private val live get() = ListeningService.active.value
@@ -180,16 +184,23 @@ class PhoneService : AccessibilityService() {
             voice.close()
         }
     }
+    /** The Nimbus panel and voice both toggle only the recorder, never the live assistant. */
+    internal fun toggleTrainingFromBubble() {
+        if (trainingRecording) scope.launch { finishTrainingRecording() }
+        else scope.launch { startTrainingRecording("новое действие") }
+    }
+
     /** Explicit voice-controlled teaching; samples click/focus events only while enabled. */
     internal fun acceptTrainingSpeech(utterance: String): Boolean {
         val text = utterance.trim()
         if (text.isBlank()) return trainingRecording
         val normalized = text.lowercase().replace('ё', 'е')
-        val finish = listOf("обучение закончено", "закончи обучение", "заверши обучение",
-            "останови обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
+        val stopNow = trainingRecording && normalized in setOf("стоп", "стоп обучение", "остановить")
+        val finish = stopNow || listOf("обучение закончено", "закончи обучение", "заверши обучение",
+            "останови обучение", "остановить обучение", "сохранить обучение", "готово обучение").any(normalized::contains)
         if (finish) {
             if (trainingRecording) scope.launch { finishTrainingRecording() }
-            return true
+            return trainingRecording || !stopNow
         }
         val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
             "режим научить", "научи меня", "научи", "научить").any(normalized::contains)
@@ -221,7 +232,7 @@ class PhoneService : AccessibilityService() {
         trainingWrites.clear()
         val workflow = (application as Skytaps).memory.finishTraining()
         result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
-            else "Обучение сохранено: ${workflow.steps.size} действий. Пока сценарий записан, но автоматическое воспроизведение ещё разрабатывается.")
+            else "Обучение сохранено: ${workflow.steps.size} действий. Теперь можешь вызывать его обычной командой.")
     }
 
     private fun captureTrainingEvent(event: AccessibilityEvent) {
