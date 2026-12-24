@@ -640,6 +640,8 @@ class ListeningService : Service() {
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
             while (currentCoroutineContext().isActive) {
+                if (waitingForWake.value && (!getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked))
+                    throw UserNotice("Ожидание фразы остановлено: экран выключен или заблокирован.")
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Microphone disconnected.")
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
