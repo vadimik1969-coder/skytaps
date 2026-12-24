@@ -22,6 +22,8 @@ import kotlin.math.roundToInt
 /** One focus-free accessory at the edge of the display. Only the bubble and mascot intercept touches. */
 internal class FloatingControls(
     private val context: Context,
+    private val trainingActive: () -> Boolean = { false },
+    private val onTrainingToggle: () -> Unit = {},
     /** Captions are transcripts, replies and results as text. Off by default: Nimbus speaks instead. */
     private val captions: () -> Boolean = { true }
 ) {
@@ -201,6 +203,9 @@ internal class FloatingControls(
         if (refreshActions) {
             menu.removeAllViews()
             menu.actions()
+            val recording = trainingActive()
+            menu.button(if (recording) "Стоп обучение" else "Обучение",
+                if (recording) red else purple, onTrainingToggle)
         }
         menu.visibility = if (expanded) View.VISIBLE else View.GONE
         positionBubble()
