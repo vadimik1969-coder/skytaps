@@ -223,3 +223,10 @@
 - Fixed the three TrainingBook test assertions: action taps are legitimate steps with an empty variable slot, and cross-app capture is allowed only for voice-started lessons whose initial app is intentionally blank.
 - CI run #155 (commit `4d03df1`) failed in `:app:testDebugUnitTest` because the new test expectations omitted the initial tap step and app-boundary behavior was not yet scoped. The follow-up code and test changes are on this branch; the subsequent CI run is pending/in progress. No APK was shared. Device acceptance remains pending.
 - Important limitation: learned workflows are currently supplied to Gemini as semantic UI guidance; deterministic end-to-end replay and device verification are not yet proven. Do not describe the workflow replay as fully verified until it passes the Redmi Note 9 acceptance test.
+
+
+## 2026-12-24 — dynamic trained-workflow lookup
+- Found an important same-session gap: the Gemini system instructions are loaded when the live session starts, so a workflow recorded afterward would not be present in that session's initial prompt. The training narration is intentionally intercepted locally and is not sent to Gemini.
+- Fixed this by adding a `workflows` action to the existing encrypted on-device memory tool. Gemini is instructed to request the latest saved workflow immediately before using a learned action, so it can retrieve lessons created earlier in the same live session without restarting or adding a second voice/executor.
+- The lookup returns only the semantic training prompt and selectors; it does not expose entered field values or raw screen trees. Fresh controls and outcome verification remain mandatory.
+- Added a unit test confirming that the dynamic `workflows` action is declared and described for current-session use. CI/device verification pending.
