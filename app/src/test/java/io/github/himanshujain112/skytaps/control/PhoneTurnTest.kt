@@ -157,6 +157,15 @@ class PhoneTurnTest {
         assertNull(turn.finishedResult("notifications"))
     }
 
+    @Test fun unchangedScrollIsARecognizedBoundaryNotAnActionFailure() {
+        val feed = screen.copy(items = screen.items + Item("Feed", false, false, true, "0 10 100 400", "feed"))
+        assertTrue(isUnchangedScroll(Step(Kind.DOWN, 1), feed, feed))
+        assertTrue(isUnchangedScroll(Step(Kind.UP, 1), feed, feed))
+        assertFalse(isUnchangedScroll(Step(Kind.TAP, 0), feed, feed))
+        val moved = feed.copy(items = feed.items.map { it.copy(bounds = "0 0 100 300") })
+        assertFalse(isUnchangedScroll(Step(Kind.DOWN, 1), feed, moved))
+    }
+
     @Test fun initialScrollUsesLocalGeometryInsteadOfStaleModelIds() {
         val feed = screen.copy(items = screen.items + Item("Feed", false, false, true, "0 10 100 400", "feed"))
         val down = JSONObject().put("action", "down").put("target", 0).put("revision", 100)
