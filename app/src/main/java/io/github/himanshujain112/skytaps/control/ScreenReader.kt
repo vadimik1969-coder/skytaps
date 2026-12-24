@@ -25,11 +25,12 @@ internal fun PhoneService.readScreen(): LiveScreen {
     var allowImage = true
     // Visit the complete exposed window before releasing any labels to the planner.
     // Fail closed on password fields, deep recursion or unusually large trees.
-    fun visit(node: AccessibilityNodeInfo, depth: Int): String {
+    fun visit(node: AccessibilityNodeInfo, depth: Int, inheritedRow: Int? = null): String {
         if (++count > 1200 || depth > 48) throw UserNotice("This screen is too complex. Try a simpler view.")
         if (node.isPassword) throw UserNotice("Private field detected. Continue by hand.")
         // Screen images stay on for ordinary text fields so Gemini consistently sees the screen.
         // Password fields stop reading entirely above.
+        val row = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: inheritedRow
         val active = node.isVisibleToUser && node.isEnabled
         val tap = active && node.isClickable
         val edit = active && node.isEditable
@@ -47,7 +48,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
         val childLabels = mutableListOf<String>()
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val childLabel = visit(child, depth + 1)
+            val childLabel = visit(child, depth + 1, row)
             if (childLabel.isNotBlank() && childLabel !in childLabels) childLabels.add(childLabel)
         }
         if (label.isBlank() && !scroll) label = childLabels.take(3).joinToString(" ").take(100)
@@ -93,7 +94,6 @@ internal fun PhoneService.readScreen(): LiveScreen {
                     else -> null
                 }
             }.sorted().joinToString(" ") else ""
-            val row = if (tap) node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } else null
             items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row, custom, role, node.isEnabled))
             controls.add(node)
         }
