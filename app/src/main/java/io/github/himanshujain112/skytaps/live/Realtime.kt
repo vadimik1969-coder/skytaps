@@ -27,8 +27,8 @@ internal interface RealtimeEvents {
  * except as part of the live session's instructions or a recall result. */
 internal object MemoryTool {
     const val NAME = "memory"
-    val actions = listOf("remember", "recall", "forget", "forget_all")
-    const val description = "Save, look up or delete durable facts about the user, stored encrypted on this phone."
+    val actions = listOf("remember", "recall", "forget", "forget_all", "workflows")
+    const val description = "Save, look up or delete durable facts, or retrieve the user's explicitly trained phone workflows, stored encrypted on this phone."
     val instructions = """
         You have a memory tool that keeps facts on this phone across sessions. When the user says something
         like "remember that …", "یادت باشه …" or "به خاطر بسپار …", call memory with action remember and a short,
@@ -36,6 +36,12 @@ internal object MemoryTool {
         user states. Use recall to look something up. When the user asks you to forget something call forget
         with words from it; for "forget everything" or "همه چیز رو فراموش کن" call forget_all. Never store
         passwords, codes, card numbers or other secrets. Facts listed below under Memory were saved earlier.
+        When the user asks to repeat a demonstrated phone task, or gives a short command that should use a
+        learned workflow, call memory with action "workflows" before the first phone action. This retrieves
+        the latest on-device lessons, including lessons saved during the current live session. Do not request
+        workflows while a teaching session is actively recording; the local recorder is handling narration.
+        Use the returned semantic selectors only as guidance: inspect current controls, replace name/amount
+        slots from the current request, verify the entered values and verify the saved outcome.
     """.trimIndent()
 
     fun schema(): JSONObject {
