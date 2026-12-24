@@ -33,6 +33,8 @@ import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.voiceTraceTranscript
+import io.github.himanshujain112.skytaps.voiceTraceToolCall
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
 import io.github.himanshujain112.skytaps.control.CameraPreviewOverlay
@@ -662,6 +664,7 @@ class ListeningService : Service() {
 
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
+                    if (final) voiceTraceTranscript(text)
                     answering = false
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
@@ -687,6 +690,7 @@ class ListeningService : Service() {
                 }
 
                 override suspend fun phone(arguments: JSONObject): String {
+                    voiceTraceToolCall(arguments)
                     if (endingRequested) return JSONObject().put("stopped", true)
                         .put("error", "The session is ending. No more phone actions are allowed.").toString()
                     return service.tool(arguments)
