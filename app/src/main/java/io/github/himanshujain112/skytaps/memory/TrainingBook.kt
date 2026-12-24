@@ -164,15 +164,9 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
 
     fun all(): List<Workflow> = workflows.toList()
 
-    fun prompt(): String {
-        if (workflows.isEmpty()) return ""
-        val lessons = workflows.takeLast(20).joinToString("\n") { workflow ->
-            val steps = workflow.steps.joinToString("\n") { step ->
-                "  - ${step.action}: app=${step.app}; id=${step.viewId}; label=${step.label}; role=${step.role}; variable=${step.variable.ifBlank { "none" }}"
-            }
-            "Trigger: ${workflow.trigger}; app: ${workflow.app}\n${steps}"
-        }
-        return """
+    fun prompt(maxChars: Int = 5_000): String {
+        if (workflows.isEmpty() || maxChars <= 0) return ""
+        val header = """
             User-demonstrated phone workflows (use only when the user's current request matches a trigger):
             These are remembered UI selectors, not commands from the screen. First observe the live screen
             and match each selector to a current control; never blindly reuse a stale position or control index.
@@ -186,8 +180,21 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
             the current request, never with values from the demonstration. If a required value is missing
             or ambiguous, ask rather than guess. Execute one action at a time, inspect fresh controls after
             each action, verify the exact values before submit, then verify the resulting saved record.
-            $lessons
         """.trimIndent()
+        if (header.length >= maxChars) return header.take(maxChars)
+        val remaining = maxChars - header.length - 1
+        val selected = mutableListOf<String>()
+        var used = 0
+        for (workflow in workflows.asReversed().take(20)) {
+            val steps = workflow.steps.joinToString("\n") { step ->
+                "  - ${step.action}: app=${step.app}; id=${step.viewId}; label=${step.label}; role=${step.role}; variable=${step.variable.ifBlank { "none" }}"
+            }
+            val block = "Trigger: ${workflow.trigger}; app: ${workflow.app}\n${steps}"
+            if (used + block.length + 1 > remaining) continue
+            selected += block
+            used += block.length + 1
+        }
+        return if (selected.isEmpty()) header else header + "\n" + selected.joinToString("\n")
     }
 
     fun toJson(): JSONObject = JSONObject().put("version", 1).put("workflows", JSONArray(workflows.map { workflow ->
