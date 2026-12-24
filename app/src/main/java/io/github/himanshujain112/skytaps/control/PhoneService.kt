@@ -191,9 +191,9 @@ class PhoneService : AccessibilityService() {
             return true
         }
         val start = listOf("начать обучение", "начинаем обучение", "включи обучение",
-            "режим научить", "научи меня", "научить").any(normalized::contains)
+            "режим научить", "научи меня", "научи", "научить").any(normalized::contains)
         if (start) {
-            val trigger = text.replace(Regex("(?i)начать обучение|начинаем обучение|включи обучение|режим научить|научи меня|научить"), "")
+            val trigger = text.replace(Regex("(?i)начать обучение|начинаем обучение|включи обучение|режим научить|научи меня|научи|научить"), "")
                 .trim().ifBlank { "новое действие" }.take(100)
             scope.launch { startTrainingRecording(trigger) }
             return true
