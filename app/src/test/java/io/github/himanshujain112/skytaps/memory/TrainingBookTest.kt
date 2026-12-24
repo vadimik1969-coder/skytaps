@@ -53,7 +53,7 @@ class TrainingBookTest {
         val saved = book.finish()!!
         assertEquals("com.example.traty", saved.app)
         assertEquals(listOf("", "amount", ""), saved.steps.map { it.variable })
-        assertEquals(listOf("com.example.traty", "com.example.other"), saved.steps.map { it.app })
+        assertEquals(listOf("com.example.traty", "com.example.traty", "com.example.other"), saved.steps.map { it.app })
     }
 
     @Test fun cancelDiscardsIncompleteTraining() {
