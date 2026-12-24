@@ -1548,6 +1548,37 @@ class PhoneService : AccessibilityService() {
 
     internal class ChangedTarget(val screen: Screen) : Exception()
 
+    /**
+     * Text entry often leaves Android's IME covering the controls needed for the next action.
+     * Dismiss it through the system navigation action only when Accessibility reports an
+     * actual input-method window. Never tap keyboard suggestions or guessed blank coordinates.
+     */
+    private suspend fun dismissInputMethodAfterTyping(checkTurn: () -> Unit) {
+        delay(220)
+        checkTurn()
+        if (!isInputMethodVisible()) {
+            voiceTrace("ime already hidden after text entry")
+            return
+        }
+        voiceTrace("ime visible after text entry; dismissing once with Android Back")
+        FrameHub.markInput()
+        if (!performGlobalAction(GLOBAL_ACTION_BACK))
+            throw UserNotice("Couldn’t close the keyboard safely. The next action was stopped.")
+        val deadline = SystemClock.elapsedRealtime() + 1_800L
+        while (SystemClock.elapsedRealtime() < deadline) {
+            delay(80)
+            checkTurn()
+            if (!isInputMethodVisible()) {
+                delay(180)
+                checkTurn()
+                val refreshed = readScreen().view
+                voiceTrace("ime dismissed; app screen refreshed controls=${refreshed.items.size}")
+                return
+            }
+        }
+        throw UserNotice("The keyboard stayed open. I stopped without selecting a keyboard suggestion.")
+    }
+
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
         chatApproval.observe(before)
@@ -1658,6 +1689,7 @@ class PhoneService : AccessibilityService() {
                 throw UserNotice("No unique app named ${step.text}.")
             else -> perform(current.controls[resolved], step)
         }
+        if (step.kind == Kind.TYPE) dismissInputMethodAfterTyping(checkTurn)
         if (bounds != null) overlay.acted()
         overlay.busy("Checking the result…", ::stop)
         var after = current.view
