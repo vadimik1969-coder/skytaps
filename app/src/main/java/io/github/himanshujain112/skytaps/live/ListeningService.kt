@@ -253,7 +253,6 @@ class ListeningService : Service() {
         waitingForWake.value = true
         visualAllowed = false
         registerWakeScreenReceiver()
-        PhoneService.current.value?.listening("Ожидание фразы «Hi Bubble»")
         resumeWakeIfReady()
     }
 
@@ -733,7 +732,6 @@ class ListeningService : Service() {
             ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         }.onFailure { voiceTrace("wake standby foreground update failed " + it.javaClass.simpleName) }
         registerWakeScreenReceiver()
-        PhoneService.current.value?.listening("Ожидание фразы «Hi Bubble»")
         resumeWakeIfReady()
     }
 
