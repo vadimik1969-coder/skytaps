@@ -125,6 +125,28 @@ class GeminiLiveTest {
         assertEquals(complete to true, events.heard.receive())
     }
 
+    @Test fun terminalPhoneFailureCancelsQueuedSiblingActions() = session {
+        events.action = { args ->
+            if (args.getString("action") == "fail") {
+                """{"stopped":true,"error":"Task stopped."}"""
+            } else {
+                args.getString("action")
+            }
+        }
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"failed","name":"phone","args":{"action":"fail"}},
+            {"id":"queued-1","name":"phone","args":{"action":"must-not-run-1"}},
+            {"id":"queued-2","name":"phone","args":{"action":"must-not-run-2"}}
+        ]}}""")
+        assertEquals("fail", events.actions.receive())
+        val result = socket.result()
+        assertEquals("failed", result.getString("id"))
+        assertTrue(JSONObject(result.getJSONObject("response").getString("result")).getBoolean("stopped"))
+        delay(100)
+        assertTrue("queued sibling actions must be cancelled after a terminal phone failure",
+            events.actions.tryReceive().isFailure)
+    }
+
     @Test fun newUserSpeechCancelsQueuedPhoneActionsFromThePreviousTurn() = session {
         val cancelled = CompletableDeferred<Unit>()
         events.action = { args ->

@@ -232,7 +232,10 @@ class PhoneService : AccessibilityService() {
         // Bind the lesson to the first real app action, not to the launcher or keyboard
         // that happened to be in the foreground when the user spoke the training command.
         val started = (application as Skytaps).memory.beginTraining(trigger, "")
-        if (started) trainingGate.start()
+        if (started) {
+            trainingGate.start()
+            voiceTrace("training started")
+        }
         result(if (started) "Обучение началось. Показывай действия и объясняй их голосом. Скажи «обучение закончено», когда закончишь."
             else "Не удалось начать обучение. Проверь, что память SkyTaps включена.")
     }
@@ -244,7 +247,9 @@ class PhoneService : AccessibilityService() {
     private suspend fun finishTrainingRecording() {
         if (!trainingGate.stop()) return
         val sessionWasLive = live
+        val pendingWrites = trainingWrites.size
         val workflow = saveTrainingRecording()
+        voiceTrace("training finished steps=${workflow?.steps?.size ?: 0} pendingWrites=$pendingWrites")
         if (!sessionWasLive || live) {
             result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
                 else "Обучение сохранено: ${workflow.steps.size} действий. Теперь можешь вызывать его обычной командой.")
@@ -293,6 +298,9 @@ class PhoneService : AccessibilityService() {
         val action = if (editable || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) "focus" else "click"
         val viewId = node.viewIdResourceName.orEmpty()
         // Copy only the semantic selector now; AccessibilityEvent nodes may be recycled after callback.
+        // Completed Job handles are not useful after the write finishes. Prune them while
+        // training is active so a long lesson cannot retain an ever-growing list of jobs.
+        trainingWrites.removeAll { it.isCompleted }
         trainingWrites += scope.launch {
             (application as Skytaps).memory.recordTrainingControl(app, action, viewId, label, role)
         }

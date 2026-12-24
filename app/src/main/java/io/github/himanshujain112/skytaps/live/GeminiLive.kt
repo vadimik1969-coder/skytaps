@@ -212,8 +212,9 @@ internal class GeminiLive(
         }
 
         /** Cancel actions from an earlier user turn without ending the live connection. */
-        private fun cancelPendingCalls() {
-            calls.values.toList().filter { it.isActive }.forEach { it.cancel() }
+        private fun cancelPendingCalls(exceptId: String? = null) {
+            calls.entries.filter { (id, job) -> id != exceptId && job.isActive }
+                .map { it.value }.forEach { it.cancel() }
         }
 
         fun accept(message: JSONObject) {
@@ -346,6 +347,15 @@ internal class GeminiLive(
                         try {
                             val result = if (name == MemoryTool.NAME) events.memory(args) else events.phone(args)
                             response.put("result", result.toJSONObjectOrNull() ?: result)
+                            // PhoneService marks a failed/stopped task as terminal. Cancel sibling
+                            // calls from the same Gemini batch instead of letting them drain through
+                            // phoneLock and hammer a controller whose turn has already been reset.
+                            if (name == PhoneTool.NAME && result is String && runCatching {
+                                    val outcome = JSONObject(result)
+                                    outcome.optBoolean("stopped") || outcome.has("error")
+                                }.getOrDefault(false)) {
+                                cancelPendingCalls(exceptId = id)
+                            }
                         } catch (_: Exception) {
                             ensureActive()
                             response.put("error", "Phone action failed.")

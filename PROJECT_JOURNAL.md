@@ -289,3 +289,10 @@
 - Added explicit privacy-safe microphone diagnostics recording the selected AudioRecord source and whether Android reports AEC available and enabled. This distinguishes an unavailable/failed echo canceller from a working one before changing audio routing or sacrificing barge-in.
 - Fixed a deterministic classifier defect: multiword Russian questions without a trailing question mark were treated as phone-action requests by the generic non-English fallback. Added Russian question prefixes and regression tests while preserving imperative requests such as Открой Viber, Добавь трату сахар 38 and polite action phrasing such as Можешь открыть Viber?
 - CI and runtime verification for this change are pending. No APK delivered; no signed release.
+
+
+## 2026-12-24 — stop cascading queued phone actions and training queue audit
+- The latest trace shows many tool tap active=false / tool tap_point active=false events continuing after tool stopped UserNotice. Root cause: GeminiLive serializes calls through phoneLock, but a terminal stopped/error result from PhoneService did not cancel sibling calls already queued in the same Gemini tool batch. Those calls then drained one by one against a controller whose turn had already been reset, creating noise and extra work that could poison subsequent interaction.
+- GeminiLive now cancels queued sibling phone calls as soon as a phone tool returns a structured terminal error/stopped result, while preserving the current call response. Added regression test terminalPhoneFailureCancelsQueuedSiblingActions.
+- Training recorder audit: captured control writes were retained in trainingWrites even after their jobs completed. Prune completed handles during capture and record aggregate start/finish diagnostics (step count and pending write count), without storing typed content. This bounds retained job references during long training sessions.
+- CI/runtime verification pending. No APK delivered; no signed release.
