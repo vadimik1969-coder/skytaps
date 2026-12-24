@@ -29,7 +29,7 @@ internal object WakePhrase {
 internal suspend fun awaitWakePhrase(modelFolder: File, pcm: Flow<ByteArray>) {
     LibVosk.vosk_set_log_level(-2)
     Model(modelFolder.path).use { model ->
-        Recognizer(model, SAMPLE_RATE.toFloat(), WakePhrase.grammar).use { decoder ->
+        Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
             decoder.setEndpointerDelays(5f, 0.36f, 18f)
             pcm.first { block ->
                 decoder.acceptWaveForm(block, block.size) && WakePhrase.matchesResult(decoder.result)
