@@ -973,9 +973,29 @@ class PhoneService : AccessibilityService() {
             listening(text.trim().takeLast(500))
     }
 
+    /** Diagnostic snapshots intentionally omit visible text and typed values. */
+    private fun traceScreen(stage: String, screen: Screen) {
+        val controls = screen.items.withIndex()
+            .filter { it.value.clickable || it.value.editable || it.value.scrollable }
+            .take(24)
+            .joinToString(";") { (index, item) ->
+                val role = item.role.replace(Regex("[^A-Za-z0-9 _-]"), "").take(24).ifBlank { "control" }
+                val id = item.viewId.substringAfterLast('/').take(48)
+                index.toString() + ":" + role + ":" +
+                    (if (item.clickable) "tap" else "") + (if (item.editable) " edit" else "") +
+                    (if (item.scrollable) " scroll" else "") + ":id=" + id + ":box=" + item.bounds + ":state=" + item.state
+            }
+        voiceTrace("screen $stage app=${screen.app} window=${screen.window} total=${screen.items.size} tappable=${screen.items.count { it.clickable }} editable=${screen.items.count { it.editable }} scrollable=${screen.items.count { it.scrollable }} controls=[$controls]")
+    }
+
+    private fun traceStep(stage: String, screen: Screen, step: Step) {
+        val item = screen.items.getOrNull(step.target)
+        val id = item?.viewId?.substringAfterLast('/')?.take(48).orEmpty()
+        voiceTrace("action $stage kind=${step.kind} app=${screen.app} window=${screen.window} target=${step.target} role=${item?.role.orEmpty()} id=$id box=${item?.bounds.orEmpty()} clickable=${item?.clickable ?: false} editable=${item?.editable ?: false} enabled=${item?.enabled ?: false} state=${item?.state.orEmpty()} typedLength=${if (step.kind == Kind.TYPE || step.kind == Kind.SEARCH) step.text.length else 0}")
+    }
     suspend fun tool(arguments: JSONObject): String {
         val action = arguments.optString("action").takeIf { it in PhoneTool.actions }
-        voiceTrace("tool ${action ?: "unknown"} active=${turn.active}")
+        voiceTrace("tool received action=${action ?: "unknown"} active=${turn.active} epoch=${turn.epoch} revision=${arguments.opt("revision") ?: "none"}")
         // A fast tool call can arrive just before the corresponding input transcript.
         // It must still have a spoken turn before receiving any controls.
         if ((!turn.active || !nextUtterance) && !touched && action in setOf("observe", "launch", "back", "home",
@@ -1097,7 +1117,10 @@ class PhoneService : AccessibilityService() {
                     return@withLock turn.finish(JSONObject().put("completed", true).put("result", outcome).toString(), epoch, requested.kind)
                 }
                 val screen = readScreen().view
-                if (action == "observe") return@withLock turn.observe(screen, epoch, conversation.history(screen.app))
+                if (action == "observe") {
+                    traceScreen("observe", screen)
+                    return@withLock turn.observe(screen, epoch, conversation.history(screen.app))
+                }
                 if (action == "tap_point" || action == "long_press_point") {
                     turn.consumePoint(arguments, screen, epoch)
                     if (!planner.images.value)
@@ -1141,12 +1164,12 @@ class PhoneService : AccessibilityService() {
                 }
                 val step = turn.initialNavigation(arguments, screen, epoch) ?: run {
                     if (turn.requiresObservation(arguments, screen)) {
-                        voiceTrace("tool needs current controls")
+                        voiceTrace("tool needs current controls reason=${turn.refreshReason(arguments, screen)} app=${screen.app} window=${screen.window} revision=${arguments.opt("revision") ?: "none"}")
                         return@withLock turn.refresh(screen, epoch, conversation.history(screen.app))
                     }
                     turn.consume(arguments, screen)
                 }
-                voiceTrace("tool validated ${step.kind}")
+                traceStep("validated", screen, step)
                 val after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
@@ -1154,6 +1177,16 @@ class PhoneService : AccessibilityService() {
                 } catch (changed: ChangedTarget) {
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                }
+                traceStep("performed", screen, step)
+                traceScreen("after-${step.kind.name.lowercase()}", after)
+                if (step.kind == Kind.TYPE) {
+                    val matched = after.items.any { it.editable && it.fieldValue == step.text }
+                    voiceTrace("action verification kind=TYPE fieldMatched=$matched typedLength=${step.text.length} editableAfter=${after.items.count { it.editable }}")
+                } else if (step.kind == Kind.TAP) {
+                    val priorId = screen.items.getOrNull(step.target)?.viewId.orEmpty()
+                    val stillVisible = priorId.isNotBlank() && after.items.any { it.viewId == priorId }
+                    voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=${screen.window != after.window} appChanged=${screen.app != after.app}")
                 }
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
                 if (step.kind == Kind.TAP) conversation.picked(screen, step.target, after)
@@ -1206,10 +1239,17 @@ class PhoneService : AccessibilityService() {
                 if (epoch == turn.epoch) turn.finish(approvalResult(needed).toString(), epoch) else
                     JSONObject().put("stopped", true).put("error", "Task stopped.").toString()
             } catch (cancelled: CancellationException) {
+                voiceTrace("tool cancelled exception=${cancelled.javaClass.simpleName} epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active} live=$live")
                 if (live && epoch == turn.epoch && !confirmingPhoto) interruptTools()
                 throw cancelled
             } catch (e: Exception) {
-                voiceTrace("tool stopped ${e.javaClass.simpleName}")
+                val failureKind = when (e) {
+                    is UserNotice -> "user_notice"
+                    is TimeoutCancellationException -> "timeout"
+                    is ChangedTarget -> "changed_target"
+                    else -> "exception"
+                }
+                voiceTrace("tool stopped type=${e.javaClass.simpleName} reason=$failureKind epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
                 val reason = (e as? UserNotice)?.message ?: "Couldn't safely perform that action."
                 if (epoch == turn.epoch) {
                     interruptTools()
