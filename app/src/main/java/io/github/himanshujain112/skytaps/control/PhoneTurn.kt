@@ -131,6 +131,14 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return last != screen || arguments.index("revision") != revision
     }
 
+    fun refreshReason(arguments: JSONObject, screen: Screen): String {
+        val last = snapshot ?: return "missing_snapshot"
+        if (screen.app != last.app) return "app_changed"
+        if (screen.window != last.window) return "window_changed"
+        if (last != screen) return "controls_changed"
+        if (arguments.index("revision") != revision) return "revision_mismatch"
+        return "unknown"
+    }
     fun refresh(screen: Screen, expected: Int, history: List<String> = emptyList()): String {
         if (++refreshes > 3) throw UserNotice("The screen is still changing. Try again when it settles.")
         return JSONObject(observe(screen, expected, history))
