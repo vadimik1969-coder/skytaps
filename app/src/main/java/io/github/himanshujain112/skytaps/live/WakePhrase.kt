@@ -12,9 +12,9 @@ import java.io.File
 internal object WakePhrase {
     fun matches(text: String): Boolean {
         val words = text.lowercase(java.util.Locale.ROOT)
-            .replace(Regex("[^а-яёa-z0-9 ]"), " ")
+            .replace(Regex("[^a-z0-9 ]"), " ")
             .trim().split(Regex("\\s+"))
-        return words == listOf("привет", "бабл")
+        return words == listOf("hi", "bubble") || words == listOf("high", "bubble")
     }
 
     /** Only a finalized Vosk result can wake the assistant. */
