@@ -64,7 +64,13 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         }
         if (action.isNotBlank()) pendingAction = action
         if (variable.isNotBlank()) {
-            pendingVariable = variable
+            val lastField = captured.lastIndex.takeIf { it >= 0 && captured[it].action == "type" && captured[it].variable.isBlank() }
+            if (lastField != null) {
+                captured[lastField] = captured[lastField].copy(variable = variable)
+                pendingVariable = ""
+            } else {
+                pendingVariable = variable
+            }
             pendingAction = "type"
         }
         return when {
@@ -79,7 +85,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         if (!isRecording || !validApp(app) || captured.size >= MAX_STEPS) return false
         if (activeApp.isBlank()) activeApp = app
         val kind = when {
-            action == "focus" && pendingAction == "type" -> "type"
+            action == "focus" -> "type"
             action == "click" && pendingAction == "type" -> return false
             action == "click" && pendingAction in setOf("tap", "submit") -> pendingAction
             action == "click" -> "tap"
