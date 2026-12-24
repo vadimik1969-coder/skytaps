@@ -109,7 +109,7 @@ internal object FrameHub {
         val images = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         media.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                voiceTrace("screen projection stopped by Android")
+                context.voiceTrace("screen projection stopped by Android")
                 stop()
             }
         }, handler)
