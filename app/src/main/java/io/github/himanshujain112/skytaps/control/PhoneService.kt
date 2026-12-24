@@ -153,7 +153,8 @@ class PhoneService : AccessibilityService() {
     private var voiceApproval: VoiceApproval? = null
     private var approvedStep: VoiceApproval? = null
     private var spokeSinceQuestion = false
-    @Volatile private var trainingRecording = false
+    private val trainingGate = TrainingRecorderGate()
+    private val trainingRecording get() = trainingGate.isActive
     private val trainingWrites = mutableListOf<Job>()
     internal var visualPlanning = false
         private set
@@ -227,18 +228,33 @@ class PhoneService : AccessibilityService() {
         // Bind the lesson to the first real app action, not to the launcher or keyboard
         // that happened to be in the foreground when the user spoke the training command.
         val started = (application as Skytaps).memory.beginTraining(trigger, "")
-        trainingRecording = started
+        if (started) trainingGate.start()
         result(if (started) "Обучение началось. Показывай действия и объясняй их голосом. Скажи «обучение закончено», когда закончишь."
             else "Не удалось начать обучение. Проверь, что память SkyTaps включена.")
     }
 
     private suspend fun finishTrainingRecording() {
-        trainingRecording = false
-        trainingWrites.toList().joinAll()
-        trainingWrites.clear()
-        val workflow = (application as Skytaps).memory.finishTraining()
+        if (!trainingGate.stop()) return
+        val workflow = saveTrainingRecording()
         result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
             else "Обучение сохранено: ${workflow.steps.size} действий. Теперь можешь вызывать его обычной командой.")
+    }
+
+    private suspend fun saveTrainingRecording(): io.github.himanshujain112.skytaps.memory.TrainingBook.Workflow? {
+        trainingWrites.toList().joinAll()
+        trainingWrites.clear()
+        return (application as Skytaps).memory.finishTraining()
+    }
+
+    /** A live disconnect must not leave narration interception enabled for the next session. */
+    private fun finalizeTrainingOnDisconnect() {
+        if (!trainingGate.stop()) return
+        val writes = trainingWrites.toList()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            writes.joinAll()
+            trainingWrites.clear()
+            (application as Skytaps).memory.finishTraining()
+        }
     }
 
     private fun captureTrainingEvent(event: AccessibilityEvent) {
@@ -394,6 +410,7 @@ class PhoneService : AccessibilityService() {
         apps?.cancel()
         apps = null
         interruptTools()
+        finalizeTrainingOnDisconnect()
         touched = false
         clearMessage?.cancel()
         task?.cancel()
