@@ -175,6 +175,9 @@ internal class FloatingControls(
         this.done = done
     }
 
+    /** Caption-free red state used when the local wake phrase is heard without internet. */
+    fun offline() = display(null, Mood.OFFLINE) {}
+
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
         row.removeCallbacks(collapse)
         done = null
@@ -189,7 +192,10 @@ internal class FloatingControls(
             bubble.addView(scroll)
             bubble.addView(menu, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        if (captions() || mood == Mood.RESTING) {
+        if (mood == Mood.OFFLINE) {
+            label.text = ""
+            scroll.visibility = View.GONE
+        } else if (captions() || mood == Mood.RESTING) {
             label.text = message
             scroll.visibility = View.VISIBLE
         } else {
