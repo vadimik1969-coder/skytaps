@@ -4,19 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WakePhraseTest {
-    @Test fun recognizesOnlyTheChosenRussianPhrase() {
-        assertTrue(WakePhrase.matches("Привет Бабл"))
-        assertTrue(WakePhrase.matches("привет, бабл!"))
-        assertFalse(WakePhrase.matches("привет"))
-        assertFalse(WakePhrase.matches("бабл привет"))
-        assertFalse(WakePhrase.matches("привет бабл открой траты"))
-        assertFalse(WakePhrase.matches("привет, бабушка"))
+    @Test fun recognizesOnlyTheChosenEnglishPhrase() {
+        assertTrue(WakePhrase.matches("Hi Bubble"))
+        assertTrue(WakePhrase.matches("hi, bubble!"))
+        assertTrue(WakePhrase.matches("high bubble"))
+        assertFalse(WakePhrase.matches("hi"))
+        assertFalse(WakePhrase.matches("bubble hi"))
+        assertFalse(WakePhrase.matches("hi bubble open expenses"))
+        assertFalse(WakePhrase.matches("hey, bubbles"))
     }
 
     @Test fun acceptsOnlyFinalVoskResultWithExactPhrase() {
-        assertTrue(WakePhrase.matchesResult("""{"text":"привет бабл"}"""))
-        assertFalse(WakePhrase.matchesResult("""{"text":"привет бабл открой часы"}"""))
-        assertFalse(WakePhrase.matchesResult("""{"partial":"привет бабл"}"""))
+        assertTrue(WakePhrase.matchesResult("""{"text":"hi bubble"}"""))
+        assertFalse(WakePhrase.matchesResult("""{"text":"hi bubble open clock"}"""))
+        assertFalse(WakePhrase.matchesResult("""{"partial":"hi bubble"}"""))
         assertFalse(WakePhrase.matchesResult("not json"))
     }
 }
