@@ -98,8 +98,18 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
         val safeRole = role.trim().take(40).filterNot(Char::isISOControl)
         if (safeId.isBlank() && safeLabel.isBlank()) return false
         val variable = if (kind == "type") pendingVariable else ""
-        // A field is recorded as a variable slot, never with the text typed into it.
-        captured.add(Step(app, kind, safeId, safeLabel, safeRole, variable))
+        // A click and focus callback can describe the same field; keep one semantic field step.
+        val previous = captured.lastOrNull()
+        if (kind == "type" && previous?.action == "type" && previous.app == app &&
+            previous.viewId == safeId && previous.label == safeLabel) {
+            captured[captured.lastIndex] = previous.copy(
+                variable = variable.ifBlank { previous.variable },
+                role = safeRole.ifBlank { previous.role }
+            )
+        } else {
+            // A field is recorded as a variable slot, never with the text typed into it.
+            captured.add(Step(app, kind, safeId, safeLabel, safeRole, variable))
+        }
         pendingAction = ""
         pendingVariable = ""
         return true
