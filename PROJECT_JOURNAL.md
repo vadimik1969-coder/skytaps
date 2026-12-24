@@ -318,3 +318,13 @@
 - Added exact phrase and finalized-result tests. The custom phrase is decoded without a constrained grammar because "Бабл" may be out of vocabulary in the Russian model.
 - Important implementation detail: keep the microphone foreground service alive during the standby-to-Gemini handoff; do not drop foreground status while the app is backgrounded.
 - CI is still pending on the latest branch commit; no APK is approved or offered until unit tests, lint and debug assembly pass and the handoff is reviewed on-device.
+
+## 2026-12-24 — Hi Bubble wake flow and screen-state lifecycle
+
+- User confirmed the target flow: say `Hi Bubble` to start Gemini; say `Отключись` to end the Gemini conversation, hide Nimbus and return to local hotword standby without reopening the app or pressing a button.
+- Screen-off behavior: pause local AudioRecord capture while keeping the already-started microphone foreground service alive; resume local recognition on screen-on/unlock. The service should not continuously sample audio while the screen is off.
+- Replaced the wake detector's Russian Vosk model with the existing small English Vosk model, and changed the exact finalized-result matcher to `hi bubble` (plus the common Vosk transcription `high bubble`). The normal conversation language remains independently configured; Russian Gemini commands are unchanged.
+- The Home wake control now downloads the English model for this test build if it is missing. The model remains a separate download for now; bundling it in the final APK is deferred until the release packaging stage, as agreed.
+- Updated the foreground notification to identify `Hi Bubble` and provide a full-stop action. Changed the ListeningService task behavior so dismissing the app's recent-task card does not intentionally stop the enabled standby service.
+- Implemented the Gemini farewell handoff to clear the live session/Nimbus state, renew the service coroutine scope, retain foreground status, and return to hotword standby.
+- This is code-level implementation only. CI compile/tests/lint/debug APK and Redmi Note 9 acceptance are pending. In particular, confirm offline recognition after the English model is installed, that screen-off pauses the mic without stopping standby, that unlock resumes it, and that `Отключись` returns to standby. No signed release and no merge to the integration branch.
