@@ -1169,6 +1169,20 @@ class PhoneService : AccessibilityService() {
                     }
                     turn.consume(arguments, screen)
                 }
+                val targetLabel = screen.items.getOrNull(step.target)?.label.orEmpty()
+                val normalizedTarget = canonical(targetLabel)
+                val deleteControl = step.kind == Kind.CUSTOM_ACTION &&
+                    canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") } ||
+                    listOf("удалить запись", "delete record", "delete transaction", "удалить", "delete")
+                        .any(normalizedTarget::contains)
+                val recordRequest = listOf("трат", "расход", "приход", "доход", "запис", "операц",
+                    "платеж", "transaction", "expense", "income", "record")
+                    .any(canonical(launchSpeech)::contains) ||
+                    normalizedTarget.contains("удалить запись") || normalizedTarget.contains("delete record")
+                if (deleteControl && recordRequest &&
+                    !screen.matchesRequestedRecord(step.target, launchSpeech)) {
+                    throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
+                }
                 traceStep("validated", screen, step)
                 val after = try {
                     withTimeoutOrNull(75_000) {
