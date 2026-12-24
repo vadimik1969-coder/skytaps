@@ -40,10 +40,13 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveState
 internal fun Home(
     connection: Connection,
     phase: SkydiveState.Phase,
+    wakeActive: Boolean,
+    wakeModelReady: Boolean,
     settings: () -> Unit,
     start: () -> Unit,
     command: (Boolean) -> Unit,
     showControls: () -> Unit,
+    wake: () -> Unit,
     github: (String) -> Unit
 ) {
     val skydive = connection.mode == Mode.SKYDIVE
@@ -64,7 +67,7 @@ internal fun Home(
         val tight = maxHeight < 315.dp || (maxHeight < 560.dp && largeText)
         val inset = if (maxWidth < 350.dp || horizontal) 16.dp else 24.dp
         val greeting = @Composable { Greeting(live, connecting, ended, compact, tight) }
-        val actions = @Composable { StartActions(connection, enabled, active, tight, start) }
+        val actions = @Composable { StartActions(connection, enabled, active, tight, wakeActive, wakeModelReady, start, wake) }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(if (compact) 56.dp else 72.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +133,7 @@ private fun Greeting(live: Boolean, connecting: Boolean, error: SkydiveState.Pha
 }
 
 @Composable
-private fun StartActions(connection: Connection, enabled: Boolean, active: Boolean, tight: Boolean, start: () -> Unit) {
+private fun StartActions(connection: Connection, enabled: Boolean, active: Boolean, tight: Boolean, wakeActive: Boolean, wakeModelReady: Boolean, start: () -> Unit, wake: () -> Unit) {
     val shape = RoundedCornerShape(21.dp)
     val label = when {
         active -> if (tight) "Вернуться" else "Вернуться к сеансу"
@@ -156,6 +159,15 @@ private fun StartActions(connection: Connection, enabled: Boolean, active: Boole
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (connection.mode != Mode.SKYDIVE) {
+            TextButton(onClick = wake, enabled = enabled && connection.provider == Provider.GEMINI, modifier = Modifier.fillMaxWidth()) {
+                Text(when {
+                    wakeActive -> "Отключить ожидание «Привет, Бабл»"
+                    !wakeModelReady -> "Загрузить модель для «Привет, Бабл»"
+                    else -> "Включить фразу «Привет, Бабл»"
+                }, color = if (enabled && connection.provider == Provider.GEMINI) Purple else Subtle, textAlign = TextAlign.Center)
+            }
+        }
         Surface(shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = .85f)) {
             ModeSelector(connection, home = true)
         }
