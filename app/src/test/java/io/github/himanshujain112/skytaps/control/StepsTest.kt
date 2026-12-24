@@ -83,6 +83,7 @@ class StepsTest {
             Item("25", false, false, false, "80 30 100 50", "amount2", row = 2)
         ))
         assertTrue(rows.matchesRequestedRecord(0, "удали трату сахар 85"))
+        assertTrue(rows.matchesRequestedRecord(0, "удали расход на сахар за 85 рублей"))
         assertFalse(rows.matchesRequestedRecord(3, "удали трату сахар 85"))
         assertFalse(rows.matchesRequestedRecord(0, "удали эту запись"))
         val selfDescribing = screen.copy(items = listOf(
