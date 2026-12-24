@@ -246,11 +246,11 @@ class PhoneService : AccessibilityService() {
             (node.contentDescription?.toString() ?: node.text?.toString()).orEmpty()
         }
         val role = if (editable) "text field" else node.className?.toString()?.substringAfterLast('.')?.take(40).orEmpty()
-        val action = if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) "focus" else "click"
+        val action = if (editable || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) "focus" else "click"
+        val viewId = node.viewIdResourceName.orEmpty()
+        // Copy only the semantic selector now; AccessibilityEvent nodes may be recycled after callback.
         scope.launch {
-            (application as Skytaps).memory.recordTrainingControl(
-                app, action, node.viewIdResourceName.orEmpty(), label, role
-            )
+            (application as Skytaps).memory.recordTrainingControl(app, action, viewId, label, role)
         }
     }
 
