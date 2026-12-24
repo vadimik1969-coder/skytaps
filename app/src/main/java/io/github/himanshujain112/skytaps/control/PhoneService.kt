@@ -150,6 +150,7 @@ class PhoneService : AccessibilityService() {
     private var approvedStep: VoiceApproval? = null
     private var spokeSinceQuestion = false
     @Volatile private var trainingRecording = false
+    private val trainingWrites = mutableListOf<Job>()
     internal var visualPlanning = false
         private set
     /** The request the Custom provider is working on, kept while it waits for a spoken answer. */
@@ -219,6 +220,8 @@ class PhoneService : AccessibilityService() {
 
     private suspend fun finishTrainingRecording() {
         trainingRecording = false
+        trainingWrites.toList().joinAll()
+        trainingWrites.clear()
         val workflow = (application as Skytaps).memory.finishTraining()
         result(if (workflow == null) "Обучение остановлено: последовательность действий не удалось сохранить."
             else "Обучение сохранено: ${workflow.steps.size} действий. Пока сценарий записан, но автоматическое воспроизведение ещё разрабатывается.")
@@ -249,7 +252,7 @@ class PhoneService : AccessibilityService() {
         val action = if (editable || event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) "focus" else "click"
         val viewId = node.viewIdResourceName.orEmpty()
         // Copy only the semantic selector now; AccessibilityEvent nodes may be recycled after callback.
-        scope.launch {
+        trainingWrites += scope.launch {
             (application as Skytaps).memory.recordTrainingControl(app, action, viewId, label, role)
         }
     }
