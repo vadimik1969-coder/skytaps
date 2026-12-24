@@ -25,6 +25,18 @@ class PhoneTurnTest {
     }
     private fun action(id: Int) = JSONObject().put("revision", id).put("action", "tap").put("target", 0)
 
+    @Test fun missingObservationIsRecoveredByReturningFreshControlsBeforeAnyAction() {
+        turn.begin()
+        val first = revision()
+        turn.consume(action(first), screen)
+        val next = action(first)
+        assertTrue(turn.requiresObservation(next, screen))
+        assertEquals("missing_snapshot", turn.refreshReason(next, screen))
+        val refreshed = JSONObject(turn.refresh(screen, turn.epoch))
+        assertTrue(refreshed.getInt("revision") > first)
+        assertEquals(Kind.TAP, turn.consume(action(refreshed.getInt("revision")), screen).kind)
+    }
+
     @Test fun observationsExposeControlRoleAndEnabledState() {
         val described = Screen("test.app", 1, listOf(
             Item("Save", false, false, false, "0 0 10 10", "save", role = "button"),
