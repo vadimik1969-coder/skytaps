@@ -207,12 +207,9 @@ class PhoneService : AccessibilityService() {
     }
 
     private suspend fun startTrainingRecording(trigger: String) {
-        val rootPackage = activePackage
-        val home = packageManager.resolveActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
-        )?.activityInfo?.packageName
-        val app = rootPackage.takeIf { it.isNotBlank() && it != home && it != packageName }.orEmpty()
-        val started = (application as Skytaps).memory.beginTraining(trigger, app)
+        // Bind the lesson to the first real app action, not to the launcher or keyboard
+        // that happened to be in the foreground when the user spoke the training command.
+        val started = (application as Skytaps).memory.beginTraining(trigger, "")
         trainingRecording = started
         result(if (started) "Обучение началось. Показывай действия и объясняй их голосом. Скажи «обучение закончено», когда закончишь."
             else "Не удалось начать обучение. Проверь, что память SkyTaps включена.")
