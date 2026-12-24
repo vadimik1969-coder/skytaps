@@ -410,6 +410,11 @@ class ListeningService : Service() {
                 if (event.text.isNotBlank() && buffered.isNotEmpty()) schedule(phone, 1200)
             }
             is VoiceTurns.Event.Command -> {
+                if (phone.acceptTrainingSpeech(event.text)) {
+                    submit?.cancel()
+                    buffered = ""
+                    return
+                }
                 voiceTrace("local final")
                 buffered = listOf(buffered, event.text).filter { it.isNotBlank() }.joinToString(" ")
                 if (buffered.length > 600) {
