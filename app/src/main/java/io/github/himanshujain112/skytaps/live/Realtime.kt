@@ -50,7 +50,7 @@ internal object MemoryTool {
             .put("action", field("string", "One memory operation").put("enum", JSONArray(actions)))
             .put("text", field("string", "The fact to remember, or words to recall or forget."))
         return JSONObject().put("type", "object").put("properties", fields)
-            .put("required", JSONArray(listOf("action", "revision"))).put("additionalProperties", false)
+            .put("required", JSONArray(listOf("action"))).put("additionalProperties", false)
     }
 }
 
@@ -191,6 +191,6 @@ internal object PhoneTool {
             .put("text", field("string", "App name for launch, text for type, query for search, label/top/bottom/footer for scroll_until, the action name for custom_action, the moment for watch."))
             .put("sensitive", field("boolean", "True for any action needing confirmation."))
         return JSONObject().put("type", "object").put("properties", fields)
-            .put("required", JSONArray(listOf("action"))).put("additionalProperties", false)
+            .put("required", JSONArray(listOf("action", "revision"))).put("additionalProperties", false)
     }
 }
