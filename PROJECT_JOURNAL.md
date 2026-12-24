@@ -296,3 +296,12 @@
 - GeminiLive now cancels queued sibling phone calls as soon as a phone tool returns a structured terminal error/stopped result, while preserving the current call response. Added regression test terminalPhoneFailureCancelsQueuedSiblingActions.
 - Training recorder audit: captured control writes were retained in trainingWrites even after their jobs completed. Prune completed handles during capture and record aggregate start/finish diagnostics (step count and pending write count), without storing typed content. This bounds retained job references during long training sessions.
 - CI/runtime verification pending. No APK delivered; no signed release.
+
+## 2026-12-24 — Russian action phrasing and bounded Gemini context
+
+- Fixed polite Russian action classification (for example, "Можешь открыть Viber?" and "Не мог бы ты открыть Viber?") while retaining a negative test for ordinary Russian questions.
+- Confirmed that the previous `take(14_000)` applied to the entire assembled instruction string and could discard the most recent conversation tail.
+- Changed learned-workflow prompt generation to a character budget and complete workflow blocks, selecting recent workflows first instead of allowing an unbounded prompt.
+- Added configurable memory/training prompt limits and reserved instruction space for the most recent conversation turns before assembling the final Gemini prompt.
+- Added a regression test that checks bounded learned-workflow output and retention of the newest complete workflow.
+- CI status: validation pending on the latest diagnostic branch commit; no APK is approved until unit tests, lint, and debug assembly all pass.
