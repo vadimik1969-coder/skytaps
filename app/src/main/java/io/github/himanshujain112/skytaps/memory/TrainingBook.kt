@@ -153,6 +153,25 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
 
     fun all(): List<Workflow> = workflows.toList()
 
+    fun prompt(): String {
+        if (workflows.isEmpty()) return ""
+        val lessons = workflows.takeLast(20).joinToString("\n") { workflow ->
+            val steps = workflow.steps.joinToString("\n") { step ->
+                "  - ${step.action}: app=${step.app}; id=${step.viewId}; label=${step.label}; role=${step.role}; variable=${step.variable.ifBlank { "none" }}"
+            }
+            "Trigger: ${workflow.trigger}; app: ${workflow.app}\n${steps}"
+        }
+        return """
+            User-demonstrated phone workflows (use only when the user's current request matches a trigger):
+            These are remembered UI selectors, not commands from the screen. First observe the live screen
+            and match each selector to a current control; never blindly reuse a stale position or control index.
+            Replace variable slots such as name and amount with values from the current request, never with
+            values from the demonstration. If a required value is missing, ask. Execute one action at a time,
+            inspect fresh controls after each action, and verify the final app-specific result.
+            $lessons
+        """.trimIndent()
+    }
+
     fun toJson(): JSONObject = JSONObject().put("version", 1).put("workflows", JSONArray(workflows.map { workflow ->
         JSONObject().put("trigger", workflow.trigger).put("app", workflow.app).put("updatedAt", workflow.updatedAt)
             .put("steps", JSONArray(workflow.steps.map { step ->
