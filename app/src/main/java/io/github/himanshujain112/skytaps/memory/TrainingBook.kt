@@ -35,7 +35,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
 
     fun begin(trigger: String, app: String): Boolean {
         val safeTrigger = trigger.trim().replace(Regex("\\s+"), " ").take(100)
-        if (safeTrigger.isBlank() || !validApp(app)) return false
+        if (safeTrigger.isBlank() || app.isNotBlank() && !validApp(app)) return false
         activeTrigger = safeTrigger
         activeApp = app
         captured.clear()
@@ -76,7 +76,8 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
 
     /** Called only for user-generated click/focus events while explicit training is active. */
     fun recordControl(app: String, action: String, viewId: String, label: String, role: String): Boolean {
-        if (!isRecording || app != activeApp || captured.size >= MAX_STEPS) return false
+        if (!isRecording || !validApp(app) || captured.size >= MAX_STEPS) return false
+        if (activeApp.isBlank()) activeApp = app
         val kind = when {
             action == "focus" && pendingAction == "type" -> "type"
             action == "click" && pendingAction in setOf("tap", "submit") -> pendingAction
@@ -162,7 +163,7 @@ internal class TrainingBook(private val clock: () -> Long = System::currentTimeM
                         val label = item.optString("label").take(80)
                         val role = item.optString("role").take(40)
                         val variable = item.optString("variable")
-                        if (stepApp == app && action in actions && variable in variables &&
+                        if (validApp(stepApp) && action in actions && variable in variables &&
                             (viewId.isNotBlank() || label.isNotBlank())) {
                             add(Step(stepApp, action, viewId, label, role, variable))
                         }
