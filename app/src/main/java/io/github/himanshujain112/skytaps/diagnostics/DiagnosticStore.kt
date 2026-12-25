@@ -37,8 +37,8 @@ internal class DiagnosticStore(context: Context) {
                 .asSequence()
                 .filter { it.isNotBlank() }
                 .mapNotNull(::decode)
-                .takeLast(MAX_EVENTS)
                 .toList()
+                .takeLast(MAX_EVENTS)
         }.getOrDefault(emptyList())
     }
 
@@ -60,15 +60,15 @@ internal class DiagnosticStore(context: Context) {
 
     private fun writeEvents(events: List<DiagnosticEvent>) {
         directory.mkdirs()
-        val lines = events.takeLast(MAX_EVENTS).map(::encode)
-        var output = lines.joinToString(separator = "\n", postfix = if (lines.isEmpty()) "" else "\n")
-        while (output.toByteArray(Charsets.UTF_8).size > MAX_FILE_BYTES && lines.isNotEmpty()) {
-            val reduced = lines.drop(1)
-            output = reduced.joinToString(separator = "\n", postfix = if (reduced.isEmpty()) "" else "\n")
-            if (reduced.isEmpty()) break
-            // The next write is already bounded by the maximum event count.
-            if (output.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) break
-            return writeEvents(reduced.mapNotNull(::decode))
+        var bounded = events.takeLast(MAX_EVENTS)
+        var output: String
+        while (true) {
+            output = bounded.joinToString(
+                separator = "\n",
+                postfix = if (bounded.isEmpty()) "" else "\n"
+            )
+            if (output.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES || bounded.size <= 1) break
+            bounded = bounded.drop(1)
         }
 
         val temporary = File(directory, "events.jsonl.tmp")
