@@ -58,7 +58,7 @@ class GeminiLiveTest {
                 socket.request().url.toString())
             val setup = socket.sent.receive().getJSONObject("setup")
             assertFalse(setup.toString().contains("test-key"))
-            assertEquals("models/gemini-live-1", setup.getString("model"))
+            assertEquals("models/gemini-4-live", setup.getString("model"))
             assertEquals("AUDIO", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
             assertTrue(setup.has("inputAudioTranscription") && setup.has("outputAudioTranscription"))
             assertEquals(PhoneTool.instructions, setup.getJSONObject("systemInstruction")
