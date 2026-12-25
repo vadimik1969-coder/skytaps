@@ -74,7 +74,7 @@ fun AssistantSettings() {
             var vision by rememberSaveable(visionModel) { mutableStateOf(visionModel) }
             Text("Модели (необязательно)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             OutlinedTextField(live, { live = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Модель Live, например gemini-live-1") }, shape = RoundedCornerShape(14.dp))
+                label = { Text("Модель Live, например gemini-4-live") }, shape = RoundedCornerShape(14.dp))
             OutlinedTextField(vision, { vision = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
                 label = { Text("Модель управления телефоном") }, shape = RoundedCornerShape(14.dp))
             if (live != liveModel || vision != visionModel)
