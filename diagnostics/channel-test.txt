@@ -1,0 +1,3 @@
+SkyTaps diagnostic channel test.
+request_id=channel-test-001
+No personal data. No device commands.
