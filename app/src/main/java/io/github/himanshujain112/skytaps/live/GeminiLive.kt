@@ -442,7 +442,7 @@ internal class GeminiLive(
     }
 
     companion object {
-        const val DEFAULT_MODEL = "models/gemini-4-live"
+        const val DEFAULT_MODEL = "models/gemini-3.8-live"
         private const val ENDPOINT = "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         private const val KEY_ERROR = "Check your Gemini API key and access to Gemini Live."
