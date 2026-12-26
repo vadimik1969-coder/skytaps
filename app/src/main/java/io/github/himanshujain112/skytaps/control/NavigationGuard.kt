@@ -14,7 +14,7 @@ internal object NavigationGuard {
         "(?iu)(?:\\b(?:open|show|go to|navigate to|enter|tap|click|press)\\b.{0,50}\\b(?:menu|settings?|drawer|navigation|preferences)\\b|" +
             "\\b(?:menu|settings?|drawer|navigation|preferences)\\b.{0,50}\\b(?:open|show|go to|navigate|enter|tap|click|press)\\b|" +
             "(?:откро\\p{L}*|нажм\\p{L}*|покаж\\p{L}*|перейд\\p{L}*).{0,50}(?:меню|настройк\\p{L}*|панел\\p{L}*)|" +
-            "(?:меню|настройк\\p{L}*|панел\\p{L}*).{0,50}(?:откро\\p{L}*|покаж\\p{L}*|перейд\\p{L}*) )"
+            "(?:меню|настройк\p{L}*|панел\p{L}*).{0,50}(?:откро\p{L}*|покаж\p{L}*|перейд\p{L}*)|(?:назад|вернись|вернуться)|\\b(?:back|go back|back button)\\b)"
     )
 
     fun blocks(step: Step, screen: Screen, goal: String): Boolean {
