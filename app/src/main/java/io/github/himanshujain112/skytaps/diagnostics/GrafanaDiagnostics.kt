@@ -20,6 +20,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.time.Instant
@@ -101,7 +104,7 @@ internal object GrafanaOtlpExporter {
     private val client = OkHttpClient.Builder()
         .callTimeout(java.time.Duration.ofSeconds(20))
         .build()
-    private val jsonType = "application/json".toMediaType()
+    private val protobufType = "application/x-protobuf".toMediaType()
     private val random = SecureRandom()
 
     suspend fun upload(context: Context, events: List<DiagnosticEvent>): GrafanaUploadResult =
@@ -112,8 +115,8 @@ internal object GrafanaOtlpExporter {
             val version = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty().take(40)
             }.getOrDefault("unknown")
-            val traceId = randomHex(16)
-            val spanIds = events.map { randomHex(8) }
+            val traceId = randomBytes(16)
+            val spanIds = events.map { randomBytes(8) }
             val logs = logsPayload(events, version, traceId, spanIds)
             val traces = tracesPayload(events, version, traceId, spanIds)
             val logsStatus = post("/v1/logs", logs, token)
@@ -126,12 +129,12 @@ internal object GrafanaOtlpExporter {
 
     private fun readToken(context: Context): String? = GrafanaConfig.readEncryptedToken(context)
 
-    private fun post(path: String, payload: JSONObject, token: String): Int {
+    private fun post(path: String, payload: ByteArray, token: String): Int {
         val request = Request.Builder()
             .url(GrafanaConfig.OTLP_ENDPOINT.trimEnd('/') + path)
             .header("Authorization", Credentials.basic(GrafanaConfig.INSTANCE_ID, token))
             .header("User-Agent", "SkyTaps-Diagnostics/1")
-            .post(payload.toString().toRequestBody(jsonType))
+            .post(payload.toRequestBody(protobufType))
             .build()
         client.newCall(request).execute().use { response ->
             // Do not include response bodies: they may contain provider or account details.
@@ -139,78 +142,117 @@ internal object GrafanaOtlpExporter {
         }
     }
 
+    // Grafana Cloud OTLP gateway accepts OTLP/HTTP protobuf.
     private fun logsPayload(
-        events: List<DiagnosticEvent>, version: String, traceId: String, spanIds: List<String>
-    ): JSONObject {
-        val records = JSONArray()
-        events.forEachIndexed { index, event ->
-            val attributes = attributes(event)
-            records.put(JSONObject()
-                .put("timeUnixNano", event.timestamp.toEpochNanosString())
-                .put("severityNumber", 9)
-                .put("severityText", "INFO")
-                .put("body", JSONObject().put("stringValue", event.code.wireValue))
-                .put("attributes", attributes)
-                .put("traceId", traceId)
-                .put("spanId", spanIds[index]))
+        events: List<DiagnosticEvent>, version: String, traceId: ByteArray, spanIds: List<ByteArray>
+    ): ByteArray {
+        val logRecords = events.mapIndexed { index, event ->
+            message(
+                fixed64Field(1, event.timestamp.toEpochNanos()),
+                varintField(2, 9),
+                stringField(3, "INFO"),
+                bytesField(5, anyString(event.code.wireValue)),
+                bytesField(6, keyValue("event.category", event.code.category.wireValue)),
+                bytesField(6, keyValue("event.code", event.code.wireValue)),
+                *event.durationMs?.let { arrayOf(bytesField(6, keyValueInt("duration_ms", it))) }.orEmpty(),
+                *event.verified?.let { arrayOf(bytesField(6, keyValueBool("verified", it))) }.orEmpty(),
+                bytesField(9, traceId),
+                bytesField(10, spanIds[index])
+            )
         }
-        return JSONObject().put("resourceLogs", JSONArray().put(
-            JSONObject()
-                .put("resource", resource(version))
-                .put("scopeLogs", JSONArray().put(
-                    JSONObject().put("scope", JSONObject().put("name", "skytaps.diagnostics"))
-                        .put("logRecords", records)
-                ))
-        ))
+        val scopeLogs = message(
+            bytesField(1, scope("skytaps.diagnostics")),
+            *logRecords.map { bytesField(2, it) }.toTypedArray()
+        )
+        val resourceLogs = message(
+            bytesField(1, resource(version)),
+            bytesField(2, scopeLogs)
+        )
+        return message(bytesField(1, resourceLogs))
     }
 
     private fun tracesPayload(
-        events: List<DiagnosticEvent>, version: String, traceId: String, spanIds: List<String>
-    ): JSONObject {
-        val spans = JSONArray()
-        events.forEachIndexed { index, event ->
+        events: List<DiagnosticEvent>, version: String, traceId: ByteArray, spanIds: List<ByteArray>
+    ): ByteArray {
+        val spans = events.mapIndexed { index, event ->
             val start = event.timestamp.toEpochNanos()
             val duration = (event.durationMs ?: 1L).coerceAtLeast(1L) * 1_000_000L
-            spans.put(JSONObject()
-                .put("traceId", traceId)
-                .put("spanId", spanIds[index])
-                .put("name", event.code.wireValue)
-                .put("kind", 1)
-                .put("startTimeUnixNano", start.toString())
-                .put("endTimeUnixNano", (start + duration).toString())
-                .put("attributes", attributes(event)))
+            message(
+                bytesField(1, traceId),
+                bytesField(2, spanIds[index]),
+                stringField(5, event.code.wireValue),
+                varintField(6, 1),
+                fixed64Field(7, start),
+                fixed64Field(8, start + duration),
+                bytesField(9, keyValue("event.category", event.code.category.wireValue)),
+                bytesField(9, keyValue("event.code", event.code.wireValue)),
+                *event.durationMs?.let { arrayOf(bytesField(9, keyValueInt("duration_ms", it))) }.orEmpty(),
+                *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty()
+            )
         }
-        return JSONObject().put("resourceSpans", JSONArray().put(
-            JSONObject()
-                .put("resource", resource(version))
-                .put("scopeSpans", JSONArray().put(
-                    JSONObject().put("scope", JSONObject().put("name", "skytaps.diagnostics"))
-                        .put("spans", spans)
-                ))
-        ))
+        val scopeSpans = message(
+            bytesField(1, scope("skytaps.diagnostics")),
+            *spans.map { bytesField(2, it) }.toTypedArray()
+        )
+        val resourceSpans = message(
+            bytesField(1, resource(version)),
+            bytesField(2, scopeSpans)
+        )
+        return message(bytesField(1, resourceSpans))
     }
 
-    private fun resource(version: String) = JSONObject().put("attributes", JSONArray()
-        .put(attribute("service.name", "skytaps"))
-        .put(attribute("service.version", version))
-        .put(attribute("telemetry.sdk.name", "skytaps-android")))
+    private fun resource(version: String): ByteArray = message(
+        bytesField(1, keyValue("service.name", "skytaps")),
+        bytesField(1, keyValue("service.version", version)),
+        bytesField(1, keyValue("telemetry.sdk.name", "skytaps-android"))
+    )
 
-    private fun attributes(event: DiagnosticEvent): JSONArray {
-        val values = JSONArray()
-            .put(attribute("event.category", event.code.category.wireValue))
-            .put(attribute("event.code", event.code.wireValue))
-        event.durationMs?.let { values.put(JSONObject().put("key", "duration_ms")
-            .put("value", JSONObject().put("intValue", it.toString()))) }
-        event.verified?.let { values.put(JSONObject().put("key", "verified")
-            .put("value", JSONObject().put("boolValue", it))) }
-        return values
+    private fun scope(name: String): ByteArray = message(stringField(1, name))
+
+    private fun keyValue(key: String, value: String): ByteArray =
+        message(stringField(1, key), bytesField(2, anyString(value)))
+
+    private fun keyValueInt(key: String, value: Long): ByteArray =
+        message(stringField(1, key), bytesField(2, message(varintField(3, value))))
+
+    private fun keyValueBool(key: String, value: Boolean): ByteArray =
+        message(stringField(1, key), bytesField(2, message(varintField(2, if (value) 1 else 0))))
+
+    private fun anyString(value: String): ByteArray = message(stringField(1, value))
+
+    private fun message(vararg fields: ByteArray): ByteArray =
+        ByteArrayOutputStream().apply { fields.forEach { write(it) } }.toByteArray()
+
+    private fun stringField(number: Int, value: String): ByteArray =
+        bytesField(number, value.toByteArray(Charsets.UTF_8))
+
+    private fun bytesField(number: Int, value: ByteArray): ByteArray =
+        concat(varint((number shl 3 or 2).toLong()), varint(value.size.toLong()), value)
+
+    private fun varintField(number: Int, value: Long): ByteArray =
+        concat(varint((number shl 3).toLong()), varint(value))
+
+    private fun fixed64Field(number: Int, value: Long): ByteArray {
+        val bytes = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(value).array()
+        return concat(varint((number shl 3 or 1).toLong()), bytes)
     }
 
-    private fun attribute(key: String, value: String) =
-        JSONObject().put("key", key).put("value", JSONObject().put("stringValue", value))
+    private fun varint(input: Long): ByteArray {
+        var value = input
+        val output = ByteArrayOutputStream()
+        while (value and -128L != 0L) {
+            output.write(((value and 0x7fL) or 0x80L).toInt())
+            value = value ushr 7
+        }
+        output.write(value.toInt())
+        return output.toByteArray()
+    }
 
-    private fun randomHex(bytes: Int): String = ByteArray(bytes).also(random::nextBytes)
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun concat(vararg values: ByteArray): ByteArray =
+        ByteArrayOutputStream().apply { values.forEach { write(it) } }.toByteArray()
+
+    private fun randomBytes(size: Int): ByteArray = ByteArray(size).also(random::nextBytes)
+    private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
     private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
     private fun Instant.toEpochNanosString(): String = toEpochNanos().toString()
 }
