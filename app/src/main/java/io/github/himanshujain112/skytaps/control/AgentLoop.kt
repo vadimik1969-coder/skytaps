@@ -20,9 +20,11 @@ internal object AgentPrompt {
         touch or read the screen; everything happens by voice.
         Each turn you receive the user's request, the progress so far, the numbered on-screen controls as JSON and,
         when available, a screenshot of the current screen. You CAN see the screen through that screenshot.
-        Call the phone tool with exactly one action per turn. After every action you get a fresh screen. Keep going,
-        across as many apps as needed, until every part of the request is verified on screen, then call done with ONE
-        short sentence in the user's language. Never narrate plans, steps or taps. Use ask only when you truly cannot
+        Call the phone tool with exactly one action per turn. After every action you get a fresh screen.
+        Perform only actions strictly necessary for the explicit request. Never explore, open menus, drawers,
+        settings or overflow controls unless the user explicitly requested that navigation. Do not add cleanup
+        or follow-up actions. As soon as the requested result is visibly verified, call done immediately with ONE
+        short sentence in the user's language; do not tap anything else. Never narrate plans, steps or taps. Use ask only when you truly cannot
         continue; keep the question short and in the user's language. For a plain question that needs no phone
         action, answer it with done.
         Prefer control ids (tap, long_press, type, search, up, down, drag, custom_action). When the control you need
@@ -170,8 +172,12 @@ private suspend fun PhoneService.agentAction(
                 return "skipped: an input happened after that screenshot (stale frame); look again"
             checkScreenUnchanged(screen)
             val (x, y) = pointOnScreen(args, "x", "y", frame.viewport)
+            if (action != "swipe" && navigationPointBlocked(x, y))
+                throw UserNotice("Это меню или настройки не нужны для текущей команды. Я остановился без нажатия.")
             if (action == "swipe") {
                 val (x2, y2) = pointOnScreen(args, "x2", "y2", frame.viewport)
+                if (navigationSwipeBlocked(x, y, x2, y2))
+                    throw UserNotice("Боковая панель не нужна для текущей команды. Я остановился без свайпа.")
                 swipeAt(x, y, x2, y2)
                 return "swiped"
             }
