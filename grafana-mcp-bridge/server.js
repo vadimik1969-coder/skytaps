@@ -69,6 +69,35 @@ function makeServer() {
   );
 
   server.tool(
+    "inspect_loki_labels",
+    "Inspect available Loki label names and common label values over a bounded recent time window. Read-only diagnostic.",
+    { since_minutes: z.number().int().min(1).max(1440).default(1440) },
+    async ({ since_minutes }) => {
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - since_minutes * 60;
+      const labels = await grafanaGet(
+        { uid: LOKI_UID, endpoint: "loki/api/v1/labels" },
+        { start, end }
+      );
+      const names = Array.isArray(labels.data) ? labels.data : [];
+      const candidates = ["service_name", "service", "app", "job", "filename", "instance", "namespace", "cluster", "container"];
+      const values = {};
+      for (const name of candidates.filter((item) => names.includes(item))) {
+        try {
+          const result = await grafanaGet(
+            { uid: LOKI_UID, endpoint: `loki/api/v1/label/${encodeURIComponent(name)}/values` },
+            { start, end }
+          );
+          values[name] = Array.isArray(result.data) ? result.data.slice(0, 100) : result;
+        } catch (error) {
+          values[name] = { error: error instanceof Error ? error.message : "unknown error" };
+        }
+      }
+      return { content: [{ type: "text", text: JSON.stringify({ window_minutes: since_minutes, labels: names, common_label_values: values }).slice(0, 200000) }] };
+    }
+  );
+
+  server.tool(
     "search_skytaps_logs",
     "Read SkyTaps diagnostic log events from Grafana Loki. Defaults to the SkyTaps service selector. This tool is read-only.",
     {
