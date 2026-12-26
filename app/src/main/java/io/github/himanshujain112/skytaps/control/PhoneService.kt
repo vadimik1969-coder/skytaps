@@ -197,6 +197,9 @@ class PhoneService : AccessibilityService() {
         conversation.remember(after.app, step, before)
         if (step.kind == Kind.TAP) conversation.picked(before, step.target, after)
     }
+    internal fun navigationPointBlocked(x: Int, y: Int): Boolean =
+        NavigationGuard.blocksPoint(x, y, currentGoal)
+
     internal fun checkScreenUnchanged(expected: Screen) {
         if (readScreen().view != expected) throw UserNotice("The screen changed; look again.")
     }
