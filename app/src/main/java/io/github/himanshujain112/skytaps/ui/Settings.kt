@@ -46,13 +46,14 @@ fun SettingsScreen(access: Access, connection: Connection, back: () -> Unit) {
             AssistantSettings()
             if (diagnosticBuild) Panel {
                 Text("Диагностика SkyTaps", fontWeight = FontWeight.SemiBold)
-                Body("Журнал содержит этапы работы и время выполнения. Личные фразы, содержимое экрана и снимки не сохраняются.")
+                Body("Полный журнал может содержать распознанные команды и технические сведения об интерфейсе. Перед отправкой проверьте файл; снимки экрана в журнал не добавляются. Для обезличенного отчёта используйте экспорт диагностики.")
                 Primary("Отправить журнал диагностики", enabled = true, icon = null) {
                     runCatching { context.shareVoiceTrace() }
                 }
             }
             Text("Разрешения", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Permissions(access)
+            GrafanaDiagnosticsSettings()
             Panel { UpdatePreference() }
             connection.disconnectPreviousLogin?.let { disconnect ->
                 TextButton(onClick = disconnect, enabled = !connection.busy) {
