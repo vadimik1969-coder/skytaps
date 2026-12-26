@@ -200,6 +200,9 @@ class PhoneService : AccessibilityService() {
     internal fun navigationPointBlocked(x: Int, y: Int): Boolean =
         NavigationGuard.blocksPoint(x, y, currentGoal)
 
+    internal fun navigationSwipeBlocked(x1: Int, y1: Int, x2: Int, y2: Int): Boolean =
+        NavigationGuard.blocksSwipe(x1, y1, x2, y2, currentGoal)
+
     internal fun checkScreenUnchanged(expected: Screen) {
         if (readScreen().view != expected) throw UserNotice("The screen changed; look again.")
     }
