@@ -24,6 +24,8 @@ import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
 import kotlinx.coroutines.*
@@ -110,6 +112,7 @@ class ListeningService : Service() {
         }
         running = this
         started.value = true
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
         scope.launch {
             paused.collectLatest { isPaused ->
                 if (isPaused) return@collectLatest
@@ -139,7 +142,10 @@ class ListeningService : Service() {
         submit?.cancel()
         buffered = ""
         paused.value = value
-        if (value) phone.pauseLive()
+        if (value) {
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_PAUSED)
+            phone.pauseLive()
+        }
         voiceTrace(if (value) "session paused" else "session restarted")
     }
 
@@ -234,6 +240,7 @@ class ListeningService : Service() {
                         playback.submit(pcm)
                 }
                 override fun interrupt() {
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_INTERRUPTED)
                     voiceTrace("provider interruption")
                     playback.interrupt()
                     if (!service.confirmingPhoto) service.interruptTools()
@@ -381,6 +388,7 @@ class ListeningService : Service() {
     private fun finishSession(message: String? = null) {
         if (running === this) {
             voiceTrace("session ended")
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED)
             running = null
             started.value = false
             scope.cancel()
