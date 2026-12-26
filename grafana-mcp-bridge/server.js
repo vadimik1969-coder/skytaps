@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
+// Label diagnostics are collected by the read workflow after this deployment is live.
 const PORT = Number(process.env.PORT || 3000);
 const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
 const GRAFANA_URL = (process.env.GRAFANA_URL || "").replace(/\/+$/, "");
