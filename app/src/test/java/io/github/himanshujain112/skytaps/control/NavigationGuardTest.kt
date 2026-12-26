@@ -30,6 +30,13 @@ class NavigationGuardTest {
         }
     }
 
+    @Test fun blocksCamelCaseSettingsIdsAndLeftEdgeDrawerSwipes() {
+        val page = screen(item("", "com.example:id:openSettingsButton"))
+        assertTrue(NavigationGuard.blocks(Step(Kind.TAP, 0), page, "Добавь трату конфеты 25"))
+        assertTrue(NavigationGuard.blocksSwipe(0, 500, 260, 510, "Добавь трату конфеты 25"))
+        assertFalse(NavigationGuard.blocksSwipe(0, 500, 260, 510, "Открой меню"))
+    }
+
     @Test fun blocksUnlabelledTopLeftControlDuringUnrelatedTask() {
         val page = screen(item("", "", "12,24,88,96"), item("Добавить", bounds = "300,400,500,480"))
         assertTrue(NavigationGuard.blocks(Step(Kind.TAP, 0), page, "Добавь трату конфеты 25"))
