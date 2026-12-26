@@ -24,6 +24,8 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
@@ -75,7 +77,17 @@ class PhoneService : AccessibilityService() {
         if (!pending.matches(page)) throw UserNotice("The screen changed, so I didn't do it. Please ask again.")
         approvedStep = pending
         try {
-            val after = act(page, pending.step, guard)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+            val after = try {
+                act(page, pending.step, guard)
+            } catch (cancelled: CancellationException) {
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                throw cancelled
+            } catch (error: Exception) {
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                throw error
+            }
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
             conversation.remember(after.app, pending.step, page)
             if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
             return verifiedAction(pending.step)
@@ -147,6 +159,7 @@ class PhoneService : AccessibilityService() {
     private var directTask: Deferred<JSONObject?>? = null
     private var remainingSteps: List<Step> = emptyList()
     private var launchSpeech = ""
+    private val currentGoal: String get() = compatGoal ?: launchSpeech
     private var actionRequest = false
     private var directKind: Kind? = null
     private var handled = false
@@ -325,6 +338,10 @@ class PhoneService : AccessibilityService() {
         openApp(name, spoken = live, beforeLaunch = guard)?.also { conversation.remember(activePackage, Step(Kind.OPEN, text = it)) }
     internal suspend fun localStep(step: Step, guard: () -> Unit): String = executeLocal(listOf(step), guard)
     internal suspend fun swipeAt(x1: Int, y1: Int, x2: Int, y2: Int) {
+        if (NavigationGuard.blocksSwipe(x1, y1, x2, y2, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.NAVIGATION_BLOCKED)
+            throw UserNotice("Это жест навигации по боковой панели, он не нужен для текущей команды. Я остановился.")
+        }
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 1_200
         FrameHub.markInput()
         overlay.point("$x1 $y1 ${x1 + 1} ${y1 + 1}", Kind.DOWN)
@@ -332,6 +349,10 @@ class PhoneService : AccessibilityService() {
         delay(350)
     }
     internal suspend fun pointGesture(x: Int, y: Int, hold: Boolean) {
+        if (NavigationGuard.blocksPoint(x, y, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.NAVIGATION_BLOCKED)
+            throw UserNotice("Это похоже на кнопку меню или боковой панели. Я не нажимал её.")
+        }
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + if (hold) 2_000 else 800
         FrameHub.markInput()
         overlay.point("$x $y ${x + 1} ${y + 1}", if (hold) Kind.LONG_PRESS else Kind.TAP)
@@ -355,6 +376,7 @@ class PhoneService : AccessibilityService() {
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
         voiceTrace("accessibility service connected")
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_CONNECTED)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -416,6 +438,7 @@ class PhoneService : AccessibilityService() {
 
     override fun onDestroy() {
         voiceTrace("accessibility service destroyed")
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED)
         SkydiveService.accessibilityLost()
         if (service.value === this) {
             service.value = null
@@ -1193,14 +1216,23 @@ class PhoneService : AccessibilityService() {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
                 traceStep("validated", screen, step)
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                 val after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
                     } ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                } catch (cancelled: CancellationException) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw cancelled
+                } catch (error: Exception) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw error
                 }
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
                 traceStep("performed", screen, step)
                 traceScreen("after-${step.kind.name.lowercase()}", after)
                 if (step.kind == Kind.TYPE) {
@@ -1581,6 +1613,10 @@ class PhoneService : AccessibilityService() {
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
+        if (NavigationGuard.blocks(step, before, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.NAVIGATION_BLOCKED)
+            throw UserNotice("Это меню или настройки не нужны для текущей команды. Я остановился без нажатия.")
+        }
         chatApproval.observe(before)
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
@@ -1699,6 +1735,10 @@ class PhoneService : AccessibilityService() {
             if (rootInActiveWindow == null) continue
             after = readScreen().view
             if (after != current.view && (step.kind != Kind.TYPE || after.items.any { it.fieldValue == step.text })) break
+        }
+        if (NavigationGuard.openedUnexpectedNavigation(before, after, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.UNEXPECTED_NAVIGATION)
+            throw UserNotice("Открылось постороннее меню или панель. Я остановился и не нажимаю дальше.")
         }
         chatApproval.observe(after)
         // A scroll at the top/bottom boundary is still a completed input. Returning the
