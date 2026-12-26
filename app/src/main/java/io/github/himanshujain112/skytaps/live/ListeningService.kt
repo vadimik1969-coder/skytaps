@@ -33,6 +33,8 @@ import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
 import io.github.himanshujain112.skytaps.voiceTraceToolCall
 import io.github.himanshujain112.skytaps.chat.UserNotice
@@ -187,6 +189,7 @@ class ListeningService : Service() {
         val provider = app.planner.selected.value
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -565,6 +568,7 @@ class ListeningService : Service() {
         paused.value = value
         if (value) phone.pauseLive()
         voiceTrace(if (value) "session paused" else "session restarted")
+        if (value) DiagnosticRecorder.record(DiagnosticCode.SESSION_PAUSED)
     }
 
     private suspend fun listen(app: Skytaps, phone: PhoneService, provider: Provider, images: Boolean, cloud: Boolean) {
@@ -675,6 +679,7 @@ class ListeningService : Service() {
                 }
                 override fun interrupt() {
                     voiceTrace("provider interruption")
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_INTERRUPTED)
                     playback.interrupt()
                     if (!service.confirmingPhoto) service.interruptTools()
                 }
@@ -894,6 +899,7 @@ class ListeningService : Service() {
     private fun returnToWakeStandby() {
         if (running !== this) return
         voiceTrace("Gemini session ended; returning to Hi Bubble standby")
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED)
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -938,6 +944,7 @@ class ListeningService : Service() {
         clearOfflineWake()
         if (running === this) {
             voiceTrace("session ended")
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED)
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
