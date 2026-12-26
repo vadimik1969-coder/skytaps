@@ -36,13 +36,18 @@ jobs:
           const client = new Client({ name: 'skytaps-actions-reader', version: '1.0.0' });
           try {
             await client.connect(transport);
+            const permissions = await client.callTool({ name: 'check_grafana_permissions', arguments: {} });
+            await writeFile('grafana-permissions.json', JSON.stringify(permissions, null, 2));
             const result = await client.callTool({ name: 'search_skytaps_logs', arguments: { query: '{service_name="skytaps"}', since_minutes: 60, limit: 200 } });
-            if (result.isError) { console.error('Grafana tool error details:', JSON.stringify(result, null, 2)); throw new Error('Grafana tool returned an error'); }
             await writeFile('skytaps-logs.json', JSON.stringify(result, null, 2));
+            if (permissions.isError) console.error('Grafana permission diagnostic failed:', JSON.stringify(permissions, null, 2));
+            if (result.isError) console.error('Grafana log query failed:', JSON.stringify(result, null, 2));
           } finally { await client.close(); }
           NODE
       - uses: actions/upload-artifact@v4
         with:
           name: skytaps-grafana-logs
-          path: grafana-mcp-bridge/skytaps-logs.json
+          path: |
+            grafana-mcp-bridge/skytaps-logs.json
+            grafana-mcp-bridge/grafana-permissions.json
           retention-days: 1
