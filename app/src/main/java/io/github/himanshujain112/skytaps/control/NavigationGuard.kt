@@ -11,7 +11,7 @@ internal object NavigationGuard {
             "меню|настройк\\p{L}*|боков\\p{L}* панел\\p{L}*|навигац\\p{L}*|дополнительн\\p{L}* параметр\\p{L}*)"
     )
     private val explicitNavigation = Regex(
-        "(?i)(?:\\b(?:open|show|go to|navigate to|enter|tap|click|press)\\b.{0,50}\\b(?:menu|settings?|drawer|navigation|preferences)\\b|" +
+        "(?iu)(?:\\b(?:open|show|go to|navigate to|enter|tap|click|press)\\b.{0,50}\\b(?:menu|settings?|drawer|navigation|preferences)\\b|" +
             "\\b(?:menu|settings?|drawer|navigation|preferences)\\b.{0,50}\\b(?:open|show|go to|navigate|enter|tap|click|press)\\b|" +
             "(?:откро\\p{L}*|нажм\\p{L}*|покаж\\p{L}*|перейд\\p{L}*).{0,50}(?:меню|настройк\\p{L}*|панел\\p{L}*)|" +
             "(?:меню|настройк\\p{L}*|панел\\p{L}*).{0,50}(?:откро\\p{L}*|покаж\\p{L}*|перейд\\p{L}*) )"
