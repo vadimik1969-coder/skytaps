@@ -53,6 +53,7 @@ fun SettingsScreen(access: Access, connection: Connection, back: () -> Unit) {
             }
             Text("Разрешения", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Permissions(access)
+            GrafanaDiagnosticsSettings()
             Panel { UpdatePreference() }
             connection.disconnectPreviousLogin?.let { disconnect ->
                 TextButton(onClick = disconnect, enabled = !connection.busy) {
