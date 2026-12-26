@@ -24,6 +24,8 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
@@ -217,6 +219,7 @@ class PhoneService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_CONNECTED)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
     }
@@ -260,6 +263,7 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED)
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
     }
