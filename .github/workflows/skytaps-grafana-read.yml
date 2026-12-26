@@ -37,7 +37,7 @@ jobs:
           try {
             await client.connect(transport);
             const result = await client.callTool({ name: 'search_skytaps_logs', arguments: { query: '{service_name="skytaps"}', since_minutes: 60, limit: 200 } });
-            if (result.isError) throw new Error('Grafana tool returned an error');
+            if (result.isError) { console.error('Grafana tool error details:', JSON.stringify(result, null, 2)); throw new Error('Grafana tool returned an error'); }
             await writeFile('skytaps-logs.json', JSON.stringify(result, null, 2));
           } finally { await client.close(); }
           NODE
