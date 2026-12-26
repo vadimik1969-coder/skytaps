@@ -35,7 +35,8 @@ internal enum class DiagnosticCode(
     SCREEN_READ_FAILED(DiagnosticCategory.ACCESSIBILITY, "SCREEN_READ_FAILED"),
     PROVIDER_INTERRUPTED(DiagnosticCategory.ERROR, "PROVIDER_INTERRUPTED"),
     TOOL_TIMEOUT(DiagnosticCategory.ERROR, "TOOL_TIMEOUT"),
-    REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED")
+    REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED"),
+    GRAFANA_CONNECTION_TEST(DiagnosticCategory.SESSION, "GRAFANA_CONNECTION_TEST")
 }
 
 internal data class DiagnosticEvent(
@@ -73,6 +74,15 @@ internal class DiagnosticStore(
     @Synchronized
     fun clear() {
         events.clear()
+    }
+
+    /** Remove only the exact prefix that was uploaded; keep events recorded during the request. */
+    @Synchronized
+    fun removeUploaded(uploaded: List<DiagnosticEvent>) {
+        uploaded.forEach { event ->
+            if (events.firstOrNull() == event) events.removeFirst()
+            else events.remove(event)
+        }
     }
 
     @Synchronized
@@ -125,10 +135,14 @@ internal object DiagnosticReportBuilder {
 /** Process-local entry point used by approved SkyTaps lifecycle call sites. */
 internal object DiagnosticRecorder {
     private val store = DiagnosticStore()
+    @Volatile var onEvent: (() -> Unit)? = null
 
     fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
         store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
+        onEvent?.invoke()
     }
+
+    fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
 
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
 
