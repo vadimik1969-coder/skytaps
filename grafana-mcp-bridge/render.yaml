@@ -2,7 +2,7 @@ services:
   - type: web
     name: skytaps-grafana-readonly-mcp
     runtime: node
-    plan: starter
+    plan: free
     rootDir: grafana-mcp-bridge
     buildCommand: npm install --omit=dev
     startCommand: npm start
