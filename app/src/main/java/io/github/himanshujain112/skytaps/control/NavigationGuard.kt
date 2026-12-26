@@ -20,7 +20,7 @@ internal object NavigationGuard {
     fun blocks(step: Step, screen: Screen, goal: String): Boolean {
         if (step.kind != Kind.TAP) return false
         val item = screen.items.getOrNull(step.target) ?: return true
-        val id = item.viewId.substringAfterLast('/').replace('_', ' ').replace('-', ' ')
+        val id = item.viewId.substringAfterLast('/').replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ").replace('_', ' ').replace('-', ' ')
         val semanticTarget = "${item.label} $id"
         val navTarget = navigation.containsMatchIn(semanticTarget)
         val bounds = item.box()
