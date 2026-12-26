@@ -42,6 +42,8 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveService
 import io.github.himanshujain112.skytaps.skydive.SkydiveStartActivity
 import io.github.himanshujain112.skytaps.skydive.SkydiveState
 import io.github.himanshujain112.skytaps.memory.MemoryStore
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticReportBuilder
 import io.github.himanshujain112.skytaps.ui.*
 import kotlinx.coroutines.*
 
@@ -319,13 +321,35 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // User-initiated local export through Android's document picker.
+        val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) {
+                try {
+                    val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().take(40)
+                    val report = DiagnosticReportBuilder.build(
+                        java.util.UUID.randomUUID().toString(), version, DiagnosticRecorder.snapshot()
+                    )
+                    val stream = contentResolver.openOutputStream(uri) ?: error("Cannot open document")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                    Toast.makeText(this, "Diagnostic report saved", Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Could not save diagnostic report", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         when {
             !ready -> Onboarding(access, connection, choose = account::select) {
                 account.app.planner.rememberMode()
                 prefs.edit { putBoolean("complete", true) }
                 ready = true
             }
-            settings -> SettingsScreen(access, connection) { settings = false }
+            settings -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) { SettingsScreen(access, connection) { settings = false } }
+                TextButton(onClick = { export.launch("skytaps-diagnostics.json") }) {
+                    Text("Экспорт диагностики")
+                }
+            }
             else -> Home(connection, phase, settings = { settings = true }, start = {
                 when {
                     mode == Mode.SKYDIVE && SkydiveState.running -> moveTaskToBack(true)

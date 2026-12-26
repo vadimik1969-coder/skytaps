@@ -24,6 +24,8 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
@@ -75,10 +77,20 @@ class PhoneService : AccessibilityService() {
         if (!pending.matches(page)) throw UserNotice("The screen changed, so I didn't do it. Please ask again.")
         approvedStep = pending
         try {
-            val after = act(page, pending.step, guard)
-            conversation.remember(after.app, pending.step, page)
-            if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
-            return verifiedAction(pending.step)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+        val after = try {
+            act(page, pending.step, guard)
+        } catch (cancelled: CancellationException) {
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+            throw cancelled
+        } catch (error: Exception) {
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+            throw error
+        }
+        DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
+        conversation.remember(after.app, pending.step, page)
+        if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
+        return verifiedAction(pending.step)
         } finally {
             approvedStep = null
         }
@@ -217,6 +229,7 @@ class PhoneService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_CONNECTED)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
     }
@@ -260,6 +273,7 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED)
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
     }
@@ -856,14 +870,23 @@ class PhoneService : AccessibilityService() {
                     turn.consume(arguments, screen)
                 }
                 voiceTrace("tool validated ${step.kind}")
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                 val after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
                     } ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                } catch (cancelled: CancellationException) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw cancelled
+                } catch (error: Exception) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw error
                 }
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
                 if (step.kind == Kind.TAP) conversation.picked(screen, step.target, after)
                 if (step.kind == Kind.TYPE && planner.mode.value == Mode.GEMINI_LIVE && chatApproval.sendTarget(after) != null) {
