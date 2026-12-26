@@ -251,7 +251,6 @@ internal object GrafanaOtlpExporter {
 
     private fun randomBytes(size: Int): ByteArray = ByteArray(size).also(random::nextBytes)
     private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
-    private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
     private fun Instant.toEpochNanosString(): String = toEpochNanos().toString()
 }
 
