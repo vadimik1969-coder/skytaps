@@ -39,7 +39,8 @@ internal object GrafanaConfig {
     fun enabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
 
-    fun hasToken(context: Context): Boolean = readEncryptedToken(context) != null
+    fun hasToken(context: Context): Boolean =
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null).isNullOrBlank()
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, enabled).apply()
