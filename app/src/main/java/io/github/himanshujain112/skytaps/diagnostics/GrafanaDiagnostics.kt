@@ -62,17 +62,19 @@ internal object GrafanaConfig {
             .remove(TOKEN).putBoolean(ENABLED, false).apply()
     }
 
-    internal fun readEncryptedToken(context: Context): String? = runCatching {
+    internal fun readEncryptedToken(context: Context): String? {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null)
             ?: return null
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
-        require(packed.size > 12)
-        val iv = packed.copyOfRange(0, 12)
-        val encrypted = packed.copyOfRange(12, packed.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-        cipher.doFinal(encrypted).toString(Charsets.UTF_8)
-    }.getOrNull()?.takeIf { it.isNotBlank() }
+        return runCatching {
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > 12)
+            val iv = packed.copyOfRange(0, 12)
+            val encrypted = packed.copyOfRange(12, packed.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.doFinal(encrypted).toString(Charsets.UTF_8)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
