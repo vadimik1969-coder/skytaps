@@ -869,9 +869,12 @@ class PhoneService : AccessibilityService() {
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
-                } catch (timeout: UserNotice) {
+                } catch (cancelled: CancellationException) {
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
-                    throw timeout
+                    throw cancelled
+                } catch (error: Exception) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw error
                 }
                 DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
