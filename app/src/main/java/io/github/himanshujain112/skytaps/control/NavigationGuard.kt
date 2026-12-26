@@ -20,7 +20,7 @@ internal object NavigationGuard {
     fun blocks(step: Step, screen: Screen, goal: String): Boolean {
         if (step.kind != Kind.TAP) return false
         val item = screen.items.getOrNull(step.target) ?: return true
-        val id = item.viewId.substringAfterLast('/')
+        val id = item.viewId.substringAfterLast('/').replace('_', ' ').replace('-', ' ')
         val semanticTarget = "${item.label} $id"
         val navTarget = navigation.containsMatchIn(semanticTarget)
         val bounds = item.box()
@@ -38,9 +38,9 @@ internal object NavigationGuard {
     fun openedUnexpectedNavigation(before: Screen, after: Screen, goal: String): Boolean {
         if (explicitNavigation.containsMatchIn(goal)) return false
         if (before.app != after.app || before.window != after.window) return false
-        val beforeTargets = before.items.map { "${it.label} ${it.viewId.substringAfterLast('/')}" }.toSet()
+        val beforeTargets = before.items.map { "${it.label} ${it.viewId.substringAfterLast('/').replace('_', ' ').replace('-', ' ')}" }.toSet()
         return after.items.any { item ->
-            val target = "${item.label} ${item.viewId.substringAfterLast('/')}"
+            val target = "${item.label} ${item.viewId.substringAfterLast('/').replace('_', ' ').replace('-', ' ')}"
             target !in beforeTargets && navigation.containsMatchIn(target)
         }
     }
