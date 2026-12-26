@@ -8,7 +8,7 @@ const PORT = Number(process.env.PORT || 3000);
 const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
 const GRAFANA_URL = (process.env.GRAFANA_URL || "").replace(/\/+$/, "");
 const GRAFANA_TOKEN = process.env.GRAFANA_SERVICE_ACCOUNT_TOKEN || "";
-const LOKI_UID = process.env.GRAFANA_LOKI_UID || "";
+const configuredLokiUid = process.env.GRAFANA_LOKI_UID || "";\n// Grafana Cloud datasource UID is grafanacloud-logs; normalize the obsolete guessed UID.\nconst LOKI_UID = configuredLokiUid === "grafanacloud-dappertractor2680-logs" ? "grafanacloud-logs" : configuredLokiUid;
 const TEMPO_UID = process.env.GRAFANA_TEMPO_UID || "";
 
 function configured() {
