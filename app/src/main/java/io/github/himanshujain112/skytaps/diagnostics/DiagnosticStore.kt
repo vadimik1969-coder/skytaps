@@ -118,3 +118,19 @@ internal object DiagnosticReportBuilder {
             .toString()
     }
 }
+
+
+/** Process-local entry point used by approved SkyTaps lifecycle call sites. */
+internal object DiagnosticRecorder {
+    private val store = DiagnosticStore()
+
+    fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
+        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
+    }
+
+    fun snapshot(): List<DiagnosticEvent> = store.snapshot()
+
+    fun clear() = store.clear()
+
+    fun size(): Int = store.size()
+}
