@@ -26,7 +26,7 @@ internal object NavigationGuard {
         val bounds = item.box()
         // A blank control in the top-left app-bar corner is commonly a hamburger/drawer icon.
         // Do not guess its purpose during an unrelated task.
-        val unlabeledTopLeft = item.label.isBlank() && id.isBlank() &&
+        val unlabeledTopLeft = item.label.isBlank() &&
             bounds != null && bounds.left <= 160 && bounds.top <= 180
         if (!navTarget && !unlabeledTopLeft) return false
         return !explicitNavigation.containsMatchIn(goal)
