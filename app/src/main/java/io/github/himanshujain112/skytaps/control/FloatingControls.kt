@@ -267,7 +267,7 @@ internal class FloatingControls(
             folded = false
             expanded = !expanded
             menu.visibility = if (expanded) VISIBLE else GONE
-            contentDescription = if (expanded) "Nimbus, hide controls" else "Nimbus, show controls"
+            contentDescription = if (expanded) "Нимб, скрыть управление" else "Нимб, открыть управление"
             positionBubble()
             if (!expanded) row.postDelayed(collapse, 3000)
             return true
