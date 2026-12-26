@@ -209,7 +209,7 @@ internal object GrafanaOtlpExporter {
         JSONObject().put("key", key).put("value", JSONObject().put("stringValue", value))
 
     private fun randomHex(bytes: Int): String = ByteArray(bytes).also(random::nextBytes)
-        .joinToString("") { "%02x".format(it) }
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
     private fun Instant.toEpochNanosString(): String = toEpochNanos().toString()
 }
