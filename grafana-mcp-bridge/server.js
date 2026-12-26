@@ -29,7 +29,7 @@ function safeBaseUrl() {
 }
 async function grafanaGet(path, params = {}) {
   if (!configured()) throw new Error("Grafana bridge is not configured");
-  const url = new URL(safeBaseUrl().toString());
+  const url = new URL(GRAFANA_URL);
   url.pathname = `${url.pathname.replace(/\/$/, "")}/api/datasources/proxy/uid/${encodeURIComponent(path.uid)}/${path.endpoint}`;
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
   const response = await fetch(url, {
@@ -37,12 +37,34 @@ async function grafanaGet(path, params = {}) {
     signal: AbortSignal.timeout(20000)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`Grafana query failed with HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Grafana query failed with HTTP ${response.status}: ${text.slice(0, 500)}`);
   if (text.length > 1_500_000) throw new Error("Grafana response exceeded the 1.5 MB safety limit");
+  return JSON.parse(text);
+}
+async function grafanaApiGet(endpoint) {
+  if (!configured()) throw new Error("Grafana bridge is not configured");
+  const url = new URL(GRAFANA_URL);
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${GRAFANA_TOKEN}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(20000)
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Grafana API check failed with HTTP ${response.status}: ${text.slice(0, 500)}`);
   return JSON.parse(text);
 }
 function makeServer() {
   const server = new McpServer({ name: "skytaps-grafana-readonly", version: "1.0.0" });
+
+  server.tool(
+    "check_grafana_permissions",
+    "Read the current Grafana service-account permissions to diagnose access to SkyTaps data sources. This tool is read-only.",
+    {},
+    async () => {
+      const data = await grafanaApiGet("api/access-control/user/permissions");
+      return { content: [{ type: "text", text: JSON.stringify(data).slice(0, 200000) }] };
+    }
+  );
 
   server.tool(
     "search_skytaps_logs",
