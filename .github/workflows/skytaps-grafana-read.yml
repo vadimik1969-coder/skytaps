@@ -40,8 +40,25 @@ jobs:
             await writeFile('grafana-permissions.json', JSON.stringify(permissions, null, 2));
             const labels = await client.callTool({ name: 'inspect_loki_labels', arguments: { since_minutes: 1440 } });
             await writeFile('loki-labels.json', JSON.stringify(labels, null, 2));
-            const result = await client.callTool({ name: 'search_skytaps_logs', arguments: { query: '{service_name="skytaps"}', since_minutes: 1440, limit: 200 } });
+            const result = await client.callTool({ name: 'search_skytaps_logs', arguments: { query: '{service_name="skytaps"}', since_minutes: 1440, limit: 500 } });
             await writeFile('skytaps-logs.json', JSON.stringify(result, null, 2));
+            const textContent = result.content?.find((item) => item.type === 'text')?.text;
+            let logData = {};
+            try { logData = JSON.parse(textContent || '{}'); } catch {}
+            const interruptedIds = [...new Set((logData.data?.result || [])
+              .filter((stream) => stream.stream?.event_code === 'PROVIDER_INTERRUPTED')
+              .map((stream) => stream.stream?.trace_id)
+              .filter((id) => /^[a-fA-F0-9]{32}$/.test(id || '')))].slice(0, 20);
+            const traces = [];
+            for (const trace_id of interruptedIds) {
+              try {
+                const trace = await client.callTool({ name: 'get_skytaps_trace', arguments: { trace_id } });
+                traces.push({ trace_id, result: trace });
+              } catch (error) {
+                traces.push({ trace_id, error: error instanceof Error ? error.message : String(error) });
+              }
+            }
+            await writeFile('skytaps-traces.json', JSON.stringify({ requested_trace_ids: interruptedIds, traces }, null, 2));
             if (permissions.isError) console.error('Grafana permission diagnostic failed:', JSON.stringify(permissions, null, 2));
             if (labels.isError) console.error('Loki label inspection failed:', JSON.stringify(labels, null, 2));
             if (result.isError) console.error('Grafana log query failed:', JSON.stringify(result, null, 2));
@@ -54,4 +71,5 @@ jobs:
             grafana-mcp-bridge/skytaps-logs.json
             grafana-mcp-bridge/grafana-permissions.json
             grafana-mcp-bridge/loki-labels.json
+            grafana-mcp-bridge/skytaps-traces.json
           retention-days: 1
