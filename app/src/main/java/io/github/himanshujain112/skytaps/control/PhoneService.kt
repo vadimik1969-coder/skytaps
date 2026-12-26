@@ -117,6 +117,7 @@ class PhoneService : AccessibilityService() {
             } catch (needed: VoiceApprovalNeeded) {
                 approvalResult(needed)
             } catch (_: TimeoutCancellationException) {
+                DiagnosticRecorder.record(DiagnosticCode.TOOL_TIMEOUT)
                 interruptResult("Action timed out.")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -808,6 +809,7 @@ class PhoneService : AccessibilityService() {
                 JSONObject().put("pendingIndex", plan.size - pending.size)
                     .put("pendingApp", activePackage)
             } catch (_: TimeoutCancellationException) {
+                DiagnosticRecorder.record(DiagnosticCode.TOOL_TIMEOUT)
                 interruptResult("Action timed out.")
             } catch (cancelled: CancellationException) {
                 throw cancelled
