@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationGuardTest {
-    private fun item(label: String, id: String = "", bounds: String = "0,0,120,120") =
+    private fun item(label: String, id: String = "", bounds: String = "0 0 120 120") =
         Item(label, clickable = true, editable = false, scrollable = false, bounds = bounds, viewId = id)
 
     private fun screen(vararg items: Item) = Screen("com.example.traty", 1, items.toList())
@@ -38,7 +38,7 @@ class NavigationGuardTest {
     }
 
     @Test fun blocksUnlabelledTopLeftControlDuringUnrelatedTask() {
-        val page = screen(item("", "", "12,24,88,96"), item("Добавить", bounds = "300,400,500,480"))
+        val page = screen(item("", "", "12 24 88 96"), item("Добавить", bounds = "300 400 500 480"))
         assertTrue(NavigationGuard.blocks(Step(Kind.TAP, 0), page, "Добавь трату конфеты 25"))
         assertFalse(NavigationGuard.blocks(Step(Kind.TAP, 1), page, "Добавь трату конфеты 25"))
     }
