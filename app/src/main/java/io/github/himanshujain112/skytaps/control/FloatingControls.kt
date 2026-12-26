@@ -116,9 +116,9 @@ internal class FloatingControls(
     }
 
     fun idle(speak: () -> Unit, type: () -> Unit): Unit {
-        display("Tap Nimbus for controls", Mood.RESTING) {
-            icon(R.drawable.ic_mic, "Speak", purple, speak)
-            icon(R.drawable.ic_keyboard, "Type a command", ink, type)
+        display("Нажмите на Нимб, чтобы открыть управление", Mood.RESTING) {
+            icon(R.drawable.ic_mic, "Голосовая команда", purple, speak)
+            icon(R.drawable.ic_keyboard, "Ввести команду", ink, type)
         }
     }
 
@@ -140,7 +140,7 @@ internal class FloatingControls(
         button("Остановить", red, stop)
     }
 
-    fun paused(resume: () -> Unit, stop: () -> Unit) = display("Paused · Tap Nimbus to resume", Mood.RESTING) {
+    fun paused(resume: () -> Unit, stop: () -> Unit) = display("Пауза · нажмите на Нимб, чтобы продолжить", Mood.RESTING) {
         visualControls()
         button("Продолжить", purple, resume)
         button("Остановить", red, stop)
@@ -163,11 +163,11 @@ internal class FloatingControls(
     }
 
     fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit,
-        approveLabel: String = "Allow", cancelLabel: String = "Stop") =
+        approveLabel: String = "Разрешить", cancelLabel: String = "Остановить") =
         display(label, Mood.ASKING, bounds) {
             visualControls()
-            button(approveLabel, if (approveLabel == "Delete") red else purple, allow)
-            button(cancelLabel, if (cancelLabel == "Keep") purple else red, stop)
+            button(approveLabel, if (approveLabel == "Удалить") red else purple, allow)
+            button(cancelLabel, if (cancelLabel == "Оставить") purple else red, stop)
         }
 
     fun result(text: String, done: () -> Unit) {
@@ -184,7 +184,7 @@ internal class FloatingControls(
         highlight(bounds)
         nimbus.mood = mood
         folded = false
-        handle.contentDescription = if (expanded) "Nimbus, hide controls" else "Nimbus, show controls"
+        handle.contentDescription = if (expanded) "Нимб, скрыть управление" else "Нимб, открыть управление"
         if (scroll.parent == null) {
             bubble.addView(scroll)
             bubble.addView(menu, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
