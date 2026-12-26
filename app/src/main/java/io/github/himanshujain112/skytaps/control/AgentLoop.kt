@@ -170,6 +170,8 @@ private suspend fun PhoneService.agentAction(
                 return "skipped: an input happened after that screenshot (stale frame); look again"
             checkScreenUnchanged(screen)
             val (x, y) = pointOnScreen(args, "x", "y", frame.viewport)
+            if (action != "swipe" && navigationPointBlocked(x, y))
+                throw UserNotice("Это меню или настройки не нужны для текущей команды. Я остановился без нажатия.")
             if (action == "swipe") {
                 val (x2, y2) = pointOnScreen(args, "x2", "y2", frame.viewport)
                 swipeAt(x, y, x2, y2)
