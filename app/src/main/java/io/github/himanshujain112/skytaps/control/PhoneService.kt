@@ -24,6 +24,8 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
@@ -74,11 +76,16 @@ class PhoneService : AccessibilityService() {
         val page = readScreen().view
         if (!pending.matches(page)) throw UserNotice("The screen changed, so I didn't do it. Please ask again.")
         approvedStep = pending
+        DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
         try {
             val after = act(page, pending.step, guard)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
             conversation.remember(after.app, pending.step, page)
             if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
             return verifiedAction(pending.step)
+        } catch (error: Exception) {
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+            throw error
         } finally {
             approvedStep = null
         }
@@ -346,6 +353,7 @@ class PhoneService : AccessibilityService() {
         super.onServiceConnected()
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_CONNECTED)
         voiceTrace("accessibility service connected")
     }
 
@@ -396,6 +404,7 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED)
         voiceTrace("accessibility service unbound")
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
