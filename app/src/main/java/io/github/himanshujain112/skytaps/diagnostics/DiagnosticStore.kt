@@ -4,10 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
-/**
- * Offline-only, typed diagnostics. This package deliberately has no Android, networking,
- * Logcat, transcript, prompt, UI-text or arbitrary-payload dependencies.
- */
+/** Typed, allowlisted diagnostics. Events never accept transcripts, prompts, UI text or arbitrary payloads. */
 internal enum class DiagnosticCategory(val wireValue: String) {
     SESSION("session"),
     AUDIO_TIMING("audio_timing"),
@@ -139,7 +136,7 @@ internal object DiagnosticRecorder {
 
     fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
         store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
-        onEvent?.invoke()
+        runCatching { onEvent?.invoke() }
     }
 
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
