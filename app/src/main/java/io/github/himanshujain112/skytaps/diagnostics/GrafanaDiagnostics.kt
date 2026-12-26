@@ -39,7 +39,7 @@ internal object GrafanaConfig {
     fun enabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
 
-    fun hasToken(context: Context): Boolean = token(context) != null
+    fun hasToken(context: Context): Boolean = readEncryptedToken(context) != null
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, enabled).apply()
@@ -62,7 +62,7 @@ internal object GrafanaConfig {
             .remove(TOKEN).putBoolean(ENABLED, false).apply()
     }
 
-    private fun token(context: Context): String? = runCatching {
+    internal fun readEncryptedToken(context: Context): String? = runCatching {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null)
             ?: return null
         val packed = Base64.decode(encoded, Base64.NO_WRAP)
@@ -121,7 +121,7 @@ internal object GrafanaOtlpExporter {
             GrafanaUploadResult(events.size, logsStatus, tracesStatus)
         }
 
-    private fun readToken(context: Context): String? = GrafanaConfigTokenAccess.read(context)
+    private fun readToken(context: Context): String? = GrafanaConfig.readEncryptedToken(context)
 
     private fun post(path: String, payload: JSONObject, token: String): Int {
         val request = Request.Builder()
@@ -210,20 +210,6 @@ internal object GrafanaOtlpExporter {
         .joinToString("") { "%02x".format(it) }
     private fun Instant.toEpochNanos(): Long = epochSecond * 1_000_000_000L + nano
     private fun Instant.toEpochNanosString(): String = toEpochNanos().toString()
-}
-
-/** Keeps the Grafana token access inside the encrypted preference boundary. */
-private object GrafanaConfigTokenAccess {
-    fun read(context: Context): String? = GrafanaTokenReader.read(context)
-}
-
-/** Internal bridge: callers never receive or log the token outside the exporter. */
-internal object GrafanaTokenReader {
-    fun read(context: Context): String? = GrafanaTokenStore.read(context)
-}
-
-private object GrafanaTokenStore {
-    fun read(context: Context): String? = GrafanaConfig.readEncryptedToken(context)
 }
 
 internal class GrafanaDiagnosticSync(
