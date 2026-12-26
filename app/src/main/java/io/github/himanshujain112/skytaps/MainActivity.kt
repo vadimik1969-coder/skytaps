@@ -56,7 +56,7 @@ class Skytaps : Application() {
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
     private val diagnosticScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val grafanaDiagnostics by lazy { GrafanaDiagnosticSync(this, diagnosticScope) }
+    internal val grafanaDiagnostics by lazy { GrafanaDiagnosticSync(this, diagnosticScope) }
 
     override fun onCreate() {
         super.onCreate()
