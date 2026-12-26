@@ -1,0 +1,141 @@
+import http from "node:http";
+import { timingSafeEqual } from "node:crypto";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
+
+const PORT = Number(process.env.PORT || 3000);
+const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
+const GRAFANA_URL = (process.env.GRAFANA_URL || "").replace(/\/+$/, "");
+const GRAFANA_TOKEN = process.env.GRAFANA_SERVICE_ACCOUNT_TOKEN || "";
+const LOKI_UID = process.env.GRAFANA_LOKI_UID || "";
+const TEMPO_UID = process.env.GRAFANA_TEMPO_UID || "";
+
+function configured() {
+  return Boolean(MCP_ACCESS_TOKEN && GRAFANA_URL && GRAFANA_TOKEN && LOKI_UID && TEMPO_UID);
+}
+function authorized(req) {
+  const header = req.headers.authorization || "";
+  const supplied = Buffer.from(header.startsWith("Bearer ") ? header.slice(7) : "");
+  const expected = Buffer.from(MCP_ACCESS_TOKEN);
+  return expected.length > 0 && supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+function safeBaseUrl() {
+  const url = new URL(GRAFANA_URL);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+    throw new Error("Grafana URL must use HTTPS");
+  }
+  return url;
+}
+async function grafanaGet(path, params = {}) {
+  if (!configured()) throw new Error("Grafana bridge is not configured");
+  const url = new URL(safeBaseUrl().toString());
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/api/datasources/proxy/uid/${encodeURIComponent(path.uid)}/${path.endpoint}`;
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${GRAFANA_TOKEN}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(20000)
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Grafana query failed with HTTP ${response.status}`);
+  if (text.length > 1_500_000) throw new Error("Grafana response exceeded the 1.5 MB safety limit");
+  return JSON.parse(text);
+}
+function makeServer() {
+  const server = new McpServer({ name: "skytaps-grafana-readonly", version: "1.0.0" });
+
+  server.tool(
+    "search_skytaps_logs",
+    "Read SkyTaps diagnostic log events from Grafana Loki. Defaults to the SkyTaps service selector. This tool is read-only.",
+    {
+      query: z.string().min(1).max(1000).default('{service_name="skytaps"}'),
+      since_minutes: z.number().int().min(1).max(1440).default(60),
+      limit: z.number().int().min(1).max(500).default(100)
+    },
+    async ({ query, since_minutes, limit }) => {
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - since_minutes * 60;
+      const data = await grafanaGet(
+        { uid: LOKI_UID, endpoint: "loki/api/v1/query_range" },
+        { query, start, end, limit, direction: "backward" }
+      );
+      return { content: [{ type: "text", text: JSON.stringify(data).slice(0, 1_400_000) }] };
+    }
+  );
+
+  server.tool(
+    "search_skytaps_traces",
+    "Search SkyTaps diagnostic traces in Grafana Tempo. Uses a bounded recent time window. This tool is read-only.",
+    {
+      since_minutes: z.number().int().min(1).max(1440).default(60),
+      limit: z.number().int().min(1).max(200).default(50),
+      tags: z.string().max(1000).default('{resource.service.name="skytaps"}')
+    },
+    async ({ since_minutes, limit, tags }) => {
+      const end = Math.floor(Date.now() / 1000);
+      const start = end - since_minutes * 60;
+      const data = await grafanaGet(
+        { uid: TEMPO_UID, endpoint: "api/search" },
+        { start, end, limit, q: tags }
+      );
+      return { content: [{ type: "text", text: JSON.stringify(data).slice(0, 1_400_000) }] };
+    }
+  );
+
+  server.tool(
+    "get_skytaps_trace",
+    "Fetch one SkyTaps trace by trace ID from Grafana Tempo. This tool is read-only.",
+    { trace_id: z.string().regex(/^[a-fA-F0-9]{32}$/) },
+    async ({ trace_id }) => {
+      const data = await grafanaGet(
+        { uid: TEMPO_UID, endpoint: `api/traces/${encodeURIComponent(trace_id)}` }
+      );
+      return { content: [{ type: "text", text: JSON.stringify(data).slice(0, 1_400_000) }] };
+    }
+  );
+
+  return server;
+}
+
+const httpServer = http.createServer(async (req, res) => {
+  if (req.url === "/healthz" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true, configured: configured() }));
+    return;
+  }
+  if (req.url !== "/mcp") {
+    res.writeHead(404).end();
+    return;
+  }
+  if (!authorized(req)) {
+    res.writeHead(401, { "www-authenticate": "Bearer" }).end();
+    return;
+  }
+  if (req.method !== "POST") {
+    res.writeHead(405, { Allow: "POST" }).end();
+    return;
+  }
+
+  let raw = "";
+  try {
+    for await (const chunk of req) {
+      raw += chunk;
+      if (raw.length > 1_000_000) throw new Error("Request body too large");
+    }
+    const parsedBody = raw ? JSON.parse(raw) : undefined;
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const mcp = makeServer();
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res, { parsedBody });
+    res.on("close", () => { void transport.close(); void mcp.close(); });
+  } catch (error) {
+    if (!res.headersSent) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : "Bad request" }));
+    }
+  }
+});
+
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(`SkyTaps Grafana read-only MCP bridge listening on ${PORT}`);
+});
