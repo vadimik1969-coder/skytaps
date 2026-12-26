@@ -4,10 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
-/**
- * Offline-only, typed diagnostics. This package deliberately has no Android, networking,
- * Logcat, transcript, prompt, UI-text or arbitrary-payload dependencies.
- */
+/** Typed, allowlisted diagnostics. Events never accept transcripts, prompts, UI text or arbitrary payloads. */
 internal enum class DiagnosticCategory(val wireValue: String) {
     SESSION("session"),
     AUDIO_TIMING("audio_timing"),
@@ -28,12 +25,15 @@ internal enum class DiagnosticCode(
     ACTION_REQUESTED(DiagnosticCategory.TOOL, "ACTION_REQUESTED"),
     ACTION_VERIFIED(DiagnosticCategory.TOOL, "ACTION_VERIFIED"),
     ACTION_UNVERIFIED(DiagnosticCategory.TOOL, "ACTION_UNVERIFIED"),
+    NAVIGATION_BLOCKED(DiagnosticCategory.TOOL, "NAVIGATION_BLOCKED"),
+    UNEXPECTED_NAVIGATION(DiagnosticCategory.ERROR, "UNEXPECTED_NAVIGATION"),
     SERVICE_CONNECTED(DiagnosticCategory.ACCESSIBILITY, "SERVICE_CONNECTED"),
     SERVICE_DISCONNECTED(DiagnosticCategory.ACCESSIBILITY, "SERVICE_DISCONNECTED"),
     SCREEN_READ_FAILED(DiagnosticCategory.ACCESSIBILITY, "SCREEN_READ_FAILED"),
     PROVIDER_INTERRUPTED(DiagnosticCategory.ERROR, "PROVIDER_INTERRUPTED"),
     TOOL_TIMEOUT(DiagnosticCategory.ERROR, "TOOL_TIMEOUT"),
-    REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED")
+    REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED"),
+    GRAFANA_CONNECTION_TEST(DiagnosticCategory.SESSION, "GRAFANA_CONNECTION_TEST")
 }
 
 internal data class DiagnosticEvent(
@@ -71,6 +71,15 @@ internal class DiagnosticStore(
     @Synchronized
     fun clear() {
         events.clear()
+    }
+
+    /** Remove only the exact prefix that was uploaded; keep events recorded during the request. */
+    @Synchronized
+    fun removeUploaded(uploaded: List<DiagnosticEvent>) {
+        uploaded.forEach { event ->
+            if (events.firstOrNull() == event) events.removeFirst()
+            else events.remove(event)
+        }
     }
 
     @Synchronized
@@ -123,10 +132,14 @@ internal object DiagnosticReportBuilder {
 /** Process-local entry point used by approved SkyTaps lifecycle call sites. */
 internal object DiagnosticRecorder {
     private val store = DiagnosticStore()
+    @Volatile var onEvent: (() -> Unit)? = null
 
     fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
         store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
+        runCatching { onEvent?.invoke() }
     }
+
+    fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
 
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
 

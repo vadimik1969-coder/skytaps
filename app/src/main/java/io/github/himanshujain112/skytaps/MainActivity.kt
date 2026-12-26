@@ -44,6 +44,7 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveState
 import io.github.himanshujain112.skytaps.memory.MemoryStore
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticReportBuilder
+import io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync
 import io.github.himanshujain112.skytaps.ui.*
 import kotlinx.coroutines.*
 
@@ -54,6 +55,13 @@ class Skytaps : Application() {
     val speech by lazy { OfflineSpeech(this) }
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
+    private val diagnosticScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val grafanaDiagnostics by lazy { GrafanaDiagnosticSync(this, diagnosticScope) }
+
+    override fun onCreate() {
+        super.onCreate()
+        DiagnosticRecorder.onEvent = { grafanaDiagnostics.onEvent() }
+    }
 
     /** Gemini Live session resumption, kept in memory only so a paused or briefly stopped session
      * continues the same conversation instead of starting cold. */

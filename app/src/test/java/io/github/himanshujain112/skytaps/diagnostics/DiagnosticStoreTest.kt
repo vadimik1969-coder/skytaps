@@ -24,6 +24,20 @@ class DiagnosticStoreTest {
     }
 
     @Test
+    fun removingUploadedPrefixKeepsEventsRecordedDuringUpload() {
+        val store = DiagnosticStore()
+        val first = DiagnosticEvent(DiagnosticCode.SESSION_STARTED)
+        val second = DiagnosticEvent(DiagnosticCode.ACTION_REQUESTED)
+        val duringUpload = DiagnosticEvent(DiagnosticCode.ACTION_VERIFIED, verified = true)
+        store.record(first)
+        store.record(second)
+        val snapshot = store.snapshot()
+        store.record(duringUpload)
+        store.removeUploaded(snapshot)
+        assertEquals(listOf(duringUpload), store.snapshot())
+    }
+
+    @Test
     fun clearRemovesAllEvents() {
         val store = DiagnosticStore()
         store.record(DiagnosticEvent(DiagnosticCode.SESSION_STARTED))

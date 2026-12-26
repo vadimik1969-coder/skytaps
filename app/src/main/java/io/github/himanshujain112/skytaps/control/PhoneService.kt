@@ -147,6 +147,8 @@ class PhoneService : AccessibilityService() {
     private var directTask: Deferred<JSONObject?>? = null
     private var remainingSteps: List<Step> = emptyList()
     private var launchSpeech = ""
+    /** Current spoken goal; used only to decide whether navigation is explicitly authorized. */
+    private var currentGoal = ""
     private var actionRequest = false
     private var directKind: Kind? = null
     private var handled = false
@@ -195,6 +197,12 @@ class PhoneService : AccessibilityService() {
         conversation.remember(after.app, step, before)
         if (step.kind == Kind.TAP) conversation.picked(before, step.target, after)
     }
+    internal fun navigationPointBlocked(x: Int, y: Int): Boolean =
+        NavigationGuard.blocksPoint(x, y, currentGoal)
+
+    internal fun navigationSwipeBlocked(x1: Int, y1: Int, x2: Int, y2: Int): Boolean =
+        NavigationGuard.blocksSwipe(x1, y1, x2, y2, currentGoal)
+
     internal fun checkScreenUnchanged(expected: Screen) {
         if (readScreen().view != expected) throw UserNotice("The screen changed; look again.")
     }
@@ -383,6 +391,7 @@ class PhoneService : AccessibilityService() {
 
     fun runCommand(command: String) {
         if (confirmingPhoto) return
+        currentGoal = command.take(600)
         // Local live mode: a spoken yes or no answers the pending approval question.
         voiceApproval?.takeIf { live }?.let { pending ->
             val custom = planner.selected.value == Provider.COMPAT
@@ -452,6 +461,7 @@ class PhoneService : AccessibilityService() {
 
     fun interruptTools() {
         remainingSteps = emptyList()
+        currentGoal = ""
         chatApproval.endTurn()
         directKind = null
         actionRequest = false
@@ -493,6 +503,7 @@ class PhoneService : AccessibilityService() {
         }
         listening(text.takeLast(260))
         if (!final) return
+        currentGoal = text.take(600)
         nextUtterance = true
         (application as Skytaps).memory.recent.add(user = true, text = text)
         voiceApproval?.let { pending ->
@@ -1125,6 +1136,7 @@ class PhoneService : AccessibilityService() {
     }
 
     private suspend fun execute(goal: String): String {
+        currentGoal = goal.take(600)
         val provider = planner.selected.value
         val steps = conversation.resolve(goal, activePackage)
         if (provider == Provider.LOCAL || steps?.singleOrNull()?.kind in deviceKinds ||
@@ -1180,6 +1192,10 @@ class PhoneService : AccessibilityService() {
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
+        if (NavigationGuard.blocks(step, before, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.NAVIGATION_BLOCKED)
+            throw UserNotice("Это меню или настройки не нужны для текущей команды. Я остановился без нажатия.")
+        }
         chatApproval.observe(before)
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
@@ -1297,6 +1313,10 @@ class PhoneService : AccessibilityService() {
             if (rootInActiveWindow == null) continue
             after = readScreen().view
             if (after != current.view && (step.kind != Kind.TYPE || after.items.any { it.fieldValue == step.text })) break
+        }
+        if (NavigationGuard.openedUnexpectedNavigation(before, after, currentGoal)) {
+            DiagnosticRecorder.record(DiagnosticCode.UNEXPECTED_NAVIGATION)
+            throw UserNotice("Открылось постороннее меню или панель. Я остановился и не нажимаю дальше.")
         }
         chatApproval.observe(after)
         if (after == current.view) throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
