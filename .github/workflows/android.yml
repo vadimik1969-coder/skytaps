@@ -3,7 +3,7 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [main, russian-localization, control-latency-fix, next-integrated-assistant, reboot-accessibility-diagnostics]
+    branches: [main, russian-localization, control-latency-fix, next-integrated-assistant, reboot-accessibility-diagnostics, recovery-baseline-20261224-grafana]
     tags: ['v*']
   workflow_dispatch:
     inputs:
