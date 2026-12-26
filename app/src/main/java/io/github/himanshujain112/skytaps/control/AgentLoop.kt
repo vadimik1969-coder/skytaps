@@ -176,6 +176,8 @@ private suspend fun PhoneService.agentAction(
                 throw UserNotice("Это меню или настройки не нужны для текущей команды. Я остановился без нажатия.")
             if (action == "swipe") {
                 val (x2, y2) = pointOnScreen(args, "x2", "y2", frame.viewport)
+                if (navigationSwipeBlocked(x, y, x2, y2))
+                    throw UserNotice("Боковая панель не нужна для текущей команды. Я остановился без свайпа.")
                 swipeAt(x, y, x2, y2)
                 return "swiped"
             }
