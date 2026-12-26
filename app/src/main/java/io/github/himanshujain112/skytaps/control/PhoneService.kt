@@ -860,14 +860,20 @@ class PhoneService : AccessibilityService() {
                     turn.consume(arguments, screen)
                 }
                 voiceTrace("tool validated ${step.kind}")
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                 val after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
                     } ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                } catch (timeout: UserNotice) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    throw timeout
                 }
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
                 if (step.kind == Kind.TAP) conversation.picked(screen, step.target, after)
                 if (step.kind == Kind.TYPE && planner.mode.value == Mode.GEMINI_LIVE && chatApproval.sendTarget(after) != null) {
