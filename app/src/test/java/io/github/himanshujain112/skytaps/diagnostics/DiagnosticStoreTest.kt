@@ -73,6 +73,26 @@ class DiagnosticStoreTest {
     }
 
     @Test
+    fun recorderCapturesTypedLifecycleAndActionOutcomes() {
+        DiagnosticRecorder.clear()
+        try {
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+
+            val events = DiagnosticRecorder.snapshot()
+            assertEquals(3, events.size)
+            assertEquals(DiagnosticCode.SESSION_STARTED, events[0].code)
+            assertEquals(DiagnosticCode.ACTION_REQUESTED, events[1].code)
+            assertEquals(DiagnosticCode.ACTION_UNVERIFIED, events[2].code)
+            assertEquals(false, events[2].verified)
+        } finally {
+            DiagnosticRecorder.clear()
+        }
+        assertEquals(0, DiagnosticRecorder.size())
+    }
+
+    @Test
     fun reportRejectsInvalidRequestIdAndOversizedEventList() {
         assertThrows(IllegalArgumentException::class.java) {
             DiagnosticReportBuilder.build("bad id", "0.1.0", emptyList())
