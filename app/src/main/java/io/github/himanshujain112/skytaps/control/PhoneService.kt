@@ -598,6 +598,7 @@ class PhoneService : AccessibilityService() {
                 if (!live) delay(500)
                 result(withTimeout(TASK_MILLIS) { execute(command) })
             } catch (_: TimeoutCancellationException) {
+                DiagnosticRecorder.record(DiagnosticCode.TOOL_TIMEOUT)
                 overlay.clearPointer()
                 result("Task timed out.")
             } catch (cancelled: CancellationException) {
