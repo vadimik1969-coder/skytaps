@@ -63,7 +63,7 @@ internal fun GrafanaDiagnosticsSettings() {
                 value = token,
                 onValueChange = { token = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Grafana Cloud access policy token") },
+                label = { Text("Токен политики доступа Grafana Cloud") },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 enabled = !busy
