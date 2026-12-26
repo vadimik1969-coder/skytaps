@@ -77,10 +77,20 @@ class PhoneService : AccessibilityService() {
         if (!pending.matches(page)) throw UserNotice("The screen changed, so I didn't do it. Please ask again.")
         approvedStep = pending
         try {
-            val after = act(page, pending.step, guard)
-            conversation.remember(after.app, pending.step, page)
-            if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
-            return verifiedAction(pending.step)
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+        val after = try {
+            act(page, pending.step, guard)
+        } catch (cancelled: CancellationException) {
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+            throw cancelled
+        } catch (error: Exception) {
+            DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+            throw error
+        }
+        DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
+        conversation.remember(after.app, pending.step, page)
+        if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
+        return verifiedAction(pending.step)
         } finally {
             approvedStep = null
         }
