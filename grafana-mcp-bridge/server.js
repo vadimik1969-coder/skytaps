@@ -126,7 +126,7 @@ const httpServer = http.createServer(async (req, res) => {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     const mcp = makeServer();
     await mcp.connect(transport);
-    await transport.handleRequest(req, res, { parsedBody });
+    await transport.handleRequest(req, res, parsedBody);
     res.on("close", () => { void transport.close(); void mcp.close(); });
   } catch (error) {
     if (!res.headersSent) {
