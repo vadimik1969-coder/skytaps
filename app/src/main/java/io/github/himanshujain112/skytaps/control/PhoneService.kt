@@ -1105,7 +1105,9 @@ class PhoneService : AccessibilityService() {
                     val after = if (target != null) {
                         val step = Step(if (hold) Kind.LONG_PRESS else Kind.TAP, target,
                             if (hold) "$x $y" else "", arguments.optBoolean("sensitive"))
+                        DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                         val updated = act(screen, step) { turn.check(epoch) }
+                        DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
                         conversation.remember(updated.app, step, screen)
                         if (step.kind == Kind.TAP) conversation.picked(screen, step.target, updated)
                         updated
@@ -1137,6 +1139,7 @@ class PhoneService : AccessibilityService() {
                     turn.consume(arguments, screen)
                 }
                 voiceTrace("tool validated ${step.kind}")
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                 val after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
@@ -1145,7 +1148,10 @@ class PhoneService : AccessibilityService() {
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
                 }
-                if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
+                if (step.kind != Kind.WAIT) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, verified = true)
+                    conversation.remember(after.app, step, screen)
+                }
                 if (step.kind == Kind.TAP) conversation.picked(screen, step.target, after)
                 if (step.kind == Kind.TYPE && planner.mode.value == Mode.GEMINI_LIVE && chatApproval.sendTarget(after) != null) {
                     val summary = sendDraft { turn.check(epoch) }
