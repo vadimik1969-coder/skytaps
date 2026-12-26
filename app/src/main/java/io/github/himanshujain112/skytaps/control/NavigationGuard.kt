@@ -6,7 +6,7 @@ package io.github.himanshujain112.skytaps.control
  */
 internal object NavigationGuard {
     private val navigation = Regex(
-        "(?i)(?:\\bmenu\\b|\\bsettings?\\b|\\bdrawer\\b|\\bnavigation\\b|\\bmore options?\\b|" +
+        "(?iu)(?:\\bmenu\\b|\\bsettings?\\b|\\bdrawer\\b|\\bnavigation\\b|\\bmore options?\\b|" +
             "\\bside panel\\b|\\bpreferences\\b|\\btoolbar menu\\b|\\boverflow\\b|" +
             "меню|настройк\\p{L}*|боков\\p{L}* панел\\p{L}*|навигац\\p{L}*|дополнительн\\p{L}* параметр\\p{L}*)"
     )
