@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/skytaps-grafana-read.yml'
       - 'grafana-mcp-bridge/requests/*.json'
+      - 'grafana-mcp-bridge/server.js'
 permissions:
   contents: read
 jobs:
