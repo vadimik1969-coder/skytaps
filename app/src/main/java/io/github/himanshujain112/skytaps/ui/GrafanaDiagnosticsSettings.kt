@@ -53,6 +53,7 @@ internal fun GrafanaDiagnosticsSettings() {
                 onCheckedChange = {
                     enabled = it
                     GrafanaConfig.setEnabled(context, it)
+                    if (it) app.grafanaDiagnostics.onEvent()
                     status = if (it) "Автоматическая отправка включена." else "Автоматическая отправка остановлена."
                 }
             )
@@ -91,7 +92,7 @@ internal fun GrafanaDiagnosticsSettings() {
                             }
                             busy = false
                             status = result.fold(
-                                { "Связь подтверждена: logs HTTP ${it.logsStatus}, traces HTTP ${it.tracesStatus}." },
+                                { app.grafanaDiagnostics.onEvent(); "Связь подтверждена: logs HTTP ${it.logsStatus}, traces HTTP ${it.tracesStatus}." },
                                 { "Проверка не прошла: ${it.message ?: "ошибка соединения"}" }
                             )
                         }
