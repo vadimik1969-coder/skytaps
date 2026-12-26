@@ -43,6 +43,9 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveService
 import io.github.himanshujain112.skytaps.skydive.SkydiveStartActivity
 import io.github.himanshujain112.skytaps.skydive.SkydiveState
 import io.github.himanshujain112.skytaps.memory.MemoryStore
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticReportBuilder
+import io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync
 import io.github.himanshujain112.skytaps.ui.*
 import kotlinx.coroutines.*
 
@@ -53,6 +56,13 @@ class Skytaps : Application() {
     val speech by lazy { OfflineSpeech(this) }
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
+    private val diagnosticScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val grafanaDiagnostics by lazy { GrafanaDiagnosticSync(this, diagnosticScope) }
+
+    override fun onCreate() {
+        super.onCreate()
+        DiagnosticRecorder.onEvent = { grafanaDiagnostics.onEvent() }
+    }
 
     /** Gemini Live session resumption, kept in memory only so a paused or briefly stopped session
      * continues the same conversation instead of starting cold. */
@@ -341,13 +351,35 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) {
+                try {
+                    val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().take(40)
+                    val report = DiagnosticReportBuilder.build(
+                        java.util.UUID.randomUUID().toString(), version, DiagnosticRecorder.snapshot()
+                    )
+                    val stream = contentResolver.openOutputStream(uri) ?: error("Cannot open document")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                    Toast.makeText(this, "Диагностический отчёт сохранён", Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                    DiagnosticRecorder.record(io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode.REPORT_EXPORT_FAILED)
+                    Toast.makeText(this, "Не удалось сохранить отчёт диагностики", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         when {
             !ready -> Onboarding(access, connection, choose = account::select) {
                 account.app.planner.rememberMode()
                 prefs.edit { putBoolean("complete", true) }
                 ready = true
             }
-            settings -> SettingsScreen(access, connection) { settings = false }
+            settings -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) { SettingsScreen(access, connection) { settings = false } }
+                TextButton(onClick = { export.launch("skytaps-diagnostics.json") }) {
+                    Text("Экспорт диагностики")
+                }
+            }
             else -> Home(connection, phase, wakeActive, englishDownloaded, settings = { settings = true }, start = {
                 when {
                     mode == Mode.SKYDIVE && SkydiveState.running -> moveTaskToBack(true)
