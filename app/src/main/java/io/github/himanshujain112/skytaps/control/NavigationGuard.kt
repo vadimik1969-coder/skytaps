@@ -32,6 +32,9 @@ internal object NavigationGuard {
         return !explicitNavigation.containsMatchIn(goal)
     }
 
+    fun blocksPoint(x: Int, y: Int, goal: String): Boolean =
+        x in 0..160 && y in 0..180 && !explicitNavigation.containsMatchIn(goal)
+
     fun openedUnexpectedNavigation(before: Screen, after: Screen, goal: String): Boolean {
         if (explicitNavigation.containsMatchIn(goal)) return false
         if (before.app != after.app || before.window != after.window) return false
