@@ -1,0 +1,47 @@
+name: SkyTaps Grafana read
+on:
+  push:
+    branches: [grafana-read-bridge]
+    paths:
+      - '.github/workflows/skytaps-grafana-read.yml'
+      - 'grafana-mcp-bridge/requests/*.json'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install MCP client
+        working-directory: grafana-mcp-bridge
+        run: npm install --omit=dev --ignore-scripts
+      - name: Read diagnostic data
+        working-directory: grafana-mcp-bridge
+        env:
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+          import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+          import { writeFile } from 'node:fs/promises';
+          if (!process.env.MCP_ACCESS_TOKEN) throw new Error('Missing GitHub Actions secret MCP_ACCESS_TOKEN');
+          const transport = new StreamableHTTPClientTransport(new URL('https://skytaps-grafana-readonly-mcp.onrender.com/mcp'), {
+            requestInit: { headers: { Authorization: 'Bearer ' + process.env.MCP_ACCESS_TOKEN } }
+          });
+          const client = new Client({ name: 'skytaps-actions-reader', version: '1.0.0' });
+          try {
+            await client.connect(transport);
+            const result = await client.callTool({ name: 'search_skytaps_logs', arguments: { query: '{service_name="skytaps"}', since_minutes: 60, limit: 200 } });
+            if (result.isError) throw new Error('Grafana tool returned an error');
+            await writeFile('skytaps-logs.json', JSON.stringify(result, null, 2));
+          } finally { await client.close(); }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skytaps-grafana-logs
+          path: grafana-mcp-bridge/skytaps-logs.json
+          retention-days: 1
