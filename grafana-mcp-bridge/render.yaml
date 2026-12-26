@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: skytaps-grafana-readonly-mcp
+    runtime: node
+    plan: starter
+    rootDir: grafana-mcp-bridge
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: MCP_ACCESS_TOKEN
+        sync: false
+      - key: GRAFANA_URL
+        sync: false
+      - key: GRAFANA_SERVICE_ACCOUNT_TOKEN
+        sync: false
+      - key: GRAFANA_LOKI_UID
+        sync: false
+      - key: GRAFANA_TEMPO_UID
+        sync: false
