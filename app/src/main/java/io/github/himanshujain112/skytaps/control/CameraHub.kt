@@ -17,7 +17,9 @@ import android.os.SystemClock
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import io.github.himanshujain112.skytaps.chat.UserNotice
-import kotlinx.coroutines.CompletableDeferred
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,111 +28,162 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * On-demand camera input for Gemini visual assistance.
- * Frames are kept in memory only, rate-limited, never written to disk, and stop() closes
- * the camera device, capture session, ImageReader and worker thread.
+ * On-demand rear-camera input for Gemini visual assistance.
+ * Frames stay in memory only, are rate-limited, and are never written to disk.
  */
 internal object CameraHub {
     private const val MAX_EDGE = 960
     private const val FRAME_INTERVAL_MS = 700L
     private val mutex = Mutex()
+    private val generation = AtomicLong(0)
     private val latest = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val frames: Flow<String> = latest.filterNotNull()
+
     @Volatile private var camera: CameraDevice? = null
     @Volatile private var capture: CameraCaptureSession? = null
     @Volatile private var reader: ImageReader? = null
     @Volatile private var previewSurface: Surface? = null
-    @Volatile var currentFacing: CameraLensFacing = CameraLensFacing.BACK
-        private set
     @Volatile private var worker: HandlerThread? = null
     @Volatile private var opened = false
     private val lastFrameAt = AtomicLong(0)
 
     val active: Boolean get() = opened
 
-    suspend fun start(context: Context, texture: SurfaceTexture, facing: CameraLensFacing): String = mutex.withLock {
-        stopNow()
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
-            throw UserNotice("Camera permission is not granted. Open Skytaps settings to allow camera access.")
-        val manager = context.getSystemService(CameraManager::class.java)
-        val id = selectCameraId(manager.cameraIdList.toList(), facing) { candidate ->
-            when (manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING)) {
-                CameraCharacteristics.LENS_FACING_BACK -> CameraLensFacing.BACK
-                CameraCharacteristics.LENS_FACING_FRONT -> CameraLensFacing.FRONT
-                else -> null
-            }
-        } ?: throw UserNotice(if (facing == CameraLensFacing.FRONT) "The front camera is unavailable." else "The rear camera is unavailable.")
-        val characteristics = manager.getCameraCharacteristics(id)
-        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            ?: throw UserNotice("The camera does not provide image frames.")
-        val size = map.getOutputSizes(ImageFormat.JPEG)
-            ?.filter { it.width <= MAX_EDGE && it.height <= MAX_EDGE }
-            ?.maxByOrNull { it.width.toLong() * it.height }
-            ?: map.getOutputSizes(ImageFormat.JPEG)?.minByOrNull { it.width.toLong() * it.height }
-            ?: throw UserNotice("The camera does not support JPEG frames.")
-        val previewSize = map.getOutputSizes(SurfaceTexture::class.java)
-            ?.filter { it.width <= MAX_EDGE && it.height <= MAX_EDGE }
-            ?.maxByOrNull { it.width.toLong() * it.height }
-            ?: map.getOutputSizes(SurfaceTexture::class.java)?.minByOrNull { it.width.toLong() * it.height }
-            ?: throw UserNotice("The camera cannot display a live preview.")
-        texture.setDefaultBufferSize(previewSize.width, previewSize.height)
-        val preview = Surface(texture)
-        val thread = HandlerThread("skytaps-camera").also { it.start() }
-        val handler = Handler(thread.looper)
-        val images = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2)
-        try {
-            worker = thread
-            reader = images
-            previewSurface = preview
-            val device = open(manager, id, handler)
-            camera = device
-            val session = configure(device, images, preview, handler)
-            capture = session
-            lastFrameAt.set(0)
-            latest.value = null
-            opened = true
-            currentFacing = facing
-            images.setOnImageAvailableListener({ source ->
-                val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
-                image.use {
-                    val now = SystemClock.elapsedRealtime()
-                    val previous = lastFrameAt.get()
-                    if (now - previous < FRAME_INTERVAL_MS || !opened) return@use
-                    if (!lastFrameAt.compareAndSet(previous, now)) return@use
-                    val buffer = it.planes.firstOrNull()?.buffer ?: return@use
-                    val bytes = ByteArray(buffer.remaining())
-                    buffer.get(bytes)
-                    if (bytes.isNotEmpty() && opened) latest.value = Base64.getEncoder().encodeToString(bytes)
-                }
-            }, handler)
-            val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                addTarget(images.surface)
-                addTarget(preview)
-                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                    ?.minByOrNull { range -> range.upper - range.lower }
-                    ?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-            }.build()
-            session.setRepeatingRequest(request, null, handler)
-            val first = withTimeout(4_000) { latest.filterNotNull().first() }
-            if (first.isBlank()) throw UserNotice("The camera did not provide an image.")
-            if (facing == CameraLensFacing.FRONT)
-                "Front camera is active. Live preview and frames are available for visual assistance."
-            else "Rear camera is active. Live preview and frames are available for visual assistance."
-        } catch (error: Exception) {
+    suspend fun start(context: Context, texture: SurfaceTexture): String {
+        val requestGeneration = generation.incrementAndGet()
+        return mutex.withLock {
+            if (generation.get() != requestGeneration) throw CancellationException("Camera start superseded")
             stopNow()
-            if (error is TimeoutCancellationException) throw UserNotice("The camera opened but no image arrived.")
-            throw error
+            var stage = "permission_check"
+            try {
+                val granted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                DiagnosticRecorder.recordDetail(
+                    DiagnosticCode.CAMERA_PERMISSION_CHECKED,
+                    "permission=CAMERA granted=$granted"
+                )
+                if (!granted) throw UserNotice("Доступ к камере не разрешён. Проверьте разрешение SkyTaps.")
+
+                stage = "camera_selection"
+                val manager = context.getSystemService(CameraManager::class.java)
+                val id = manager.cameraIdList.firstOrNull { candidate ->
+                    manager.getCameraCharacteristics(candidate)
+                        .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                } ?: throw UserNotice("Задняя камера не найдена.")
+
+                stage = "stream_configuration"
+                val characteristics = manager.getCameraCharacteristics(id)
+                val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    ?: throw UserNotice("Камера не предоставляет поток изображения.")
+                val imageSize = map.getOutputSizes(ImageFormat.JPEG)
+                    ?.filter { it.width <= MAX_EDGE && it.height <= MAX_EDGE }
+                    ?.maxByOrNull { it.width.toLong() * it.height }
+                    ?: map.getOutputSizes(ImageFormat.JPEG)?.minByOrNull { it.width.toLong() * it.height }
+                    ?: throw UserNotice("Камера не поддерживает передачу кадров JPEG.")
+                val previewSize = map.getOutputSizes(SurfaceTexture::class.java)
+                    ?.filter { it.width <= MAX_EDGE && it.height <= MAX_EDGE }
+                    ?.maxByOrNull { it.width.toLong() * it.height }
+                    ?: map.getOutputSizes(SurfaceTexture::class.java)?.minByOrNull { it.width.toLong() * it.height }
+                    ?: throw UserNotice("Камера не поддерживает предпросмотр.")
+
+                stage = "preview_surface"
+                texture.setDefaultBufferSize(previewSize.width, previewSize.height)
+                val surface = Surface(texture)
+                val thread = HandlerThread("skytaps-camera").also { it.start() }
+                val handler = Handler(thread.looper)
+                val images = ImageReader.newInstance(imageSize.width, imageSize.height, ImageFormat.JPEG, 2)
+                worker = thread
+                reader = images
+                previewSurface = surface
+
+                stage = "camera_open"
+                val device = open(manager, id, handler)
+                if (generation.get() != requestGeneration) {
+                    device.close()
+                    throw CancellationException("Camera start cancelled")
+                }
+                camera = device
+                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_OPENED, "lens=back")
+
+                stage = "capture_session"
+                val session = configure(device, images, surface, handler)
+                if (generation.get() != requestGeneration) {
+                    session.close()
+                    throw CancellationException("Camera start cancelled")
+                }
+                capture = session
+                lastFrameAt.set(0)
+                latest.value = null
+                opened = true
+                val firstFrame = AtomicBoolean(false)
+
+                images.setOnImageAvailableListener({ source ->
+                    val image = runCatching { source.acquireLatestImage() }.getOrNull()
+                        ?: return@setOnImageAvailableListener
+                    image.use {
+                        val now = SystemClock.elapsedRealtime()
+                        val previous = lastFrameAt.get()
+                        if (now - previous < FRAME_INTERVAL_MS || !opened) return@use
+                        if (!lastFrameAt.compareAndSet(previous, now)) return@use
+                        val buffer = it.planes.firstOrNull()?.buffer ?: return@use
+                        val bytes = ByteArray(buffer.remaining())
+                        buffer.get(bytes)
+                        if (bytes.isNotEmpty() && opened) {
+                            latest.value = Base64.getEncoder().encodeToString(bytes)
+                            if (firstFrame.compareAndSet(false, true)) {
+                                DiagnosticRecorder.recordDetail(
+                                    DiagnosticCode.CAMERA_FRAME_SENT,
+                                    "frame=first transport=gemini_flow"
+                                )
+                            }
+                        }
+                    }
+                }, handler)
+
+                stage = "capture_start"
+                val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                    addTarget(images.surface)
+                    addTarget(surface)
+                    set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                    characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                        ?.minByOrNull { range -> range.upper - range.lower }
+                        ?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                }.build()
+                session.setRepeatingRequest(request, null, handler)
+
+                stage = "first_frame_wait"
+                val first = withTimeout(5_000) { latest.filterNotNull().first() }
+                if (first.isBlank()) throw UserNotice("Камера не передала изображение.")
+                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_STREAMING, "lens=back first_frame=true")
+                "Задняя камера включена. Полноэкранный предпросмотр и передача изображения активны."
+            } catch (cancelled: CancellationException) {
+                stopNow()
+                throw cancelled
+            } catch (error: Exception) {
+                stopNow()
+                DiagnosticRecorder.recordDetail(
+                    DiagnosticCode.CAMERA_FAILED,
+                    "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()}"
+                )
+                if (error is TimeoutCancellationException) {
+                    throw UserNotice("Камера открылась, но первый кадр не поступил.")
+                }
+                throw error
+            }
         }
     }
 
     fun stop() {
+        generation.incrementAndGet()
         stopNow()
+        DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_STOPPED, "source=nimbus_or_activity")
     }
 
     private fun stopNow() {
@@ -160,17 +213,21 @@ internal object CameraHub {
                     }
                     override fun onDisconnected(device: CameraDevice) {
                         device.close()
-                        if (continuation.isActive) continuation.resumeWithException(UserNotice("The camera disconnected."))
+                        if (continuation.isActive) continuation.resumeWithException(
+                            UserNotice("Камера отключилась.")
+                        )
                     }
                     override fun onError(device: CameraDevice, error: Int) {
                         device.close()
-                        if (continuation.isActive) continuation.resumeWithException(UserNotice("The camera could not be opened."))
+                        if (continuation.isActive) continuation.resumeWithException(
+                            UserNotice("Не удалось открыть заднюю камеру. Код ошибки: $error")
+                        )
                     }
                 }, handler)
             } catch (error: SecurityException) {
-                continuation.resumeWithException(UserNotice("Camera permission is not available."))
+                continuation.resumeWithException(UserNotice("Нет доступа к камере."))
             } catch (error: RuntimeException) {
-                continuation.resumeWithException(UserNotice("The camera is busy or unavailable."))
+                continuation.resumeWithException(UserNotice("Камера занята или недоступна."))
             }
             continuation.invokeOnCancellation { stopNow() }
         }
@@ -188,11 +245,13 @@ internal object CameraHub {
                 }
                 override fun onConfigureFailed(session: CameraCaptureSession) {
                     session.close()
-                    if (continuation.isActive) continuation.resumeWithException(UserNotice("The camera could not start streaming."))
+                    if (continuation.isActive) continuation.resumeWithException(
+                        UserNotice("Не удалось запустить видеопоток камеры.")
+                    )
                 }
             }, handler)
         } catch (error: Exception) {
-            continuation.resumeWithException(UserNotice("The camera could not start streaming."))
+            continuation.resumeWithException(error)
         }
         continuation.invokeOnCancellation { stopNow() }
     }
