@@ -268,6 +268,12 @@ internal class GrafanaDiagnosticSync(
         pending?.cancel()
         pending = scope.launch {
             delay(4_000)
+            // Do not cancel an upload when another event arrives. Only debounce
+            // the waiting period; the mutex serializes uploads already in flight.
+            val current = coroutineContext[Job]
+            synchronized(this@GrafanaDiagnosticSync) {
+                if (pending === current) pending = null
+            }
             runCatching { uploadPending() }
         }
     }
