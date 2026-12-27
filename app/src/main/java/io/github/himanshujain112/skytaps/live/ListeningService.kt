@@ -603,7 +603,8 @@ class ListeningService : Service() {
             finishSession("Offline speech isn't supported on this device.")
         } catch (e: Exception) {
             voiceTrace("session error ${e.javaClass.simpleName}")
-            finishSession("Live listening stopped. Check microphone access and try again.")
+            DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED, "stage=live_session exception=${e.javaClass.simpleName}")
+            finishSession("Голосовая сессия остановлена: ${e.javaClass.simpleName}.")
         }
     }
 
@@ -932,7 +933,7 @@ class ListeningService : Service() {
         val channel = AudioFormat.CHANNEL_IN_MONO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
         val minimum = AudioRecord.getMinBufferSize(rate, channel, encoding)
-        if (minimum <= 0) throw UserNotice("The microphone is unavailable.")
+        if (minimum <= 0) throw UserNotice("Микрофон недоступен: ошибка конфигурации AudioRecord ($minimum).")
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
         var echo: AcousticEchoCanceler? = null
@@ -955,7 +956,7 @@ class ListeningService : Service() {
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
-                if (n <= 0) throw UserNotice("Microphone disconnected.")
+                if (n <= 0) throw UserNotice("Поток микрофона прерван (код $n).")
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
                 emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
