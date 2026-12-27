@@ -28,6 +28,8 @@ import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
 import io.github.himanshujain112.skytaps.gemini.computerStep
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.skydive.SkydiveService
 import io.github.himanshujain112.skytaps.skydive.Typist
 import kotlinx.coroutines.*
@@ -1169,8 +1171,11 @@ class PhoneService : AccessibilityService() {
                 }
                 val step = turn.initialNavigation(arguments, screen, epoch) ?: run {
                     if (turn.requiresObservation(arguments, screen)) {
+                        DiagnosticRecorder.record(DiagnosticCode.SCREEN_SNAPSHOT_REQUIRED)
                         voiceTrace("tool needs current controls reason=${turn.refreshReason(arguments, screen)} app=${screen.app} window=${screen.window} revision=${arguments.opt("revision") ?: "none"}")
-                        return@withLock turn.refresh(screen, epoch, conversation.history(screen.app))
+                        val refreshed = turn.refresh(screen, epoch, conversation.history(screen.app))
+                        DiagnosticRecorder.record(DiagnosticCode.SCREEN_SNAPSHOT_REFRESHED)
+                        return@withLock refreshed
                     }
                     turn.consume(arguments, screen)
                 }
@@ -1193,22 +1198,31 @@ class PhoneService : AccessibilityService() {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
                 traceStep("validated", screen, step)
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_SELECTED)
                 val after = try {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_DISPATCH_STARTED)
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
-                    } ?: throw UserNotice("Approval timed out.")
+                    }?.also { DiagnosticRecorder.record(DiagnosticCode.ACTION_DISPATCH_RETURNED) }
+                        ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
+                    DiagnosticRecorder.record(DiagnosticCode.CONTROL_CHANGED)
                     overlay.clearPointer()
-                    return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                    val refreshed = turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                    DiagnosticRecorder.record(DiagnosticCode.SCREEN_SNAPSHOT_REFRESHED)
+                    return@withLock refreshed
                 }
                 traceStep("performed", screen, step)
                 traceScreen("after-${step.kind.name.lowercase()}", after)
                 if (step.kind == Kind.TYPE) {
                     val matched = after.items.any { it.editable && it.fieldValue == step.text }
+                    DiagnosticRecorder.record(if (matched) DiagnosticCode.ACTION_FIELD_VERIFIED else DiagnosticCode.ACTION_FIELD_MISMATCH,
+                        verified = matched)
                     voiceTrace("action verification kind=TYPE fieldMatched=$matched typedLength=${step.text.length} editableAfter=${after.items.count { it.editable }}")
                 } else if (step.kind == Kind.TAP) {
                     val priorId = screen.items.getOrNull(step.target)?.viewId.orEmpty()
                     val stillVisible = priorId.isNotBlank() && after.items.any { it.viewId == priorId }
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_OUTCOME_UNVERIFIED, verified = false)
                     voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=${screen.window != after.window} appChanged=${screen.app != after.app}")
                 }
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
@@ -1271,6 +1285,7 @@ class PhoneService : AccessibilityService() {
                 if (live && epoch == turn.epoch && !confirmingPhoto) interruptTools()
                 throw cancelled
             } catch (notice: UserNotice) {
+                DiagnosticRecorder.record(DiagnosticCode.SAFE_GUARD_REJECTED)
                 val reason = notice.message ?: "Couldn't safely perform that action."
                 if (epoch == turn.epoch && turn.active) {
                     // A rejected/stale tool call must not destroy the whole Gemini turn.
@@ -1294,6 +1309,8 @@ class PhoneService : AccessibilityService() {
                     is ChangedTarget -> "changed_target"
                     else -> "exception"
                 }
+                if (e is TimeoutCancellationException) DiagnosticRecorder.record(DiagnosticCode.TOOL_TIMEOUT)
+                if (e is ChangedTarget) DiagnosticRecorder.record(DiagnosticCode.CONTROL_CHANGED)
                 voiceTrace("tool stopped type=${e.javaClass.simpleName} reason=$failureKind epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
                 val reason = "Couldn't safely perform that action."
                 if (epoch == turn.epoch) {
