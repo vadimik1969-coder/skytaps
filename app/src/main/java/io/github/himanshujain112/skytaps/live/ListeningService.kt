@@ -36,6 +36,7 @@ import io.github.himanshujain112.skytaps.voiceTrace
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
 import io.github.himanshujain112.skytaps.voiceTraceToolCall
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticContext
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
@@ -737,30 +738,33 @@ class ListeningService : Service() {
                 }
 
                 override suspend fun phone(arguments: JSONObject): String {
+                    val diagnosticContext = DiagnosticRecorder.captureContext()
                     voiceTraceToolCall(arguments)
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_REQUEST, arguments.toString())
+                    DiagnosticRecorder.recordDetailForContext(
+                        diagnosticContext, DiagnosticCode.PHONE_TOOL_REQUEST, arguments.toString()
+                    )
                     if (endingRequested) return JSONObject().put("stopped", true)
                         .put("error", "The session is ending. No more phone actions are allowed.").toString()
                     val startedAt = android.os.SystemClock.elapsedRealtime()
-                    DiagnosticRecorder.record(DiagnosticCode.TOOL_REQUESTED)
+                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.TOOL_REQUESTED)
                     return try {
-                        val result = service.tool(arguments)
+                        val result = service.tool(arguments, diagnosticContext)
                         val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
                             .coerceIn(0L, 3_600_000L)
-                        DiagnosticRecorder.record(DiagnosticCode.TOOL_RETURNED, durationMs = duration)
-                        DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_RESULT, result, durationMs = duration)
+                        DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.TOOL_RETURNED, durationMs = duration)
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, DiagnosticCode.PHONE_TOOL_RESULT, result, durationMs = duration)
                         val response = runCatching { JSONObject(result) }.getOrNull()
                         if (response?.has("error") == true) {
-                            DiagnosticRecorder.record(DiagnosticCode.ACTION_FAILED, durationMs = duration)
+                            DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_FAILED, durationMs = duration)
                         } else {
                             val actionStatus = response?.optString("actionStatus").orEmpty()
                             when {
                                 actionStatus == "action_verified" ||
                                     actionStatus == "launch_verified_screen_ready" ||
                                     actionStatus == "launch_verified_wait_for_screen" ->
-                                    DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, durationMs = duration, verified = true)
+                                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_VERIFIED, durationMs = duration, verified = true)
                                 actionStatus.contains("unverified", ignoreCase = true) ->
-                                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, durationMs = duration, verified = false)
+                                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_UNVERIFIED, durationMs = duration, verified = false)
                             }
                         }
                         result
@@ -772,19 +776,23 @@ class ListeningService : Service() {
                     }
                 }
                 override suspend fun memory(arguments: JSONObject): String {
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_REQUEST, arguments.toString())
+                    val diagnosticContext = DiagnosticRecorder.captureContext()
+                    DiagnosticRecorder.recordDetailForContext(
+                        diagnosticContext, DiagnosticCode.MEMORY_TOOL_REQUEST, arguments.toString()
+                    )
                     val startedAt = android.os.SystemClock.elapsedRealtime()
                     return try {
                         val result = if (endingRequested) JSONObject().put("stopped", true).toString()
                         else app.memory.handle(arguments)
                         val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
                             .coerceIn(0L, 3_600_000L)
-                        DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_RESULT, result, durationMs = duration)
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, DiagnosticCode.MEMORY_TOOL_RESULT, result, durationMs = duration)
                         result
                     } catch (error: Exception) {
                         val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
                             .coerceIn(0L, 3_600_000L)
-                        DiagnosticRecorder.recordDetail(
+                        DiagnosticRecorder.recordDetailForContext(
+                            diagnosticContext,
                             DiagnosticCode.MEMORY_TOOL_FAILED,
                             "exception=${error.javaClass.simpleName}",
                             durationMs = duration
