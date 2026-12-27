@@ -677,6 +677,7 @@ class ListeningService : Service() {
                         playback.submit(pcm)
                 }
                 override fun interrupt() {
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_INTERRUPTED)
                     voiceTrace("provider interruption")
                     playback.interrupt()
                     if (!service.confirmingPhoto) service.interruptTools()
@@ -713,7 +714,34 @@ class ListeningService : Service() {
                     voiceTraceToolCall(arguments)
                     if (endingRequested) return JSONObject().put("stopped", true)
                         .put("error", "The session is ending. No more phone actions are allowed.").toString()
-                    return service.tool(arguments)
+                    val startedAt = android.os.SystemClock.elapsedRealtime()
+                    DiagnosticRecorder.record(DiagnosticCode.TOOL_REQUESTED)
+                    return try {
+                        val result = service.tool(arguments)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.record(DiagnosticCode.TOOL_RETURNED, durationMs = duration)
+                        val response = runCatching { JSONObject(result) }.getOrNull()
+                        if (response?.has("error") == true) {
+                            DiagnosticRecorder.record(DiagnosticCode.ACTION_FAILED, durationMs = duration)
+                        } else {
+                            val actionStatus = response?.optString("actionStatus").orEmpty()
+                            when {
+                                actionStatus == "action_verified" ||
+                                    actionStatus == "launch_verified_screen_ready" ||
+                                    actionStatus == "launch_verified_wait_for_screen" ->
+                                    DiagnosticRecorder.record(DiagnosticCode.ACTION_VERIFIED, durationMs = duration, verified = true)
+                                actionStatus.contains("unverified", ignoreCase = true) ->
+                                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, durationMs = duration, verified = false)
+                            }
+                        }
+                        result
+                    } catch (error: Exception) {
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.record(DiagnosticCode.ACTION_FAILED, durationMs = duration)
+                        throw error
+                    }
                 }
                 override suspend fun memory(arguments: JSONObject) =
                     if (endingRequested) JSONObject().put("stopped", true).toString()
