@@ -154,6 +154,7 @@ internal object GrafanaOtlpExporter {
                 bytesField(6, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(6, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(6, keyValueBool("verified", it))) }.orEmpty(),
+                *event.detail?.let { arrayOf(bytesField(6, keyValue("diagnostic.detail", it))) }.orEmpty(),
                 bytesField(9, traceId),
                 bytesField(10, spanIds[index])
             )
@@ -185,7 +186,8 @@ internal object GrafanaOtlpExporter {
                 bytesField(9, keyValue("event.category", event.code.category.wireValue)),
                 bytesField(9, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(9, keyValueInt("duration_ms", it))) }.orEmpty(),
-                *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty()
+                *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty(),
+                *event.detail?.let { arrayOf(bytesField(9, keyValue("diagnostic.detail", it))) }.orEmpty()
             )
         }
         val scopeSpans = message(
