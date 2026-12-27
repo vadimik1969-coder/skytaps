@@ -29,6 +29,7 @@ import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
 import io.github.himanshujain112.skytaps.gemini.computerStep
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticContext
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.skydive.SkydiveService
 import io.github.himanshujain112.skytaps.skydive.Typist
@@ -995,7 +996,7 @@ class PhoneService : AccessibilityService() {
         val id = item?.viewId?.substringAfterLast('/')?.take(48).orEmpty()
         voiceTrace("action $stage kind=${step.kind} app=${screen.app} window=${screen.window} target=${step.target} role=${item?.role.orEmpty()} id=$id box=${item?.bounds.orEmpty()} clickable=${item?.clickable ?: false} editable=${item?.editable ?: false} enabled=${item?.enabled ?: false} state=${item?.state.orEmpty()} typedLength=${if (step.kind == Kind.TYPE || step.kind == Kind.SEARCH) step.text.length else 0}")
     }
-    suspend fun tool(arguments: JSONObject): String {
+    suspend fun tool(arguments: JSONObject, diagnosticContext: DiagnosticContext? = null): String {
         val action = arguments.optString("action").takeIf { it in PhoneTool.actions }
         voiceTrace("tool received action=${action ?: "unknown"} active=${turn.active} epoch=${turn.epoch} revision=${arguments.opt("revision") ?: "none"}")
         // A fast tool call can arrive just before the corresponding input transcript.
@@ -1172,7 +1173,7 @@ class PhoneService : AccessibilityService() {
                 val step = turn.initialNavigation(arguments, screen, epoch) ?: run {
                     if (turn.requiresObservation(arguments, screen)) {
 
-                        DiagnosticRecorder.recordDetail(
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, 
                             DiagnosticCode.SCREEN_SNAPSHOT_REQUIRED,
                             "reason=${turn.refreshReason(arguments, screen)} app=${screen.app} window=${screen.window} revision=${arguments.opt("revision") ?: "none"}"
                         )
@@ -1228,7 +1229,7 @@ class PhoneService : AccessibilityService() {
                     }
                         ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
-                    DiagnosticRecorder.record(DiagnosticCode.CONTROL_CHANGED)
+                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.CONTROL_CHANGED)
                     overlay.clearPointer()
                     val refreshed = turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
                     DiagnosticRecorder.record(DiagnosticCode.SCREEN_SNAPSHOT_REFRESHED)
