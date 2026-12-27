@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
-/** Typed, allowlisted diagnostics. Events never accept transcripts, prompts, UI text or arbitrary payloads. */
+/** Typed diagnostic events. Optional text details are sanitized and bounded before storage and export. */
 internal enum class DiagnosticCategory(val wireValue: String) {
     SESSION("session"),
     AUDIO_TIMING("audio_timing"),
@@ -185,27 +185,37 @@ internal object DiagnosticSanitizer {
     private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|одноразовый код|код из смс|смс-код|pin|пин|otp|secret|token|authorization|api.?key|bearer)\\s*(?:is|:|=)?\\s*(?:bearer\\s+)?[^\\s,;]+")
     private const val REDACTED = "[REDACTED]"
     private const val MAX_JSON_DEPTH = 12
+    private const val MAX_INPUT_CHARS = 64 * 1024
 
     fun redact(value: String, limit: Int = 1600): String {
         require(limit > 0)
-        val clipped = value.take(limit)
-        return redactStructuredString(clipped, 0).take(limit)
+        val trimmed = value.trimStart()
+        val looksStructured = trimmed.startsWith("{") || trimmed.startsWith("[")
+        // Never cut JSON before parsing: a truncated object can become invalid JSON and
+        // fall through to plain-text redaction, which cannot reliably identify quoted keys.
+        if (value.length > MAX_INPUT_CHARS && looksStructured) return REDACTED
+        val bounded = value.take(MAX_INPUT_CHARS)
+        return redactStructuredString(bounded, 0).take(limit)
     }
 
     private fun redactStructuredString(value: String, depth: Int): String {
         if (depth >= MAX_JSON_DEPTH) return REDACTED
         val trimmed = value.trim()
-        val structured = runCatching {
-            when {
-                trimmed.startsWith("{") -> redactJsonObject(org.json.JSONObject(trimmed), depth + 1).toString()
-                trimmed.startsWith("[") -> redactJsonArray(org.json.JSONArray(trimmed), depth + 1).toString()
-                else -> null
-            }
-        }.getOrNull()
-        return structured ?: redactFreeText(value)
+        if (trimmed.startsWith("{")) {
+            return runCatching {
+                redactJsonObject(org.json.JSONObject(trimmed), depth + 1).toString()
+            }.getOrElse { REDACTED }
+        }
+        if (trimmed.startsWith("[")) {
+            return runCatching {
+                redactJsonArray(org.json.JSONArray(trimmed), depth + 1).toString()
+            }.getOrElse { REDACTED }
+        }
+        return redactFreeText(value)
     }
 
     private fun redactJsonObject(json: org.json.JSONObject, depth: Int): org.json.JSONObject {
+        if (depth >= MAX_JSON_DEPTH) return org.json.JSONObject().put("_redacted", REDACTED)
         val keys = json.keys().asSequence().toList()
         for (key in keys) {
             if (sensitiveKey.matches(key)) {
@@ -222,6 +232,7 @@ internal object DiagnosticSanitizer {
     }
 
     private fun redactJsonArray(array: org.json.JSONArray, depth: Int): org.json.JSONArray {
+        if (depth >= MAX_JSON_DEPTH) return org.json.JSONArray().put(REDACTED)
         for (index in 0 until array.length()) {
             when (val value = array.opt(index)) {
                 is org.json.JSONObject -> array.put(index, redactJsonObject(value, depth + 1))
