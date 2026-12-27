@@ -210,7 +210,13 @@ internal object DiagnosticRecorder {
 
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
 
-    fun clear() = store.clear()
+    @Synchronized
+    fun clear() {
+        store.clear()
+        activeSessionId = null
+        activeTurnId = null
+        speechTurnPending = false
+    }
 
     fun size(): Int = store.size()
 }
