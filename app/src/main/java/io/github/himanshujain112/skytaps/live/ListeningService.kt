@@ -190,6 +190,12 @@ class ListeningService : Service() {
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
         DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val accessibilityBound = PhoneService.current.value != null
+        DiagnosticRecorder.recordDetail(
+            DiagnosticCode.PERMISSION_STATE,
+            "permission=RECORD_AUDIO granted=$microphoneGranted accessibility_bound=$accessibilityBound"
+        )
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -246,7 +252,9 @@ class ListeningService : Service() {
             Toast.makeText(this, "Сначала загрузите модель для фразы «Hi Bubble».", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        DiagnosticRecorder.recordDetail(DiagnosticCode.PERMISSION_STATE, "mode=HI_BUBBLE permission=RECORD_AUDIO granted=$microphoneGranted accessibility_bound=${PhoneService.current.value != null}")
+        if (!microphoneGranted) {
             Toast.makeText(this, "Разрешите доступ к микрофону.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
