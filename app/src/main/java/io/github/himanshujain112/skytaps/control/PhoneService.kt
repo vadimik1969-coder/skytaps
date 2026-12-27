@@ -352,10 +352,20 @@ class PhoneService : AccessibilityService() {
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = dismiss()
     }
+    private var screenOffRegistered = false
+
+    private fun unregisterScreenOffReceiver() {
+        if (!screenOffRegistered) return
+        runCatching { unregisterReceiver(screenOff) }
+        screenOffRegistered = false
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        if (!screenOffRegistered) {
+            registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            screenOffRegistered = true
+        }
         service.value = this
         voiceTrace("accessibility service connected")
     }
@@ -408,6 +418,8 @@ class PhoneService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         voiceTrace("accessibility service unbound")
+        if (service.value === this) service.value = null
+        unregisterScreenOffReceiver()
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
     }
@@ -420,10 +432,8 @@ class PhoneService : AccessibilityService() {
     override fun onDestroy() {
         voiceTrace("accessibility service destroyed")
         SkydiveService.accessibilityLost()
-        if (service.value === this) {
-            service.value = null
-            unregisterReceiver(screenOff)
-        }
+        if (service.value === this) service.value = null
+        unregisterScreenOffReceiver()
         dismiss()
         scope.cancel()
         super.onDestroy()
