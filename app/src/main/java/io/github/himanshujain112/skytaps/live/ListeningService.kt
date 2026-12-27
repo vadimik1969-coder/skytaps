@@ -539,7 +539,8 @@ class ListeningService : Service() {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         if (forceCamera || io.github.himanshujain112.skytaps.control.CameraHub.active)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        ServiceCompat.startForeground(this, 31, notice, types)
+        if (forceCamera) ServiceCompat.startForeground(this, 31, notice, types)
+        else runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
     }
 
     /** Gemini already heard the spoken stop request. Let its one voice say goodbye, then drain audio. */
