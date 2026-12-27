@@ -1,0 +1,130 @@
+name: SkyTaps Grafana read
+on:
+  workflow_dispatch:
+  push:
+    branches: [grafana-read-bridge]
+    paths:
+      - '.github/workflows/skytaps-grafana-read.yml'
+      - 'grafana-mcp-bridge/requests/*.json'
+      - 'grafana-mcp-bridge/server.js'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install MCP client
+        working-directory: grafana-mcp-bridge
+        run: npm install --omit=dev --ignore-scripts
+      - name: Read and validate Grafana data
+        working-directory: grafana-mcp-bridge
+        env:
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+          import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+          import { writeFile } from 'node:fs/promises';
+
+          const failures = [];
+          const save = async (name, value) => writeFile(name, JSON.stringify(value, null, 2));
+          const readText = (result) => {
+            const text = result?.content?.find((item) => item.type === 'text')?.text;
+            if (!text) return null;
+            try { return JSON.parse(text); } catch { return text; }
+          };
+          const call = async (client, name, args, file) => {
+            try {
+              const result = await client.callTool({ name, arguments: args });
+              await save(file, { isError: Boolean(result.isError), data: readText(result), raw: result });
+              if (result.isError) failures.push(name + ' returned an MCP tool error');
+              return result;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              await save(file, { isError: true, error: message });
+              failures.push(name + ': ' + message);
+              return null;
+            }
+          };
+
+          if (!process.env.MCP_ACCESS_TOKEN) throw new Error('Missing GitHub Actions secret MCP_ACCESS_TOKEN');
+          const transport = new StreamableHTTPClientTransport(
+            new URL('https://skytaps-grafana-readonly-mcp.onrender.com/mcp'),
+            { requestInit: { headers: { Authorization: 'Bearer ' + process.env.MCP_ACCESS_TOKEN } } }
+          );
+          const client = new Client({ name: 'skytaps-actions-reader', version: '1.2.0' });
+
+          try {
+            await client.connect(transport);
+            const listed = await client.listTools();
+            const names = (listed.tools || []).map((tool) => tool.name).sort();
+            await save('bridge-tools.json', names);
+            for (const required of [
+              'check_grafana_permissions', 'inspect_loki_labels',
+              'search_skytaps_logs', 'search_skytaps_traces', 'get_skytaps_trace'
+            ]) {
+              if (!names.includes(required)) failures.push('Missing MCP tool: ' + required);
+            }
+
+            await call(client, 'check_grafana_permissions', {}, 'grafana-permissions.json');
+            await call(client, 'inspect_loki_labels', { since_minutes: 1440 }, 'loki-labels.json');
+            const logs = await call(
+              client, 'search_skytaps_logs',
+              { query: '{service_name="skytaps"}', since_minutes: 1440, limit: 500 },
+              'skytaps-logs.json'
+            );
+            const traces = await call(
+              client, 'search_skytaps_traces',
+              { since_minutes: 1440, limit: 50, tags: '{resource.service.name="skytaps"}' },
+              'skytaps-trace-search.json'
+            );
+
+            const logData = logs ? readText(logs) : null;
+            const streams = logData?.data?.result || [];
+            const versions = [...new Set(streams.map((item) => item.stream?.service_version).filter(Boolean))];
+            const traceData = traces ? readText(traces) : null;
+            const tempoOk = Boolean(traces && !traces.isError);
+            await save('diagnostic-summary.json', {
+              checked_at: new Date().toISOString(),
+              mcp_connected: true,
+              tool_count: names.length,
+              loki_query_completed: Boolean(logs && !logs.isError),
+              loki_stream_count: streams.length,
+              service_versions: versions,
+              tempo_search_completed: tempoOk,
+              tempo_search_result_count: Array.isArray(traceData?.traces) ? traceData.traces.length :
+                Array.isArray(traceData?.data?.traces) ? traceData.data.traces.length : null,
+              failures
+            });
+
+            if (failures.length) {
+              console.error('Grafana MCP/Loki validation failed:', JSON.stringify(failures));
+              process.exitCode = 1;
+            } else {
+              console.log('MCP connected; required tools present; Loki query completed. Tempo status is reported separately.');
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            await save('diagnostic-summary.json', { mcp_connected: false, failures: [message] });
+            throw error;
+          } finally {
+            await client.close();
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skytaps-grafana-logs
+          path: |
+            grafana-mcp-bridge/bridge-tools.json
+            grafana-mcp-bridge/grafana-permissions.json
+            grafana-mcp-bridge/loki-labels.json
+            grafana-mcp-bridge/skytaps-logs.json
+            grafana-mcp-bridge/skytaps-trace-search.json
+            grafana-mcp-bridge/diagnostic-summary.json
+          retention-days: 1
