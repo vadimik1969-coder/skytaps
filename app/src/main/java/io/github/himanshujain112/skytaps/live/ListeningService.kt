@@ -39,8 +39,6 @@ import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
-import io.github.himanshujain112.skytaps.control.CameraPreviewOverlay
-import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -72,55 +70,50 @@ class ListeningService : Service() {
         }
 
         fun visualAllowed() = running?.visualAllowed == true
-        internal fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
+        internal fun startCamera(context: Context, surface: android.graphics.SurfaceTexture) {
             val service = running ?: return
-            service.updateForegroundTypes(forceCamera = true)
             service.cameraJob?.cancel()
             service.cameraJob = service.scope.launch {
-                val overlayContext = PhoneService.current.value
-                    ?: throw UserNotice("Accessibility controls are not available for the camera preview.")
-                val preview = service.cameraPreview ?: CameraPreviewOverlay(
-                    overlayContext,
-                    onSwitchCamera = ::switchCamera,
-                    onStopCamera = ::stopCamera
-                ).also { service.cameraPreview = it }
+                var stage = "foreground_camera_type"
                 try {
-                    preview.show()
-                    val texture = preview.awaitSurfaceTexture()
-                    io.github.himanshujain112.skytaps.control.CameraHub.start(
-                        service, texture, facing
-                    )
-                    preview.setFacing(facing)
-                    PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
+                    service.updateForegroundTypes(forceCamera = true)
+                    stage = "camera_hub_start"
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(service, surface)
+                    PhoneService.current.value?.listening("Камера включена. Изображение передаётся в Gemini.")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     io.github.himanshujain112.skytaps.control.CameraHub.stop()
-                    preview.hide()
-                    if (service.cameraPreview === preview) service.cameraPreview = null
                     service.updateForegroundTypes()
-                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
+                    DiagnosticRecorder.recordDetail(
+                        DiagnosticCode.CAMERA_FAILED,
+                        "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()}"
+                    )
+                    PhoneService.current.value?.listening(
+                        (error as? UserNotice)?.message ?: "Не удалось включить камеру"
+                    )
+                    io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
                 }
             }
         }
-        fun switchCamera() {
-            val service = running ?: return
-            val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
-                CameraLensFacing.FRONT else CameraLensFacing.BACK
-            startCamera(service, next)
-        }
-        internal fun setCameraFacing(facing: CameraLensFacing) {
-            val service = running ?: return
-            startCamera(service, facing)
-        }
+
         fun stopCamera() {
+            val service = running
+            service?.cameraJob?.cancel()
+            service?.cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
-            running?.cameraJob?.cancel()
-            running?.cameraJob = null
-            running?.cameraPreview?.hide()
-            running?.cameraPreview = null
-            running?.updateForegroundTypes()
+            service?.updateForegroundTypes()
+            io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
             PhoneService.current.value?.listening("Камера остановлена")
+        }
+
+        /** Called when Android destroys the full-screen camera host independently of Nimbus. */
+        fun cameraPreviewClosed() {
+            val service = running
+            service?.cameraJob?.cancel()
+            service?.cameraJob = null
+            io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            service?.updateForegroundTypes()
         }
         fun startScreen(context: Context, projection: Intent) {
             val service = running ?: run {
@@ -153,7 +146,6 @@ class ListeningService : Service() {
     private var farewellJob: Job? = null
     @Volatile private var visualAllowed = false
     private var foregroundNotice: android.app.Notification? = null
-    internal var cameraPreview: CameraPreviewOverlay? = null
     internal var cameraJob: Job? = null
     private var wakeJob: Job? = null
     private var screenStateReceiver: BroadcastReceiver? = null
@@ -729,9 +721,6 @@ class ListeningService : Service() {
                             else finishSession()
                         }
                         VoiceTurns.Event.CameraStop -> stopCamera()
-                        VoiceTurns.Event.CameraSwitch -> switchCamera()
-                        VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
-                        VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
                             service.cancelAction()
@@ -891,9 +880,6 @@ class ListeningService : Service() {
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.CameraStop -> stopCamera()
-            VoiceTurns.Event.CameraSwitch -> switchCamera()
-            VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
-            VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
                 buffered = ""
@@ -1055,8 +1041,6 @@ class ListeningService : Service() {
             cameraJob?.cancel()
             cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
-            cameraPreview?.hide()
-            cameraPreview = null
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
