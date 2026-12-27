@@ -1040,6 +1040,7 @@ class ListeningService : Service() {
             cameraJob?.cancel()
             cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
