@@ -179,51 +179,55 @@ internal object DiagnosticRecorder {
 
 /** Redaction for text diagnostics. Never accepts binary audio, image or video payloads. */
 internal object DiagnosticSanitizer {
-    private val sensitiveKey = Regex("(?i).*(password|passwd|passcode|pin|otp|secret|token|authorization|api.?key|verification.?code|card.?number|cvv|cvc|iban|cookie|session.?key|private.?key).*")
+    private val sensitiveKey = Regex("(?i).*(password|passwd|passcode|pin|otp|secret|token|authorization|auth|bearer|credential|api.?key|access.?key|refresh.?key|verification.?code|security.?code|sms.?code|card.?number|cvv|cvc|iban|cookie|session.?key|private.?key).*")
     private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}")
     private val longNumber = Regex("(?<!\\d)(?:\\d[ -]?){12,19}(?!\\d)")
-    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token|authorization|api.?key)\\s*(?:is|:|=)?\\s*[^\\s,;]+")
+    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|одноразовый код|код из смс|смс-код|pin|пин|otp|secret|token|authorization|api.?key|bearer)\\s*(?:is|:|=)?\\s*[^\\s,;]+")
     private const val REDACTED = "[REDACTED]"
+    private const val MAX_JSON_DEPTH = 12
 
     fun redact(value: String, limit: Int = 1600): String {
         require(limit > 0)
-        var safe = redactFreeText(value.take(limit))
-        // Parse both object and array roots. Recursion is important because tool
-        // arguments commonly wrap credentials several levels below the root.
-        safe = runCatching {
-            val trimmed = safe.trim()
-            when {
-                trimmed.startsWith("{") -> redactJsonObject(org.json.JSONObject(trimmed)).toString()
-                trimmed.startsWith("[") -> redactJsonArray(org.json.JSONArray(trimmed)).toString()
-                else -> safe
-            }
-        }.getOrDefault(safe)
+        val clipped = value.take(limit)
+        val safe = redactStructuredString(clipped, 0)
         return safe.take(limit)
     }
 
-    private fun redactJsonObject(json: org.json.JSONObject): org.json.JSONObject {
+    private fun redactStructuredString(value: String, depth: Int): String {
+        val plain = redactFreeText(value)
+        if (depth >= MAX_JSON_DEPTH) return REDACTED
+        return runCatching {
+            val trimmed = plain.trim()
+            when {
+                trimmed.startsWith("{") -> redactJsonObject(org.json.JSONObject(trimmed), depth + 1).toString()
+                trimmed.startsWith("[") -> redactJsonArray(org.json.JSONArray(trimmed), depth + 1).toString()
+                else -> plain
+            }
+        }.getOrDefault(plain)
+    }
+
+    private fun redactJsonObject(json: org.json.JSONObject, depth: Int): org.json.JSONObject {
         val keys = json.keys().asSequence().toList()
         for (key in keys) {
             if (sensitiveKey.matches(key)) {
                 json.put(key, REDACTED)
                 continue
             }
-            val value = json.opt(key)
-            when (value) {
-                is org.json.JSONObject -> json.put(key, redactJsonObject(value))
-                is org.json.JSONArray -> json.put(key, redactJsonArray(value))
-                is String -> json.put(key, redactFreeText(value))
+            when (val value = json.opt(key)) {
+                is org.json.JSONObject -> json.put(key, redactJsonObject(value, depth + 1))
+                is org.json.JSONArray -> json.put(key, redactJsonArray(value, depth + 1))
+                is String -> json.put(key, redactStructuredString(value, depth + 1))
             }
         }
         return json
     }
 
-    private fun redactJsonArray(array: org.json.JSONArray): org.json.JSONArray {
+    private fun redactJsonArray(array: org.json.JSONArray, depth: Int): org.json.JSONArray {
         for (index in 0 until array.length()) {
             when (val value = array.opt(index)) {
-                is org.json.JSONObject -> array.put(index, redactJsonObject(value))
-                is org.json.JSONArray -> array.put(index, redactJsonArray(value))
-                is String -> array.put(index, redactFreeText(value))
+                is org.json.JSONObject -> array.put(index, redactJsonObject(value, depth + 1))
+                is org.json.JSONArray -> array.put(index, redactJsonArray(value, depth + 1))
+                is String -> array.put(index, redactStructuredString(value, depth + 1))
             }
         }
         return array
