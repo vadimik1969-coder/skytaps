@@ -163,6 +163,13 @@ internal object CameraHub {
                 if (first.isBlank()) throw UserNotice("Камера не передала изображение.")
                 DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_STREAMING, "lens=back first_frame=true")
                 "Задняя камера включена. Полноэкранный предпросмотр и передача изображения активны."
+            } catch (timeout: TimeoutCancellationException) {
+                stopNow()
+                DiagnosticRecorder.recordDetail(
+                    DiagnosticCode.CAMERA_FAILED,
+                    "stage=$stage exception=TimeoutCancellationException message=first_frame_timeout"
+                )
+                throw UserNotice("Камера открылась, но первый кадр не поступил.")
             } catch (cancelled: CancellationException) {
                 stopNow()
                 throw cancelled
@@ -172,9 +179,6 @@ internal object CameraHub {
                     DiagnosticCode.CAMERA_FAILED,
                     "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()}"
                 )
-                if (error is TimeoutCancellationException) {
-                    throw UserNotice("Камера открылась, но первый кадр не поступил.")
-                }
                 throw error
             }
         }
