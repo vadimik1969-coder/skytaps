@@ -3,6 +3,7 @@ package io.github.himanshujain112.skytaps.diagnostics
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.util.UUID
 
 /** Typed diagnostic events. Optional text details are sanitized and bounded before storage and export. */
 internal enum class DiagnosticCategory(val wireValue: String) {
@@ -60,7 +61,9 @@ internal data class DiagnosticEvent(
     val timestamp: Instant = Instant.now(),
     val durationMs: Long? = null,
     val verified: Boolean? = null,
-    val detail: String? = null
+    val detail: String? = null,
+    val sessionId: String? = null,
+    val turnId: String? = null
 ) {
     init {
         require(durationMs == null || durationMs in 0L..3_600_000L) {
@@ -154,17 +157,40 @@ internal object DiagnosticReportBuilder {
 internal object DiagnosticRecorder {
     private val store = DiagnosticStore()
     @Volatile var onEvent: (() -> Unit)? = null
+    @Volatile private var activeSessionId: String? = null
+    @Volatile private var activeTurnId: String? = null
 
-    fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
-        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
+    @Synchronized
+    private fun append(code: DiagnosticCode, durationMs: Long?, verified: Boolean?, detail: String?) {
+        if (code == DiagnosticCode.SESSION_STARTED) {
+            activeSessionId = UUID.randomUUID().toString()
+            activeTurnId = null
+        } else if (code == DiagnosticCode.VOICE_INPUT) {
+            activeTurnId = UUID.randomUUID().toString()
+        }
+        store.record(
+            DiagnosticEvent(
+                code = code,
+                durationMs = durationMs,
+                verified = verified,
+                detail = detail,
+                sessionId = activeSessionId,
+                turnId = activeTurnId
+            )
+        )
+        if (code == DiagnosticCode.SESSION_ENDED) {
+            activeTurnId = null
+            activeSessionId = null
+        }
         runCatching { onEvent?.invoke() }
     }
 
-    fun recordDetail(code: DiagnosticCode, detail: String, durationMs: Long? = null, verified: Boolean? = null) {
-        val safe = DiagnosticSanitizer.redact(detail)
-        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified, detail = safe))
+    fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
+        append(code, durationMs, verified, null)
+    }
 
-        runCatching { onEvent?.invoke() }
+    fun recordDetail(code: DiagnosticCode, detail: String, durationMs: Long? = null, verified: Boolean? = null) {
+        append(code, durationMs, verified, DiagnosticSanitizer.redact(detail))
     }
 
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
