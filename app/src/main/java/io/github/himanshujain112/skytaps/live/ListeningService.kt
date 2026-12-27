@@ -554,9 +554,9 @@ class ListeningService : Service() {
             // floating controls alive indefinitely waiting for that provider event.
             delay(6_000)
             if (endingRequested && running === this@ListeningService) {
-                voiceTrace("goodbye timeout; returning to Hi Bubble standby")
+                voiceTrace("goodbye timeout; ending session")
                 playback.interrupt()
-                returnToWakeStandby()
+                finishSession()
             }
         }
     }
@@ -667,7 +667,7 @@ class ListeningService : Service() {
                                     drain = { playback.drain() },
                                     finish = {
                                         if (endingRequested && running === this@ListeningService)
-                                            returnToWakeStandby()
+                                            finishSession()
                                     }
                                 )
                             }
