@@ -630,20 +630,31 @@ class ListeningService : Service() {
             val events = object : RealtimeEvents {
                 private var answering = false
                 private var lastReply = ""
+                private var speechStartedAt: Long? = null
+                private var assistantReplyStartedAt: Long? = null
                 override fun ready() {
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_READY)
                     voiceTrace("voice connection ready")
                     service.listening("")
                 }
                 override fun reconnecting() {
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_RECONNECTING)
                     interrupt()
                     voiceTrace("voice session reconnecting")
                     service.listening("Reconnecting…")
                 }
                 override fun resumed() {
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_RESUMED)
                     voiceTrace("voice session resumed")
                     service.listening("Reconnected. Listening…")
                 }
                 override fun turnComplete() {
+                    assistantReplyStartedAt?.let { started ->
+                        val duration = (android.os.SystemClock.elapsedRealtime() - started)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.record(DiagnosticCode.ASSISTANT_TURN_COMPLETED, durationMs = duration)
+                    }
+                    assistantReplyStartedAt = null
                     if (lastReply.isNotBlank()) app.memory.recent.add(user = false, text = lastReply)
                     lastReply = ""
                     if (endingRequested) {
@@ -662,11 +673,16 @@ class ListeningService : Service() {
                     } else service.responseEnded()
                 }
                 override fun speechStarted() {
+                    speechStartedAt = android.os.SystemClock.elapsedRealtime()
+                    DiagnosticRecorder.record(DiagnosticCode.SPEECH_STARTED)
                     turns.speechStarted()
                     service.speechStarted()
                 }
                 override fun reply(text: String) {
-                    if (!answering) voiceTrace("assistant speaking")
+                    if (!answering) {
+                        voiceTrace("assistant speaking")
+                        assistantReplyStartedAt = android.os.SystemClock.elapsedRealtime()
+                    }
                     answering = true
                     lastReply = text
                     DiagnosticRecorder.recordDetail(DiagnosticCode.ASSISTANT_REPLY, text)
@@ -689,6 +705,12 @@ class ListeningService : Service() {
                     if (final) {
                         voiceTraceTranscript(text)
                         DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, text)
+                        speechStartedAt?.let { started ->
+                            val duration = (android.os.SystemClock.elapsedRealtime() - started)
+                                .coerceIn(0L, 3_600_000L)
+                            DiagnosticRecorder.record(DiagnosticCode.SPEECH_FINAL_LATENCY, durationMs = duration)
+                        }
+                        speechStartedAt = null
                     }
                     answering = false
                     when (turns.accept(text, final)) {
@@ -751,10 +773,24 @@ class ListeningService : Service() {
                 }
                 override suspend fun memory(arguments: JSONObject): String {
                     DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_REQUEST, arguments.toString())
-                    val result = if (endingRequested) JSONObject().put("stopped", true).toString()
-                    else app.memory.handle(arguments)
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_RESULT, result)
-                    return result
+                    val startedAt = android.os.SystemClock.elapsedRealtime()
+                    return try {
+                        val result = if (endingRequested) JSONObject().put("stopped", true).toString()
+                        else app.memory.handle(arguments)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_RESULT, result, durationMs = duration)
+                        result
+                    } catch (error: Exception) {
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordDetail(
+                            DiagnosticCode.MEMORY_TOOL_FAILED,
+                            "exception=${error.javaClass.simpleName}",
+                            durationMs = duration
+                        )
+                        throw error
+                    }
                 }
             }
             try {
