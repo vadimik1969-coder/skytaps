@@ -353,6 +353,7 @@ class PhoneService : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) = dismiss()
     }
     private var screenOffRegistered = false
+    private var accessibilityConnected = false
 
     private fun unregisterScreenOffReceiver() {
         if (!screenOffRegistered) return
@@ -367,6 +368,8 @@ class PhoneService : AccessibilityService() {
             screenOffRegistered = true
         }
         service.value = this
+        accessibilityConnected = true
+        DiagnosticRecorder.recordDetail(DiagnosticCode.SERVICE_CONNECTED, "accessibility_bound=true")
         voiceTrace("accessibility service connected")
     }
 
@@ -417,6 +420,10 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        if (accessibilityConnected) {
+            accessibilityConnected = false
+            DiagnosticRecorder.recordDetail(DiagnosticCode.SERVICE_DISCONNECTED, "accessibility_bound=false reason=unbind")
+        }
         voiceTrace("accessibility service unbound")
         if (service.value === this) service.value = null
         unregisterScreenOffReceiver()
@@ -430,6 +437,10 @@ class PhoneService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (accessibilityConnected) {
+            accessibilityConnected = false
+            DiagnosticRecorder.recordDetail(DiagnosticCode.SERVICE_DISCONNECTED, "accessibility_bound=false reason=destroy")
+        }
         voiceTrace("accessibility service destroyed")
         SkydiveService.accessibilityLost()
         if (service.value === this) service.value = null
