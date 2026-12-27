@@ -189,21 +189,20 @@ internal object DiagnosticSanitizer {
     fun redact(value: String, limit: Int = 1600): String {
         require(limit > 0)
         val clipped = value.take(limit)
-        val safe = redactStructuredString(clipped, 0)
-        return safe.take(limit)
+        return redactStructuredString(clipped, 0).take(limit)
     }
 
     private fun redactStructuredString(value: String, depth: Int): String {
-        val plain = redactFreeText(value)
         if (depth >= MAX_JSON_DEPTH) return REDACTED
-        return runCatching {
-            val trimmed = plain.trim()
+        val trimmed = value.trim()
+        val structured = runCatching {
             when {
                 trimmed.startsWith("{") -> redactJsonObject(org.json.JSONObject(trimmed), depth + 1).toString()
                 trimmed.startsWith("[") -> redactJsonArray(org.json.JSONArray(trimmed), depth + 1).toString()
-                else -> plain
+                else -> null
             }
-        }.getOrDefault(plain)
+        }.getOrNull()
+        return structured ?: redactFreeText(value)
     }
 
     private fun redactJsonObject(json: org.json.JSONObject, depth: Int): org.json.JSONObject {
