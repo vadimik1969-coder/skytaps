@@ -10,9 +10,11 @@ class DiagnosticCorrelationTest {
     fun eventsShareSessionTraceAndEachFinalUtteranceStartsANewTurn() {
         DiagnosticRecorder.clear()
         DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+        DiagnosticRecorder.record(DiagnosticCode.SPEECH_STARTED)
         DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, "first command")
         DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_REQUEST, """{"action":"observe"}""")
         DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_RESULT, """{"completed":false}""")
+        DiagnosticRecorder.record(DiagnosticCode.SPEECH_STARTED)
         DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, "second command")
         val events = DiagnosticRecorder.snapshot()
 
@@ -25,6 +27,8 @@ class DiagnosticCorrelationTest {
         assertEquals(sessionId, events[2].sessionId)
         assertEquals(sessionId, events[3].sessionId)
         assertEquals(sessionId, events[4].sessionId)
+        assertEquals(sessionId, events[5].sessionId)
+        assertEquals(firstTurn, events[2].turnId)
         assertNotNull(firstTurn)
         assertNotNull(secondTurn)
         assertEquals(firstTurn, events[2].turnId)
