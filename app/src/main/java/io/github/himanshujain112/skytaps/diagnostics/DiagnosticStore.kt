@@ -62,7 +62,7 @@ internal enum class DiagnosticCode(
     MEMORY_TOOL_FAILED(DiagnosticCategory.ERROR, "MEMORY_TOOL_FAILED")
 }
 
-internal data class DiagnosticContext(val sessionId: String?, val turnId: String?)
+data class DiagnosticContext(val sessionId: String?, val turnId: String?)
 
 internal data class DiagnosticEvent(
     val code: DiagnosticCode,
