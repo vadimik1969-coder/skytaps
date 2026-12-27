@@ -165,14 +165,20 @@ internal object DiagnosticRecorder {
     @Volatile var onEvent: (() -> Unit)? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var activeTurnId: String? = null
+    @Volatile private var speechTurnPending: Boolean = false
 
     @Synchronized
     private fun append(code: DiagnosticCode, durationMs: Long?, verified: Boolean?, detail: String?) {
         if (code == DiagnosticCode.SESSION_STARTED) {
             activeSessionId = UUID.randomUUID().toString()
             activeTurnId = null
-        } else if (code == DiagnosticCode.VOICE_INPUT) {
+            speechTurnPending = false
+        } else if (code == DiagnosticCode.SPEECH_STARTED) {
             activeTurnId = UUID.randomUUID().toString()
+            speechTurnPending = true
+        } else if (code == DiagnosticCode.VOICE_INPUT) {
+            if (!speechTurnPending || activeTurnId == null) activeTurnId = UUID.randomUUID().toString()
+            speechTurnPending = false
         }
         store.record(
             DiagnosticEvent(
@@ -187,6 +193,7 @@ internal object DiagnosticRecorder {
         if (code == DiagnosticCode.SESSION_ENDED) {
             activeTurnId = null
             activeSessionId = null
+            speechTurnPending = false
         }
         runCatching { onEvent?.invoke() }
     }
