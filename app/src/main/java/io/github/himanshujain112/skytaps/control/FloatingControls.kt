@@ -80,6 +80,8 @@ internal class FloatingControls(
     private var folded = true
     private var expanded = false
     private var done: (() -> Unit)? = null
+    /** Prevent late provider/tool callbacks from reattaching Nimbus after a spoken disconnect. */
+    private var hiddenUntilReactivated = false
     private val collapse = Runnable {
         if (!expanded && row.isAttachedToWindow && nimbus.mood != Mood.ASKING) {
             folded = true
@@ -113,6 +115,16 @@ internal class FloatingControls(
         highlight(null)
         if (row.parent != null) wm.removeViewImmediate(row)
         bubble.removeAllViews()
+    }
+
+    /** Hide Nimbus until a new live session or an explicit offline wake event begins. */
+    fun hideAfterDisconnect() {
+        hiddenUntilReactivated = true
+        hide()
+    }
+
+    fun reactivate() {
+        hiddenUntilReactivated = false
     }
 
     fun idle(speak: () -> Unit, type: () -> Unit): Unit {
@@ -176,6 +188,8 @@ internal class FloatingControls(
     fun offline() = display(null, Mood.OFFLINE) {}
 
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
+        if (hiddenUntilReactivated && mood != Mood.OFFLINE) return
+        if (mood == Mood.OFFLINE) hiddenUntilReactivated = false
         row.removeCallbacks(collapse)
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)
