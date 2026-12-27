@@ -186,7 +186,7 @@ internal object GrafanaOtlpExporter {
     }
 
     private fun tracesPayload(
-        events: List<DiagnosticEvent>, version: String, traceId: ByteArray, spanIds: List<ByteArray>
+        events: List<DiagnosticEvent>, version: String, traceIds: List<ByteArray>, spanIds: List<ByteArray>
     ): ByteArray {
         val spans = events.mapIndexed { index, event ->
             val start = event.timestamp.toEpochNanos()
