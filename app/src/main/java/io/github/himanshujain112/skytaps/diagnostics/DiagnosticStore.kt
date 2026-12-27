@@ -182,7 +182,7 @@ internal object DiagnosticSanitizer {
     private val sensitiveKey = Regex("(?i).*(password|passwd|passcode|pin|otp|secret|token|authorization|auth|bearer|credential|api.?key|access.?key|refresh.?key|verification.?code|security.?code|sms.?code|card.?number|cvv|cvc|iban|cookie|session.?key|private.?key).*")
     private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}")
     private val longNumber = Regex("(?<!\\d)(?:\\d[ -]?){12,19}(?!\\d)")
-    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|одноразовый код|код из смс|смс-код|pin|пин|otp|secret|token|authorization|api.?key|bearer)\\s*(?:is|:|=)?\\s*[^\\s,;]+")
+    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|одноразовый код|код из смс|смс-код|pin|пин|otp|secret|token|authorization|api.?key|bearer)\\s*(?:is|:|=)?\\s*(?:bearer\\s+)?[^\\s,;]+")
     private const val REDACTED = "[REDACTED]"
     private const val MAX_JSON_DEPTH = 12
 
