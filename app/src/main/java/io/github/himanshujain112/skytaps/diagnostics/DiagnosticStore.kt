@@ -188,7 +188,7 @@ internal object DiagnosticSanitizer {
         var safe = value.take(limit)
         safe = email.replace(safe, "[EMAIL]")
         safe = longNumber.replace(safe, "[NUMBER REDACTED]")
-        safe = labeledSecret.replace(safe) { match -> match.value.substringBefore(Regex("\\s")).plus(" [REDACTED]") }
+        safe = labeledSecret.replace(safe) { match -> "[REDACTED]" }
         // JSON fields whose names indicate credentials are removed before transport.
         runCatching {
             val json = org.json.JSONObject(safe)
