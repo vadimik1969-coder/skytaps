@@ -46,14 +46,21 @@ internal enum class DiagnosticCode(
     PROVIDER_INTERRUPTED(DiagnosticCategory.ERROR, "PROVIDER_INTERRUPTED"),
     TOOL_TIMEOUT(DiagnosticCategory.ERROR, "TOOL_TIMEOUT"),
     REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED"),
-    GRAFANA_CONNECTION_TEST(DiagnosticCategory.SESSION, "GRAFANA_CONNECTION_TEST")
+    GRAFANA_CONNECTION_TEST(DiagnosticCategory.SESSION, "GRAFANA_CONNECTION_TEST"),
+    VOICE_INPUT(DiagnosticCategory.AUDIO_TIMING, "VOICE_INPUT"),
+    ASSISTANT_REPLY(DiagnosticCategory.AUDIO_TIMING, "ASSISTANT_REPLY"),
+    PHONE_TOOL_REQUEST(DiagnosticCategory.TOOL, "PHONE_TOOL_REQUEST"),
+    PHONE_TOOL_RESULT(DiagnosticCategory.TOOL, "PHONE_TOOL_RESULT"),
+    MEMORY_TOOL_REQUEST(DiagnosticCategory.TOOL, "MEMORY_TOOL_REQUEST"),
+    MEMORY_TOOL_RESULT(DiagnosticCategory.TOOL, "MEMORY_TOOL_RESULT")
 }
 
 internal data class DiagnosticEvent(
     val code: DiagnosticCode,
     val timestamp: Instant = Instant.now(),
     val durationMs: Long? = null,
-    val verified: Boolean? = null
+    val verified: Boolean? = null,
+    val detail: String? = null
 ) {
     init {
         require(durationMs == null || durationMs in 0L..3_600_000L) {
@@ -124,6 +131,7 @@ internal object DiagnosticReportBuilder {
                 .put("code", event.code.wireValue)
             event.durationMs?.let { item.put("duration_ms", it) }
             event.verified?.let { item.put("verified", it) }
+            event.detail?.let { item.put("detail", it) }
             eventArray.put(item)
         }
 
@@ -135,7 +143,7 @@ internal object DiagnosticReportBuilder {
             .put("events", eventArray)
             .put(
                 "redaction_summary",
-                "Typed allowlisted events only; no speech, prompts, responses, screen or app content."
+                "Allowlisted diagnostic events; text details are redacted and size-limited. No audio, images, passwords or authentication secrets."
             )
             .toString()
     }
@@ -152,6 +160,13 @@ internal object DiagnosticRecorder {
         runCatching { onEvent?.invoke() }
     }
 
+    fun recordDetail(code: DiagnosticCode, detail: String, durationMs: Long? = null, verified: Boolean? = null) {
+        val safe = DiagnosticSanitizer.redact(detail)
+        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified, detail = safe))
+
+        runCatching { onEvent?.invoke() }
+    }
+
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
 
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
@@ -159,4 +174,28 @@ internal object DiagnosticRecorder {
     fun clear() = store.clear()
 
     fun size(): Int = store.size()
+}
+
+
+/** Redaction for text diagnostics. Never accepts binary audio, image or video payloads. */
+internal object DiagnosticSanitizer {
+    private val sensitiveKey = Regex("(?i).*(password|passcode|pin|otp|secret|token|authorization|api.?key|verification.?code|card.?number|cvv|cvc|iban).*")
+    private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}")
+    private val longNumber = Regex("(?<!\\d)(?:\\d[ -]?){12,19}(?!\\d)")
+    private val labeledSecret = Regex("(?i)(password|пароль|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token)\\s*(?:is|:|=)?\\s*[\\p{L}\\p{N}._-]+")
+
+    fun redact(value: String, limit: Int = 1600): String {
+        var safe = value.take(limit)
+        safe = email.replace(safe, "[EMAIL]")
+        safe = longNumber.replace(safe, "[NUMBER REDACTED]")
+        safe = labeledSecret.replace(safe) { match -> match.value.substringBefore(Regex("\\s")).plus(" [REDACTED]") }
+        // JSON fields whose names indicate credentials are removed before transport.
+        runCatching {
+            val json = org.json.JSONObject(safe)
+            val keys = json.keys().asSequence().toList()
+            keys.forEach { key -> if (sensitiveKey.matches(key)) json.put(key, "[REDACTED]") }
+            safe = json.toString().take(limit)
+        }
+        return safe
+    }
 }
