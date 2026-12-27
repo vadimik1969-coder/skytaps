@@ -180,9 +180,9 @@ internal object DiagnosticRecorder {
 /** Redaction for text diagnostics. Never accepts binary audio, image or video payloads. */
 internal object DiagnosticSanitizer {
     private val sensitiveKey = Regex("(?i).*(password|passwd|passcode|pin|otp|secret|token|authorization|api.?key|verification.?code|card.?number|cvv|cvc|iban|cookie|session.?key|private.?key).*")
-    private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}")
-    private val longNumber = Regex("(?<!\\\\d)(?:\\\\d[ -]?){12,19}(?!\\\\d)")
-    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token|authorization|api.?key)\\\\s*(?:is|:|=)?\\\\s*[^\\\\s,;]+")
+    private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}")
+    private val longNumber = Regex("(?<!\\d)(?:\\d[ -]?){12,19}(?!\\d)")
+    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token|authorization|api.?key)\\s*(?:is|:|=)?\\s*[^\\s,;]+")
     private const val REDACTED = "[REDACTED]"
 
     fun redact(value: String, limit: Int = 1600): String {
