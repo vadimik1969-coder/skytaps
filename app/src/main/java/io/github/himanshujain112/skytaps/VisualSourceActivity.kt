@@ -79,7 +79,13 @@ class VisualSourceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         source = intent.getStringExtra(EXTRA_SOURCE)
         when (source) {
-            CAMERA -> showFullScreenCamera()
+            CAMERA -> try {
+                showFullScreenCamera()
+            } catch (error: Exception) {
+                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED,
+                    "stage=activity_create exception=${error.javaClass.simpleName}")
+                finish()
+            }
             SCREEN -> requestScreenShare()
             else -> finish()
         }
@@ -105,7 +111,13 @@ class VisualSourceActivity : ComponentActivity() {
                 }
                 override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
+                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                    if (cameraStarted && !closingFromService) {
+                        cameraStarted = false
+                        ListeningService.cameraPreviewClosed()
+                    }
+                    return true
+                }
             }
         }
         setContentView(preview)
