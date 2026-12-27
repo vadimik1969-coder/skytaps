@@ -24,7 +24,7 @@ internal object WakePhrase {
         return words.size == 2 && words[0] in firstWord && words[1] in secondWord
     }
 
-    /** Only a finalized Vosk result can wake the assistant. */
+    /** Final and stable partial Vosk results can wake the assistant. */
     fun matchesResult(result: String): Boolean =
         runCatching { matches(JSONObject(result).optString("text")) }.getOrDefault(false)
 
