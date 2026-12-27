@@ -10,6 +10,8 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -242,16 +244,29 @@ class MainActivity : ComponentActivity() {
      * during service restarts; it must not be used as the permission indicator.
      */
     private fun hasAccessibilityAccess(): Boolean {
+        val component = ComponentName(this, PhoneService::class.java)
         val enabled = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        val component = ComponentName(this, PhoneService::class.java)
-        val serviceEnabled = enabled.split(':').any { entry ->
-            ComponentName.unflattenFromString(entry) == component
+        ).orEmpty()
+        val listedInSystemSettings = enabled.split(':').any { entry ->
+            val parsed = ComponentName.unflattenFromString(entry.trim()) ?: return@any false
+            parsed.packageName == component.packageName &&
+                parsed.className == component.className
         }
-        return serviceEnabled &&
-            Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        if (listedInSystemSettings) return true
+
+        // Some Android skins can temporarily report ACCESSIBILITY_ENABLED inconsistently
+        // while retaining the service in their enabled-service list. Ask the framework
+        // as a second source before showing the permission/onboarding prompt.
+        val manager = getSystemService(AccessibilityManager::class.java)
+        return manager.getEnabledAccessibilityServiceList(
+            AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+        ).any { info ->
+            val serviceInfo = info.resolveInfo.serviceInfo
+            serviceInfo.packageName == component.packageName &&
+                serviceInfo.name == component.className
+        }
     }
 
     @Composable
