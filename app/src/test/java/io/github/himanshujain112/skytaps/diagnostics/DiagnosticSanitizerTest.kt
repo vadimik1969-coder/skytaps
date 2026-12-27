@@ -42,6 +42,17 @@ class DiagnosticSanitizerTest {
     }
 
     @Test
+    fun redactsJsonEncodedInsideNestedStringValues() {
+        val inner = """{"config":{"refresh_token":"nested-secret","label":"safe"}}"""
+        val input = JSONObject().put("tool_payload", inner)
+        val result = JSONObject(DiagnosticSanitizer.redact(input.toString()))
+        val nested = JSONObject(result.getString("tool_payload"))
+        assertEquals("[REDACTED]", nested.getJSONObject("config").getString("refresh_token"))
+        assertEquals("safe", nested.getJSONObject("config").getString("label"))
+        assertFalse(result.toString().contains("nested-secret"))
+    }
+
+    @Test
     fun redactsSecretsInPlainTextAndLimitsOutput() {
         val safe = DiagnosticSanitizer.redact(
             "пароль: qwerty token=abc123 user@example.com",
