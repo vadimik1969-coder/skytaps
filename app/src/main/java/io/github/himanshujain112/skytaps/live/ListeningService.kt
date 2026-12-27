@@ -348,8 +348,10 @@ class ListeningService : Service() {
         } else {
             voiceTrace("wake phrase confirmed; no validated internet connection")
             PhoneService.current.value?.showOfflineWake()
-            // An offline wake attempt ends after its local notice. Re-arm Vosk rather
-            // than waiting for network restoration with the wake listener stopped.
+            // Keep watching the default network while the offline notice is spoken and
+            // while local wake standby is re-armed. A validated connection hands this
+            // already-accepted wake request to Gemini automatically.
+            registerInternetCallback()
             speakOfflineInternetNotice()
         }
     }
@@ -468,11 +470,9 @@ class ListeningService : Service() {
     /** Finish the offline response and return to local, network-free wake standby. */
     private fun finishOfflineWakeNotice() {
         if (!waitingForWake.value || running !== this) return
-        pendingGeminiLaunch = false
-        networkCallback?.let { callback ->
-            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
-        }
-        networkCallback = null
+        // Do not clear pendingGeminiLaunch or unregister the network callback here.
+        // The wake phrase has already been accepted; when internet returns, launch
+        // Gemini without requiring another wake phrase or an app restart.
         offlineTts?.stop()
         offlineTts?.shutdown()
         offlineTts = null
@@ -486,6 +486,8 @@ class ListeningService : Service() {
             !getSystemService(PowerManager::class.java).isInteractive ||
             getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         pendingGeminiLaunch = false
+        wakeJob?.cancel()
+        wakeJob = null
         networkCallback?.let { callback ->
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
         }
