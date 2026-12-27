@@ -554,9 +554,9 @@ class ListeningService : Service() {
             // floating controls alive indefinitely waiting for that provider event.
             delay(6_000)
             if (endingRequested && running === this@ListeningService) {
-                voiceTrace("goodbye timeout; ending session")
+                voiceTrace("goodbye timeout; returning to hidden Hi Bubble standby")
                 playback.interrupt()
-                finishSession()
+                returnToWakeStandby()
             }
         }
     }
@@ -667,7 +667,7 @@ class ListeningService : Service() {
                                     drain = { playback.drain() },
                                     finish = {
                                         if (endingRequested && running === this@ListeningService)
-                                            finishSession()
+                                            returnToWakeStandby()
                                     }
                                 )
                             }
@@ -975,6 +975,54 @@ class ListeningService : Service() {
             }
         }
     }.flowOn(Dispatchers.IO).buffer(0)
+
+    /** End Gemini, hide Nimbus, and retain local hotword standby for the next «Хай Бабл». */
+    private fun returnToWakeStandby() {
+        if (running !== this) return
+        voiceTrace("Gemini session ended; Nimbus hidden, Hi Bubble standby retained")
+        val app = application as Skytaps
+        val summary = app.memory.recent.summary(sessionStart)
+        if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
+        endingRequested = false
+        endingTimeout?.cancel()
+        endingTimeout = null
+        farewellJob = null
+        submit?.cancel()
+        submit = null
+        buffered = ""
+        paused.value = false
+        cameraJob?.cancel()
+        cameraJob = null
+        io.github.himanshujain112.skytaps.control.CameraHub.stop()
+        cameraPreview?.hide()
+        cameraPreview = null
+        io.github.himanshujain112.skytaps.control.FrameHub.stop()
+        visualAllowed = false
+        started.value = false
+        waitingForWake.value = true
+
+        // Cancel the Gemini session before touching Nimbus. A cancelled phone action can
+        // otherwise publish a late status update and recreate the floating view.
+        scope.cancel()
+        scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        running = this
+        val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle("Скайтапс: ожидание команды")
+            .setContentText("Скажите «Хай Бабл». Локальное распознавание; экран выключен — микрофон на паузе.")
+            .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(R.drawable.ic_stop, "Отключить помощника", stop).build()
+        foregroundNotice = notice
+        runCatching {
+            ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        }.onFailure { voiceTrace("wake standby foreground update failed " + it.javaClass.simpleName) }
+        registerWakeScreenReceiver()
+        resumeWakeIfReady()
+
+        // This is deliberately last: hide any view that a cancelled tool might have updated.
+        PhoneService.current.value?.liveEnded(null)
+    }
 
     private fun finishSession(message: String? = null) {
         clearOfflineWake()
