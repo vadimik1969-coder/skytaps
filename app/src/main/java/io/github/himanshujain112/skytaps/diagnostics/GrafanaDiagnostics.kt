@@ -274,7 +274,31 @@ internal class GrafanaDiagnosticSync(
             synchronized(this@GrafanaDiagnosticSync) {
                 if (pending === current) pending = null
             }
-            runCatching { uploadPending() }
+            retryPendingUpload()
+        }
+    }
+
+    /**
+     * Retry transient network/server failures while the process remains alive.
+     * The queue stays bounded and in memory; no second journal or local file is created.
+     */
+    private suspend fun retryPendingUpload() {
+        val retryDelaysMs = longArrayOf(5_000L, 15_000L, 45_000L, 120_000L)
+        var attempt = 0
+        while (true) {
+            try {
+                uploadPending()
+                return
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (!GrafanaConfig.enabled(appContext) ||
+                    !GrafanaConfig.hasToken(appContext) ||
+                    attempt >= retryDelaysMs.size
+                ) return
+                delay(retryDelaysMs[attempt])
+                attempt += 1
+            }
         }
     }
 
