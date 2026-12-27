@@ -179,23 +179,60 @@ internal object DiagnosticRecorder {
 
 /** Redaction for text diagnostics. Never accepts binary audio, image or video payloads. */
 internal object DiagnosticSanitizer {
-    private val sensitiveKey = Regex("(?i).*(password|passcode|pin|otp|secret|token|authorization|api.?key|verification.?code|card.?number|cvv|cvc|iban).*")
-    private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}")
-    private val longNumber = Regex("(?<!\\d)(?:\\d[ -]?){12,19}(?!\\d)")
-    private val labeledSecret = Regex("(?i)(password|пароль|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token)\\s*(?:is|:|=)?\\s*[\\p{L}\\p{N}._-]+")
+    private val sensitiveKey = Regex("(?i).*(password|passwd|passcode|pin|otp|secret|token|authorization|api.?key|verification.?code|card.?number|cvv|cvc|iban|cookie|session.?key|private.?key).*")
+    private val email = Regex("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}")
+    private val longNumber = Regex("(?<!\\\\d)(?:\\\\d[ -]?){12,19}(?!\\\\d)")
+    private val labeledSecret = Regex("(?i)(password|пароль|passwd|passcode|код подтверждения|код доступа|pin|пин|otp|secret|token|authorization|api.?key)\\\\s*(?:is|:|=)?\\\\s*[^\\\\s,;]+")
+    private const val REDACTED = "[REDACTED]"
 
     fun redact(value: String, limit: Int = 1600): String {
-        var safe = value.take(limit)
-        safe = email.replace(safe, "[EMAIL]")
-        safe = longNumber.replace(safe, "[NUMBER REDACTED]")
-        safe = labeledSecret.replace(safe) { match -> "[REDACTED]" }
-        // JSON fields whose names indicate credentials are removed before transport.
-        runCatching {
-            val json = org.json.JSONObject(safe)
-            val keys = json.keys().asSequence().toList()
-            keys.forEach { key -> if (sensitiveKey.matches(key)) json.put(key, "[REDACTED]") }
-            safe = json.toString().take(limit)
+        require(limit > 0)
+        var safe = redactFreeText(value.take(limit))
+        // Parse both object and array roots. Recursion is important because tool
+        // arguments commonly wrap credentials several levels below the root.
+        safe = runCatching {
+            val trimmed = safe.trim()
+            when {
+                trimmed.startsWith("{") -> redactJsonObject(org.json.JSONObject(trimmed)).toString()
+                trimmed.startsWith("[") -> redactJsonArray(org.json.JSONArray(trimmed)).toString()
+                else -> safe
+            }
+        }.getOrDefault(safe)
+        return safe.take(limit)
+    }
+
+    private fun redactJsonObject(json: org.json.JSONObject): org.json.JSONObject {
+        val keys = json.keys().asSequence().toList()
+        for (key in keys) {
+            if (sensitiveKey.matches(key)) {
+                json.put(key, REDACTED)
+                continue
+            }
+            val value = json.opt(key)
+            when (value) {
+                is org.json.JSONObject -> json.put(key, redactJsonObject(value))
+                is org.json.JSONArray -> json.put(key, redactJsonArray(value))
+                is String -> json.put(key, redactFreeText(value))
+            }
         }
+        return json
+    }
+
+    private fun redactJsonArray(array: org.json.JSONArray): org.json.JSONArray {
+        for (index in 0 until array.length()) {
+            when (val value = array.opt(index)) {
+                is org.json.JSONObject -> array.put(index, redactJsonObject(value))
+                is org.json.JSONArray -> array.put(index, redactJsonArray(value))
+                is String -> array.put(index, redactFreeText(value))
+            }
+        }
+        return array
+    }
+
+    private fun redactFreeText(value: String): String {
+        var safe = email.replace(value, "[EMAIL]")
+        safe = longNumber.replace(safe, "[NUMBER REDACTED]")
+        safe = labeledSecret.replace(safe, REDACTED)
         return safe
     }
 }
