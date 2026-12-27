@@ -976,50 +976,6 @@ class ListeningService : Service() {
         }
     }.flowOn(Dispatchers.IO).buffer(0)
 
-    /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
-    private fun returnToWakeStandby() {
-        if (running !== this) return
-        voiceTrace("Gemini session ended; returning to Hi Bubble standby")
-        val app = application as Skytaps
-        val summary = app.memory.recent.summary(sessionStart)
-        if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
-        endingRequested = false
-        endingTimeout?.cancel()
-        endingTimeout = null
-        farewellJob = null
-        submit?.cancel()
-        submit = null
-        buffered = ""
-        paused.value = false
-        PhoneService.current.value?.liveEnded(null)
-        cameraJob?.cancel()
-        cameraJob = null
-        io.github.himanshujain112.skytaps.control.CameraHub.stop()
-        cameraPreview?.hide()
-        cameraPreview = null
-        io.github.himanshujain112.skytaps.control.FrameHub.stop()
-        visualAllowed = false
-        started.value = false
-        waitingForWake.value = true
-
-        scope.cancel()
-        scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
-        running = this
-        val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction(STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle("Скайтапс: ожидание команды")
-            .setContentText("Скажите «Hi Bubble». Локальное распознавание; экран выключен — микрофон на паузе.")
-            .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .addAction(R.drawable.ic_stop, "Отключить помощника", stop).build()
-        foregroundNotice = notice
-        runCatching {
-            ServiceCompat.startForeground(this, 31, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        }.onFailure { voiceTrace("wake standby foreground update failed " + it.javaClass.simpleName) }
-        registerWakeScreenReceiver()
-        resumeWakeIfReady()
-    }
-
     private fun finishSession(message: String? = null) {
         clearOfflineWake()
         if (running === this) {
