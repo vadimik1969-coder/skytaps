@@ -221,7 +221,13 @@ internal object DiagnosticSanitizer {
         // fall through to plain-text redaction, which cannot reliably identify quoted keys.
         if (value.length > MAX_INPUT_CHARS && looksStructured) return REDACTED
         val bounded = value.take(MAX_INPUT_CHARS)
-        return redactStructuredString(bounded, 0).take(limit)
+        val sanitized = redactStructuredString(bounded, 0)
+        // If truncation would hide a redaction marker later in the serialized JSON
+        // (JSONObject key order is not guaranteed), report the payload as redacted.
+        if (sanitized.length > limit && sanitized.contains(REDACTED)) {
+            return REDACTED.take(limit)
+        }
+        return sanitized.take(limit)
     }
 
     private fun redactStructuredString(value: String, depth: Int): String {
