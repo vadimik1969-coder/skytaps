@@ -669,6 +669,7 @@ class ListeningService : Service() {
                     if (!answering) voiceTrace("assistant speaking")
                     answering = true
                     lastReply = text
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.ASSISTANT_REPLY, text)
                     service.answer(text)
                 }
                 override fun playback(pcm: ByteArray) {
@@ -685,7 +686,10 @@ class ListeningService : Service() {
 
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
-                    if (final) voiceTraceTranscript(text)
+                    if (final) {
+                        voiceTraceTranscript(text)
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, text)
+                    }
                     answering = false
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
@@ -712,6 +716,7 @@ class ListeningService : Service() {
 
                 override suspend fun phone(arguments: JSONObject): String {
                     voiceTraceToolCall(arguments)
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_REQUEST, arguments.toString())
                     if (endingRequested) return JSONObject().put("stopped", true)
                         .put("error", "The session is ending. No more phone actions are allowed.").toString()
                     val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -721,6 +726,7 @@ class ListeningService : Service() {
                         val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
                             .coerceIn(0L, 3_600_000L)
                         DiagnosticRecorder.record(DiagnosticCode.TOOL_RETURNED, durationMs = duration)
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_RESULT, result, durationMs = duration)
                         val response = runCatching { JSONObject(result) }.getOrNull()
                         if (response?.has("error") == true) {
                             DiagnosticRecorder.record(DiagnosticCode.ACTION_FAILED, durationMs = duration)
@@ -743,9 +749,13 @@ class ListeningService : Service() {
                         throw error
                     }
                 }
-                override suspend fun memory(arguments: JSONObject) =
-                    if (endingRequested) JSONObject().put("stopped", true).toString()
+                override suspend fun memory(arguments: JSONObject): String {
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_REQUEST, arguments.toString())
+                    val result = if (endingRequested) JSONObject().put("stopped", true).toString()
                     else app.memory.handle(arguments)
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.MEMORY_TOOL_RESULT, result)
+                    return result
+                }
             }
             try {
                 engine.run(audio, service.frames(includeScreen = images), events)
