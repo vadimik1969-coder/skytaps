@@ -53,6 +53,16 @@ class Skytaps : Application() {
     val speech by lazy { OfflineSpeech(this) }
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
+    val grafanaDiagnostics by lazy {
+        io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync(
+            this, CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        )
+    }
+    init {
+        io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.onEvent = {
+            grafanaDiagnostics.onEvent()
+        }
+    }
 
     /** Gemini Live session resumption, kept in memory only so a paused or briefly stopped session
      * continues the same conversation instead of starting cold. */

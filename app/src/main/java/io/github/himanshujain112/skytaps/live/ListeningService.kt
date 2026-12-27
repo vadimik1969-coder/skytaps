@@ -35,6 +35,8 @@ import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
 import io.github.himanshujain112.skytaps.voiceTraceToolCall
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
 import io.github.himanshujain112.skytaps.control.CameraPreviewOverlay
@@ -187,6 +189,7 @@ class ListeningService : Service() {
         val provider = app.planner.selected.value
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -938,6 +941,7 @@ class ListeningService : Service() {
         clearOfflineWake()
         if (running === this) {
             voiceTrace("session ended")
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED)
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
