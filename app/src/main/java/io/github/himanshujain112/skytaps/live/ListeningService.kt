@@ -539,7 +539,7 @@ class ListeningService : Service() {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         if (forceCamera || io.github.himanshujain112.skytaps.control.CameraHub.active)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
+        ServiceCompat.startForeground(this, 31, notice, types)
     }
 
     /** Gemini already heard the spoken stop request. Let its one voice say goodbye, then drain audio. */
@@ -935,6 +935,7 @@ class ListeningService : Service() {
         val minimum = AudioRecord.getMinBufferSize(rate, channel, encoding)
         if (minimum <= 0) throw UserNotice("Микрофон недоступен: ошибка конфигурации AudioRecord ($minimum).")
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=create duplex=$duplex permission=granted rate=$rate")
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
@@ -949,6 +950,7 @@ class ListeningService : Service() {
             }
             val echoEnabled = runCatching { echo?.enabled == true }.getOrDefault(false)
             recorder.startRecording()
+            DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=start state=${recorder.recordingState} duplex=$duplex")
             voiceTrace("mic started at $rate source=" + (if (duplex) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION") +
                 " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
@@ -967,6 +969,7 @@ class ListeningService : Service() {
             } finally {
                 echo?.release()
                 recorder.release()
+                DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=released duplex=$duplex")
             }
         }
     }.flowOn(Dispatchers.IO).buffer(0)
