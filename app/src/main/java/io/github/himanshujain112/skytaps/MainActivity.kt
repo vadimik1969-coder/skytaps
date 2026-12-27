@@ -60,6 +60,33 @@ class Skytaps : Application() {
             this, CoroutineScope(SupervisorJob() + Dispatchers.IO)
         )
     }
+    override fun onCreate() {
+        super.onCreate()
+        // Persist a bounded, text-free crash signature before Android terminates the process.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val frames = error.stackTrace.take(12).joinToString("|") {
+                    "${it.className}.${it.methodName}:${it.lineNumber}"
+                }
+                val cause = error.cause?.javaClass?.simpleName.orEmpty()
+                java.io.File(filesDir, "last-crash.txt").writeText(
+                    "type=${error.javaClass.simpleName} cause=$cause thread=${thread.name.take(40)} frames=$frames"
+                )
+            }
+            previous?.uncaughtException(thread, error)
+        }
+        runCatching {
+            val file = java.io.File(filesDir, "last-crash.txt")
+            if (file.exists()) {
+                io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.recordDetail(
+                    io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode.PROCESS_CRASH,
+                    file.readText().take(1000)
+                )
+                file.delete()
+            }
+        }
+    }
     init {
         io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.onEvent = {
             grafanaDiagnostics.onEvent()
