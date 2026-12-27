@@ -12,9 +12,6 @@ internal class VoiceTurns {
         data class Command(val text: String) : Event
         data object End : Event
         data object CameraStop : Event
-        data object CameraSwitch : Event
-        data object CameraFront : Event
-        data object CameraRear : Event
         data object Cancel : Event
         data object Ignore : Event
     }
@@ -49,18 +46,6 @@ internal class VoiceTurns {
             "прекрати трансляцию камеры" -> {
                 commandDispatched = true
                 return Event.CameraStop
-            }
-            "переключи камеру", "сменить камеру", "поменяй камеру", "переключи на другую камеру" -> {
-                commandDispatched = true
-                return Event.CameraSwitch
-            }
-            "включи переднюю камеру", "переключи на переднюю камеру", "передняя камера" -> {
-                commandDispatched = true
-                return Event.CameraFront
-            }
-            "включи заднюю камеру", "переключи на заднюю камеру", "задняя камера" -> {
-                commandDispatched = true
-                return Event.CameraRear
             }
         }
         if (commandDispatched) return Event.Ignore

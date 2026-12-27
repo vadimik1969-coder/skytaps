@@ -10,6 +10,8 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +59,33 @@ class Skytaps : Application() {
         io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync(
             this, CoroutineScope(SupervisorJob() + Dispatchers.IO)
         )
+    }
+    override fun onCreate() {
+        super.onCreate()
+        // Persist a bounded, text-free crash signature before Android terminates the process.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val frames = error.stackTrace.take(12).joinToString("|") {
+                    "${it.className}.${it.methodName}:${it.lineNumber}"
+                }
+                val cause = error.cause?.javaClass?.simpleName.orEmpty()
+                java.io.File(filesDir, "last-crash.txt").writeText(
+                    "type=${error.javaClass.simpleName} cause=$cause thread=${thread.name.take(40)} frames=$frames"
+                )
+            }
+            previous?.uncaughtException(thread, error)
+        }
+        runCatching {
+            val file = java.io.File(filesDir, "last-crash.txt")
+            if (file.exists()) {
+                io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.recordDetail(
+                    io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode.PROCESS_CRASH,
+                    file.readText().take(1000)
+                )
+                file.delete()
+            }
+        }
     }
     init {
         io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.onEvent = {
@@ -242,16 +271,29 @@ class MainActivity : ComponentActivity() {
      * during service restarts; it must not be used as the permission indicator.
      */
     private fun hasAccessibilityAccess(): Boolean {
+        val component = ComponentName(this, PhoneService::class.java)
         val enabled = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        val component = ComponentName(this, PhoneService::class.java)
-        val serviceEnabled = enabled.split(':').any { entry ->
-            ComponentName.unflattenFromString(entry) == component
+        ).orEmpty()
+        val listedInSystemSettings = enabled.split(':').any { entry ->
+            val parsed = ComponentName.unflattenFromString(entry.trim()) ?: return@any false
+            parsed.packageName == component.packageName &&
+                parsed.className == component.className
         }
-        return serviceEnabled &&
-            Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        if (listedInSystemSettings) return true
+
+        // Some Android skins can temporarily report ACCESSIBILITY_ENABLED inconsistently
+        // while retaining the service in their enabled-service list. Ask the framework
+        // as a second source before showing the permission/onboarding prompt.
+        val manager = getSystemService(AccessibilityManager::class.java)
+        return manager.getEnabledAccessibilityServiceList(
+            AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+        ).any { info ->
+            val serviceInfo = info.resolveInfo.serviceInfo
+            serviceInfo.packageName == component.packageName &&
+                serviceInfo.name == component.className
+        }
     }
 
     @Composable
@@ -317,9 +359,20 @@ class MainActivity : ComponentActivity() {
             if (granted && pendingStart == mode && accessibilityEnabled) startMode()
             pendingStart = null
         }
+        var lastPermissionSnapshot by remember { mutableStateOf<String?>(null) }
         LifecycleResumeEffect(Unit) {
-            mic = hasMic()
-            accessibilityEnabled = hasAccessibilityAccess()
+            val microphoneGranted = hasMic()
+            val accessibilityGranted = hasAccessibilityAccess()
+            mic = microphoneGranted
+            accessibilityEnabled = accessibilityGranted
+            val snapshot = "microphone=$microphoneGranted accessibility=$accessibilityGranted"
+            if (lastPermissionSnapshot != snapshot) {
+                lastPermissionSnapshot = snapshot
+                io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.recordDetail(
+                    io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode.PERMISSION_STATE,
+                    "source=main_activity_resume $snapshot"
+                )
+            }
             onPauseOrDispose { }
         }
         fun microphone(start: Boolean = false) {

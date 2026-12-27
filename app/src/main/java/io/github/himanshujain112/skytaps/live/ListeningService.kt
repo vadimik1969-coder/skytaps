@@ -39,8 +39,6 @@ import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
-import io.github.himanshujain112.skytaps.control.CameraPreviewOverlay
-import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -72,55 +70,50 @@ class ListeningService : Service() {
         }
 
         fun visualAllowed() = running?.visualAllowed == true
-        internal fun startCamera(context: Context, facing: CameraLensFacing = CameraLensFacing.BACK) {
+        internal fun startCamera(context: Context, surface: android.graphics.SurfaceTexture) {
             val service = running ?: return
-            service.updateForegroundTypes(forceCamera = true)
             service.cameraJob?.cancel()
             service.cameraJob = service.scope.launch {
-                val overlayContext = PhoneService.current.value
-                    ?: throw UserNotice("Accessibility controls are not available for the camera preview.")
-                val preview = service.cameraPreview ?: CameraPreviewOverlay(
-                    overlayContext,
-                    onSwitchCamera = ::switchCamera,
-                    onStopCamera = ::stopCamera
-                ).also { service.cameraPreview = it }
+                var stage = "foreground_camera_type"
                 try {
-                    preview.show()
-                    val texture = preview.awaitSurfaceTexture()
-                    io.github.himanshujain112.skytaps.control.CameraHub.start(
-                        service, texture, facing
-                    )
-                    preview.setFacing(facing)
-                    PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
+                    service.updateForegroundTypes(forceCamera = true)
+                    stage = "camera_hub_start"
+                    io.github.himanshujain112.skytaps.control.CameraHub.start(service, surface)
+                    PhoneService.current.value?.listening("Камера включена. Изображение передаётся в Gemini.")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     io.github.himanshujain112.skytaps.control.CameraHub.stop()
-                    preview.hide()
-                    if (service.cameraPreview === preview) service.cameraPreview = null
                     service.updateForegroundTypes()
-                    PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
+                    DiagnosticRecorder.recordDetail(
+                        DiagnosticCode.CAMERA_FAILED,
+                        "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()}"
+                    )
+                    PhoneService.current.value?.listening(
+                        (error as? UserNotice)?.message ?: "Не удалось включить камеру"
+                    )
+                    io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
                 }
             }
         }
-        fun switchCamera() {
-            val service = running ?: return
-            val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
-                CameraLensFacing.FRONT else CameraLensFacing.BACK
-            startCamera(service, next)
-        }
-        internal fun setCameraFacing(facing: CameraLensFacing) {
-            val service = running ?: return
-            startCamera(service, facing)
-        }
+
         fun stopCamera() {
+            val service = running
+            service?.cameraJob?.cancel()
+            service?.cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
-            running?.cameraJob?.cancel()
-            running?.cameraJob = null
-            running?.cameraPreview?.hide()
-            running?.cameraPreview = null
-            running?.updateForegroundTypes()
+            service?.updateForegroundTypes()
+            io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
             PhoneService.current.value?.listening("Камера остановлена")
+        }
+
+        /** Called when Android destroys the full-screen camera host independently of Nimbus. */
+        fun cameraPreviewClosed() {
+            val service = running
+            service?.cameraJob?.cancel()
+            service?.cameraJob = null
+            io.github.himanshujain112.skytaps.control.CameraHub.stop()
+            service?.updateForegroundTypes()
         }
         fun startScreen(context: Context, projection: Intent) {
             val service = running ?: run {
@@ -153,7 +146,6 @@ class ListeningService : Service() {
     private var farewellJob: Job? = null
     @Volatile private var visualAllowed = false
     private var foregroundNotice: android.app.Notification? = null
-    internal var cameraPreview: CameraPreviewOverlay? = null
     internal var cameraJob: Job? = null
     private var wakeJob: Job? = null
     private var screenStateReceiver: BroadcastReceiver? = null
@@ -190,6 +182,12 @@ class ListeningService : Service() {
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
         DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val accessibilityBound = PhoneService.current.value != null
+        DiagnosticRecorder.recordDetail(
+            DiagnosticCode.PERMISSION_STATE,
+            "permission=RECORD_AUDIO granted=$microphoneGranted accessibility_bound=$accessibilityBound"
+        )
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -246,7 +244,9 @@ class ListeningService : Service() {
             Toast.makeText(this, "Сначала загрузите модель для фразы «Hi Bubble».", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        DiagnosticRecorder.recordDetail(DiagnosticCode.PERMISSION_STATE, "mode=HI_BUBBLE permission=RECORD_AUDIO granted=$microphoneGranted accessibility_bound=${PhoneService.current.value != null}")
+        if (!microphoneGranted) {
             Toast.makeText(this, "Разрешите доступ к микрофону.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
@@ -311,7 +311,7 @@ class ListeningService : Service() {
         voiceTrace("wake standby listening resumed")
         wakeJob = scope.launch {
             try {
-                awaitWakePhrase(app.speech.englishModelFolder, microphone())
+                awaitWakePhrase(app.speech.englishModelFolder, microphone(wake = true))
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
@@ -348,8 +348,10 @@ class ListeningService : Service() {
         } else {
             voiceTrace("wake phrase confirmed; no validated internet connection")
             PhoneService.current.value?.showOfflineWake()
-            // An offline wake attempt ends after its local notice. Re-arm Vosk rather
-            // than waiting for network restoration with the wake listener stopped.
+            // Keep watching the default network while the offline notice is spoken and
+            // while local wake standby is re-armed. A validated connection hands this
+            // already-accepted wake request to Gemini automatically.
+            registerInternetCallback()
             speakOfflineInternetNotice()
         }
     }
@@ -468,11 +470,9 @@ class ListeningService : Service() {
     /** Finish the offline response and return to local, network-free wake standby. */
     private fun finishOfflineWakeNotice() {
         if (!waitingForWake.value || running !== this) return
-        pendingGeminiLaunch = false
-        networkCallback?.let { callback ->
-            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
-        }
-        networkCallback = null
+        // Do not clear pendingGeminiLaunch or unregister the network callback here.
+        // The wake phrase has already been accepted; when internet returns, launch
+        // Gemini without requiring another wake phrase or an app restart.
         offlineTts?.stop()
         offlineTts?.shutdown()
         offlineTts = null
@@ -486,6 +486,8 @@ class ListeningService : Service() {
             !getSystemService(PowerManager::class.java).isInteractive ||
             getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         pendingGeminiLaunch = false
+        wakeJob?.cancel()
+        wakeJob = null
         networkCallback?.let { callback ->
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
         }
@@ -537,7 +539,8 @@ class ListeningService : Service() {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         if (forceCamera || io.github.himanshujain112.skytaps.control.CameraHub.active)
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
+        if (forceCamera) ServiceCompat.startForeground(this, 31, notice, types)
+        else runCatching { ServiceCompat.startForeground(this, 31, notice, types) }
     }
 
     /** Gemini already heard the spoken stop request. Let its one voice say goodbye, then drain audio. */
@@ -552,7 +555,7 @@ class ListeningService : Service() {
             // floating controls alive indefinitely waiting for that provider event.
             delay(6_000)
             if (endingRequested && running === this@ListeningService) {
-                voiceTrace("goodbye timeout; returning to Hi Bubble standby")
+                voiceTrace("goodbye timeout; returning to hidden Hi Bubble standby")
                 playback.interrupt()
                 returnToWakeStandby()
             }
@@ -601,7 +604,8 @@ class ListeningService : Service() {
             finishSession("Offline speech isn't supported on this device.")
         } catch (e: Exception) {
             voiceTrace("session error ${e.javaClass.simpleName}")
-            finishSession("Live listening stopped. Check microphone access and try again.")
+            DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED, "stage=live_session exception=${e.javaClass.simpleName}")
+            finishSession("Голосовая сессия остановлена: ${e.javaClass.simpleName}.")
         }
     }
 
@@ -719,9 +723,6 @@ class ListeningService : Service() {
                             else finishSession()
                         }
                         VoiceTurns.Event.CameraStop -> stopCamera()
-                        VoiceTurns.Event.CameraSwitch -> switchCamera()
-                        VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
-                        VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
                             service.cancelAction()
@@ -881,9 +882,6 @@ class ListeningService : Service() {
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.CameraStop -> stopCamera()
-            VoiceTurns.Event.CameraSwitch -> switchCamera()
-            VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
-            VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
                 buffered = ""
@@ -930,14 +928,15 @@ class ListeningService : Service() {
         }
     }
 
-    private fun microphone(rate: Int = SAMPLE_RATE, duplex: Boolean = false): Flow<ByteArray> = flow {
+    private fun microphone(rate: Int = SAMPLE_RATE, duplex: Boolean = false, wake: Boolean = false): Flow<ByteArray> = flow {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw UserNotice("Allow microphone access in Skytaps.")
         val channel = AudioFormat.CHANNEL_IN_MONO
         val encoding = AudioFormat.ENCODING_PCM_16BIT
         val minimum = AudioRecord.getMinBufferSize(rate, channel, encoding)
-        if (minimum <= 0) throw UserNotice("The microphone is unavailable.")
+        if (minimum <= 0) throw UserNotice("Микрофон недоступен: ошибка конфигурации AudioRecord ($minimum).")
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=create duplex=$duplex permission=granted rate=$rate")
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
@@ -952,14 +951,31 @@ class ListeningService : Service() {
             }
             val echoEnabled = runCatching { echo?.enabled == true }.getOrDefault(false)
             recorder.startRecording()
+            DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=start state=${recorder.recordingState} duplex=$duplex")
             voiceTrace("mic started at $rate source=" + (if (duplex) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION") +
                 " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
+            var lastLevelAt = android.os.SystemClock.elapsedRealtime()
+            var peak = 0
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
-                if (n <= 0) throw UserNotice("Microphone disconnected.")
+                if (n <= 0) throw UserNotice("Поток микрофона прерван (код $n).")
+                if (wake) {
+                    var i = 0
+                    while (i + 1 < n) {
+                        val sample = ((data[i].toInt() and 255) or (data[i + 1].toInt() shl 8)).toShort().toInt()
+                        peak = maxOf(peak, kotlin.math.abs(sample))
+                        i += 2
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastLevelAt >= 5000) {
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=wake_level peak=$peak")
+                        lastLevelAt = now
+                        peak = 0
+                    }
+                }
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
                 emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
@@ -970,14 +986,15 @@ class ListeningService : Service() {
             } finally {
                 echo?.release()
                 recorder.release()
+                DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=released duplex=$duplex")
             }
         }
     }.flowOn(Dispatchers.IO).buffer(0)
 
-    /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
+    /** End Gemini, hide Nimbus, and retain local hotword standby for the next «Хай Бабл». */
     private fun returnToWakeStandby() {
         if (running !== this) return
-        voiceTrace("Gemini session ended; returning to Hi Bubble standby")
+        voiceTrace("Gemini session ended; Nimbus hidden, Hi Bubble standby retained")
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -989,17 +1006,17 @@ class ListeningService : Service() {
         submit = null
         buffered = ""
         paused.value = false
-        PhoneService.current.value?.liveEnded(null)
         cameraJob?.cancel()
         cameraJob = null
         io.github.himanshujain112.skytaps.control.CameraHub.stop()
-        cameraPreview?.hide()
-        cameraPreview = null
+        io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
         io.github.himanshujain112.skytaps.control.FrameHub.stop()
         visualAllowed = false
         started.value = false
         waitingForWake.value = true
 
+        // Cancel the Gemini session before touching Nimbus. A cancelled phone action can
+        // otherwise publish a late status update and recreate the floating view.
         scope.cancel()
         scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         running = this
@@ -1007,7 +1024,7 @@ class ListeningService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
             .setContentTitle("Скайтапс: ожидание команды")
-            .setContentText("Скажите «Hi Bubble». Локальное распознавание; экран выключен — микрофон на паузе.")
+            .setContentText("Скажите «Хай Бабл». Локальное распознавание; экран выключен — микрофон на паузе.")
             .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .addAction(R.drawable.ic_stop, "Отключить помощника", stop).build()
         foregroundNotice = notice
@@ -1016,6 +1033,9 @@ class ListeningService : Service() {
         }.onFailure { voiceTrace("wake standby foreground update failed " + it.javaClass.simpleName) }
         registerWakeScreenReceiver()
         resumeWakeIfReady()
+
+        // This is deliberately last: hide any view that a cancelled tool might have updated.
+        PhoneService.current.value?.liveEnded(null)
     }
 
     private fun finishSession(message: String? = null) {
@@ -1041,8 +1061,7 @@ class ListeningService : Service() {
             cameraJob?.cancel()
             cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
-            cameraPreview?.hide()
-            cameraPreview = null
+            io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
             io.github.himanshujain112.skytaps.control.FrameHub.stop()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)

@@ -47,7 +47,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".VisualSourceActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity=""
-            android:theme="@style/Theme.Skytaps.Transparent" />
+            android:theme="@style/Theme.Skytaps" />
         <activity android:name=".control.PhotoCaptureActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@style/Theme.Skytaps.Transparent" />
