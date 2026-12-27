@@ -43,7 +43,7 @@ internal fun GrafanaDiagnosticsSettings() {
 
     Panel {
         Text("Grafana Cloud — диагностика", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        Body("SkyTaps отправляет только разрешённые технические события и задержки. Речь, ответы Gemini, текст полей, снимки экрана и содержимое приложений не отправляются.")
+        Body("При включённой отправке в Grafana передаются финальные распознанные команды, текстовые ответы Gemini, аргументы и результаты телефонных инструментов (включая текстовые наблюдения экрана), а также технические события и задержки. Перед отправкой текст очищается от известных паролей, токенов, кодов подтверждения, адресов почты и длинных числовых последовательностей. Аудиозаписи, фотографии и видеокадры не передаются. Не диктуйте пароли и платёжные данные.")
         Body("OTLP: ${GrafanaConfig.OTLP_ENDPOINT}\nInstance ID: ${GrafanaConfig.INSTANCE_ID}")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Отправлять диагностику автоматически", Modifier.weight(1f))
