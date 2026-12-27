@@ -10,16 +10,27 @@ import java.io.File
 
 /** Local wake phrase only; never sends standby audio to a provider. */
 internal object WakePhrase {
+    private val firstWord = setOf("hi", "high", "hai", "hey", "хай", "хэй")
+    private val secondWord = setOf(
+        "bubble", "babble", "babel", "bobble", "buble",
+        "бабл", "баббл", "бабель"
+    )
+
+    /** Accept common English-model spellings of the Russian-accented phrase «Хай Бабл». */
     fun matches(text: String): Boolean {
         val words = text.lowercase(java.util.Locale.ROOT)
-            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
             .trim().split(Regex("\\s+"))
-        return words == listOf("hi", "bubble") || words == listOf("high", "bubble")
+        return words.size == 2 && words[0] in firstWord && words[1] in secondWord
     }
 
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
         runCatching { matches(JSONObject(result).optString("text")) }.getOrDefault(false)
+
+    /** Partial results are accepted only after the exact two-word phrase stays stable across chunks. */
+    fun matchesPartialResult(result: String): Boolean =
+        runCatching { matches(JSONObject(result).optString("partial")) }.getOrDefault(false)
 }
 
 /** The caller owns microphone lifetime and must release it before starting the live provider. */
@@ -28,8 +39,17 @@ internal suspend fun awaitWakePhrase(modelFolder: File, pcm: Flow<ByteArray>) {
     Model(modelFolder.path).use { model ->
         Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
             decoder.setEndpointerDelays(5f, 0.36f, 18f)
+            var partialWasExact = false
             pcm.first { block ->
-                decoder.acceptWaveForm(block, block.size) && WakePhrase.matchesResult(decoder.result)
+                if (decoder.acceptWaveForm(block, block.size)) {
+                    partialWasExact = false
+                    WakePhrase.matchesResult(decoder.result)
+                } else {
+                    val exactPartial = WakePhrase.matchesPartialResult(decoder.partialResult)
+                    val confirmed = exactPartial && partialWasExact
+                    partialWasExact = exactPartial
+                    confirmed
+                }
             }
         }
     }
