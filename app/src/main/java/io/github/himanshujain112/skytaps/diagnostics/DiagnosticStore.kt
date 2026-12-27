@@ -62,6 +62,8 @@ internal enum class DiagnosticCode(
     MEMORY_TOOL_FAILED(DiagnosticCategory.ERROR, "MEMORY_TOOL_FAILED")
 }
 
+internal data class DiagnosticContext(val sessionId: String?, val turnId: String?)
+
 internal data class DiagnosticEvent(
     val code: DiagnosticCode,
     val timestamp: Instant = Instant.now(),
@@ -168,7 +170,7 @@ internal object DiagnosticRecorder {
     @Volatile private var speechTurnPending: Boolean = false
 
     @Synchronized
-    private fun append(code: DiagnosticCode, durationMs: Long?, verified: Boolean?, detail: String?) {
+    private fun append(code: DiagnosticCode, durationMs: Long?, verified: Boolean?, detail: String?, context: DiagnosticContext? = null) {
         if (code == DiagnosticCode.SESSION_STARTED) {
             activeSessionId = UUID.randomUUID().toString()
             activeTurnId = null
@@ -186,8 +188,8 @@ internal object DiagnosticRecorder {
                 durationMs = durationMs,
                 verified = verified,
                 detail = detail,
-                sessionId = activeSessionId,
-                turnId = activeTurnId
+                sessionId = if (context != null) context.sessionId else activeSessionId,
+                turnId = if (context != null) context.turnId else activeTurnId
             )
         )
         if (code == DiagnosticCode.SESSION_ENDED) {
@@ -204,6 +206,23 @@ internal object DiagnosticRecorder {
 
     fun recordDetail(code: DiagnosticCode, detail: String, durationMs: Long? = null, verified: Boolean? = null) {
         append(code, durationMs, verified, DiagnosticSanitizer.redact(detail))
+    }
+
+    @Synchronized
+    fun captureContext(): DiagnosticContext = DiagnosticContext(activeSessionId, activeTurnId)
+
+    fun recordForContext(context: DiagnosticContext?, code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
+        append(code, durationMs, verified, null, context)
+    }
+
+    fun recordDetailForContext(
+        context: DiagnosticContext?,
+        code: DiagnosticCode,
+        detail: String,
+        durationMs: Long? = null,
+        verified: Boolean? = null
+    ) {
+        append(code, durationMs, verified, DiagnosticSanitizer.redact(detail), context)
     }
 
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
