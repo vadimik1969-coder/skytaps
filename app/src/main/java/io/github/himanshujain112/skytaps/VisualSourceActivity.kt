@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.SurfaceTexture
-import android.hardware.camera2.CameraManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.view.TextureView
