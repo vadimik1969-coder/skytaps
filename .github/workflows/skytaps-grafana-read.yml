@@ -1,5 +1,6 @@
 name: SkyTaps Grafana read
 on:
+  workflow_dispatch:
   push:
     branches: [grafana-read-bridge]
     paths:
@@ -30,12 +31,8 @@ jobs:
           import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
           import { writeFile } from 'node:fs/promises';
 
-          const files = {};
           const failures = [];
-          const save = async (name, value) => {
-            files[name] = value;
-            await writeFile(name, JSON.stringify(value, null, 2));
-          };
+          const save = async (name, value) => writeFile(name, JSON.stringify(value, null, 2));
           const readText = (result) => {
             const text = result?.content?.find((item) => item.type === 'text')?.text;
             if (!text) return null;
@@ -60,7 +57,7 @@ jobs:
             new URL('https://skytaps-grafana-readonly-mcp.onrender.com/mcp'),
             { requestInit: { headers: { Authorization: 'Bearer ' + process.env.MCP_ACCESS_TOKEN } } }
           );
-          const client = new Client({ name: 'skytaps-actions-reader', version: '1.1.0' });
+          const client = new Client({ name: 'skytaps-actions-reader', version: '1.2.0' });
 
           try {
             await client.connect(transport);
@@ -91,22 +88,25 @@ jobs:
             const streams = logData?.data?.result || [];
             const versions = [...new Set(streams.map((item) => item.stream?.service_version).filter(Boolean))];
             const traceData = traces ? readText(traces) : null;
+            const tempoOk = Boolean(traces && !traces.isError);
             await save('diagnostic-summary.json', {
+              checked_at: new Date().toISOString(),
               mcp_connected: true,
               tool_count: names.length,
+              loki_query_completed: Boolean(logs && !logs.isError),
               loki_stream_count: streams.length,
               service_versions: versions,
-              tempo_search_completed: Boolean(traces && !traces.isError),
+              tempo_search_completed: tempoOk,
               tempo_search_result_count: Array.isArray(traceData?.traces) ? traceData.traces.length :
                 Array.isArray(traceData?.data?.traces) ? traceData.data.traces.length : null,
               failures
             });
 
             if (failures.length) {
-              console.error('Grafana bridge validation failed:', JSON.stringify(failures));
+              console.error('Grafana MCP/Loki validation failed:', JSON.stringify(failures));
               process.exitCode = 1;
             } else {
-              console.log('MCP connected; required tools present; Loki and Tempo queries succeeded.');
+              console.log('MCP connected; required tools present; Loki query completed. Tempo status is reported separately.');
             }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
