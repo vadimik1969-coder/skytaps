@@ -113,10 +113,12 @@ internal object GrafanaOtlpExporter {
             val version = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty().take(40)
             }.getOrDefault("unknown")
-            val traceId = randomBytes(16)
+            // One stable trace per live session; each spoken command carries its own turn.id.
+            // Events without an active session remain isolated rather than being falsely grouped.
+            val traceIds = events.map { it.sessionId.toTraceId() }
             val spanIds = events.map { randomBytes(8) }
-            val logs = logsPayload(events, version, traceId, spanIds)
-            val traces = tracesPayload(events, version, traceId, spanIds)
+            val logs = logsPayload(events, version, traceIds, spanIds)
+            val traces = tracesPayload(events, version, traceIds, spanIds)
             val logsStatus = post("/v1/logs", logs, token)
             val tracesStatus = post("/v1/traces", traces, token)
             if (logsStatus !in 200..299 || tracesStatus !in 200..299) {
@@ -126,6 +128,17 @@ internal object GrafanaOtlpExporter {
         }
 
     private fun readToken(context: Context): String? = GrafanaConfig.readEncryptedToken(context)
+
+    private fun String?.toTraceId(): ByteArray {
+        val id = this ?: return randomBytes(16)
+        return runCatching {
+            val uuid = java.util.UUID.fromString(id)
+            ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN)
+                .putLong(uuid.mostSignificantBits)
+                .putLong(uuid.leastSignificantBits)
+                .array()
+        }.getOrElse { randomBytes(16) }
+    }
 
     private fun post(path: String, payload: ByteArray, token: String): Int {
         val request = Request.Builder()
@@ -142,7 +155,7 @@ internal object GrafanaOtlpExporter {
 
     // Grafana Cloud OTLP gateway accepts OTLP/HTTP protobuf.
     private fun logsPayload(
-        events: List<DiagnosticEvent>, version: String, traceId: ByteArray, spanIds: List<ByteArray>
+        events: List<DiagnosticEvent>, version: String, traceIds: List<ByteArray>, spanIds: List<ByteArray>
     ): ByteArray {
         val logRecords = events.mapIndexed { index, event ->
             message(
@@ -155,7 +168,9 @@ internal object GrafanaOtlpExporter {
                 *event.durationMs?.let { arrayOf(bytesField(6, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(6, keyValueBool("verified", it))) }.orEmpty(),
                 *event.detail?.let { arrayOf(bytesField(6, keyValue("diagnostic.detail", it))) }.orEmpty(),
-                bytesField(9, traceId),
+                *event.sessionId?.let { arrayOf(bytesField(6, keyValue("session.id", it))) }.orEmpty(),
+                *event.turnId?.let { arrayOf(bytesField(6, keyValue("turn.id", it))) }.orEmpty(),
+                bytesField(9, traceIds[index]),
                 bytesField(10, spanIds[index])
             )
         }
@@ -177,7 +192,7 @@ internal object GrafanaOtlpExporter {
             val start = event.timestamp.toEpochNanos()
             val duration = (event.durationMs ?: 1L).coerceAtLeast(1L) * 1_000_000L
             message(
-                bytesField(1, traceId),
+                bytesField(1, traceIds[index]),
                 bytesField(2, spanIds[index]),
                 stringField(5, event.code.wireValue),
                 varintField(6, 1),
@@ -187,7 +202,9 @@ internal object GrafanaOtlpExporter {
                 bytesField(9, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(9, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty(),
-                *event.detail?.let { arrayOf(bytesField(9, keyValue("diagnostic.detail", it))) }.orEmpty()
+                *event.detail?.let { arrayOf(bytesField(9, keyValue("diagnostic.detail", it))) }.orEmpty(),
+                *event.sessionId?.let { arrayOf(bytesField(9, keyValue("session.id", it))) }.orEmpty(),
+                *event.turnId?.let { arrayOf(bytesField(9, keyValue("turn.id", it))) }.orEmpty()
             )
         }
         val scopeSpans = message(
