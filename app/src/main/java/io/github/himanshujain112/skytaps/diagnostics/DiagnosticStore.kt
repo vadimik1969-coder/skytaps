@@ -58,7 +58,8 @@ internal enum class DiagnosticCode(
     PHONE_TOOL_REQUEST(DiagnosticCategory.TOOL, "PHONE_TOOL_REQUEST"),
     PHONE_TOOL_RESULT(DiagnosticCategory.TOOL, "PHONE_TOOL_RESULT"),
     MEMORY_TOOL_REQUEST(DiagnosticCategory.TOOL, "MEMORY_TOOL_REQUEST"),
-    MEMORY_TOOL_RESULT(DiagnosticCategory.TOOL, "MEMORY_TOOL_RESULT")
+    MEMORY_TOOL_RESULT(DiagnosticCategory.TOOL, "MEMORY_TOOL_RESULT"),
+    MEMORY_TOOL_FAILED(DiagnosticCategory.ERROR, "MEMORY_TOOL_FAILED")
 }
 
 internal data class DiagnosticEvent(
