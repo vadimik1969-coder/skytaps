@@ -58,6 +58,7 @@ internal enum class DiagnosticCode(
     CAMERA_FRAME_SENT(DiagnosticCategory.SESSION, "CAMERA_FRAME_SENT"),
     CAMERA_FAILED(DiagnosticCategory.ERROR, "CAMERA_FAILED"),
     PROCESS_CRASH(DiagnosticCategory.ERROR, "PROCESS_CRASH"),
+    MIC_CAPTURE(DiagnosticCategory.AUDIO_TIMING, "MIC_CAPTURE"),
     CAMERA_STOPPED(DiagnosticCategory.SESSION, "CAMERA_STOPPED"),
     SCREEN_READ_FAILED(DiagnosticCategory.ACCESSIBILITY, "SCREEN_READ_FAILED"),
     PROVIDER_INTERRUPTED(DiagnosticCategory.ERROR, "PROVIDER_INTERRUPTED"),
