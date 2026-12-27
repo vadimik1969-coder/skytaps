@@ -1,0 +1,35 @@
+package io.github.himanshujain112.skytaps.diagnostics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class DiagnosticCorrelationTest {
+    @Test
+    fun eventsShareSessionTraceAndEachFinalUtteranceStartsANewTurn() {
+        DiagnosticRecorder.clear()
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+        DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, "first command")
+        DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_REQUEST, """{"action":"observe"}""")
+        DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_RESULT, """{"completed":false}""")
+        DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, "second command")
+        val events = DiagnosticRecorder.snapshot()
+
+        val sessionId = events.first().sessionId
+        val firstTurn = events[1].turnId
+        val secondTurn = events.last().turnId
+
+        assertNotNull(sessionId)
+        assertEquals(sessionId, events[1].sessionId)
+        assertEquals(sessionId, events[2].sessionId)
+        assertEquals(sessionId, events[3].sessionId)
+        assertEquals(sessionId, events[4].sessionId)
+        assertNotNull(firstTurn)
+        assertNotNull(secondTurn)
+        assertEquals(firstTurn, events[2].turnId)
+        assertEquals(firstTurn, events[3].turnId)
+        assertNotEquals(firstTurn, secondTurn)
+        DiagnosticRecorder.clear()
+    }
+}
