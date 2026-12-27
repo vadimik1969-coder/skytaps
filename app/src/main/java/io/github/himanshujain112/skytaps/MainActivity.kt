@@ -53,7 +53,7 @@ class Skytaps : Application() {
     val speech by lazy { OfflineSpeech(this) }
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
-    val grafanaDiagnostics by lazy {
+    internal val grafanaDiagnostics by lazy {
         io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync(
             this, CoroutineScope(SupervisorJob() + Dispatchers.IO)
         )
