@@ -988,8 +988,7 @@ class ListeningService : Service() {
         cameraJob?.cancel()
         cameraJob = null
         io.github.himanshujain112.skytaps.control.CameraHub.stop()
-        cameraPreview?.hide()
-        cameraPreview = null
+        io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
         io.github.himanshujain112.skytaps.control.FrameHub.stop()
         visualAllowed = false
         started.value = false
