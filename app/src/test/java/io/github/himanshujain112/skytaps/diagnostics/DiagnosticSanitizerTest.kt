@@ -55,12 +55,13 @@ class DiagnosticSanitizerTest {
     @Test
     fun redactsSecretsInPlainTextAndLimitsOutput() {
         val safe = DiagnosticSanitizer.redact(
-            "пароль: qwerty token=abc123 user@example.com",
+            "пароль: qwerty token=abc123 Authorization: Bearer bearer-secret user@example.com",
             limit = 80
         )
         assertFalse(safe.contains("qwerty"))
         assertFalse(safe.contains("abc123"))
         assertFalse(safe.contains("user@example.com"))
+        assertFalse(safe.contains("bearer-secret"))
         assertTrue(safe.length <= 80)
     }
 }
