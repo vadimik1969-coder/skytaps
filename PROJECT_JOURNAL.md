@@ -401,3 +401,9 @@
 - В run #300 опубликованы artifacts: `skytaps-debug` (ID `17879326654`), `skytaps-unsigned` (ID `17879440680`) и `reports` (ID `17879386565`). Это подтверждает успешную сборку в CI, но не установку или приёмочный тест на устройстве.
 - Последующий docs-only commit `8f6e6fdf779050dcf96ab1f95a39811fc709f98b` уточнил в предыдущей записи номер неудачного workflow: #297 вместо #292. Для него workflow run [#301](https://github.com/vadimik1969-coder/skytaps/actions/runs/51942913552) завершился успешно 2026-12-26 11:49 UTC; исходный код не менялся.
 - Проверка журнала и CI не включает новых пользовательских логов или результатов испытаний на телефоне. В рамках этой записи исходный код не изменялся; ветка `reboot-accessibility-diagnostics` не сливалась.
+
+## 2026-12-27 — проверка CI после обновления журнала
+
+- Для коммита `cbd39749c5026987c2232118226994f7b4be2f05` (обновление только `PROJECT_JOURNAL.md`) workflow [#366](https://github.com/vadimik1969-coder/skytaps/actions/runs/52026940137) завершился `completed/success` 2026-12-26 23:51 UTC.
+- Job `Test, lint and build` завершился успешно: release-version checks, `:app:testDebugUnitTest`, lint и сборка debug/unsigned APK прошли; сохранены artifacts `skytaps-debug` (ID `17942723903`), `skytaps-unsigned` (ID `17942888413`) и `reports` (ID `17942923077`). Job `Sign and verify release` пропущен.
+- Run проверял состояние ветки на docs-only коммите; исходный код этим коммитом не менялся. CI подтверждает сборку, но не установку и не проверку на устройстве. Новых пользовательских логов или device-результатов этим запуском не получено.
