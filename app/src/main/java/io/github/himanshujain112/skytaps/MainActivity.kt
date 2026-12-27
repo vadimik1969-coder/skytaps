@@ -332,9 +332,20 @@ class MainActivity : ComponentActivity() {
             if (granted && pendingStart == mode && accessibilityEnabled) startMode()
             pendingStart = null
         }
+        var lastPermissionSnapshot by remember { mutableStateOf<String?>(null) }
         LifecycleResumeEffect(Unit) {
-            mic = hasMic()
-            accessibilityEnabled = hasAccessibilityAccess()
+            val microphoneGranted = hasMic()
+            val accessibilityGranted = hasAccessibilityAccess()
+            mic = microphoneGranted
+            accessibilityEnabled = accessibilityGranted
+            val snapshot = "microphone=$microphoneGranted accessibility=$accessibilityGranted"
+            if (lastPermissionSnapshot != snapshot) {
+                lastPermissionSnapshot = snapshot
+                io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder.recordDetail(
+                    io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode.PERMISSION_STATE,
+                    "source=main_activity_resume $snapshot"
+                )
+            }
             onPauseOrDispose { }
         }
         fun microphone(start: Boolean = false) {
