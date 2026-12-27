@@ -36,7 +36,6 @@ import io.github.himanshujain112.skytaps.voiceTrace
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
 import io.github.himanshujain112.skytaps.voiceTraceToolCall
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
-import io.github.himanshujain112.skytaps.diagnostics.DiagnosticContext
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
@@ -771,7 +770,7 @@ class ListeningService : Service() {
                     } catch (error: Exception) {
                         val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
                             .coerceIn(0L, 3_600_000L)
-                        DiagnosticRecorder.record(DiagnosticCode.ACTION_FAILED, durationMs = duration)
+                        DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_FAILED, durationMs = duration)
                         throw error
                     }
                 }
