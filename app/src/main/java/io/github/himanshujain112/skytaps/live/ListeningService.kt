@@ -311,7 +311,7 @@ class ListeningService : Service() {
         voiceTrace("wake standby listening resumed")
         wakeJob = scope.launch {
             try {
-                awaitWakePhrase(app.speech.englishModelFolder, microphone())
+                awaitWakePhrase(app.speech.englishModelFolder, microphone(wake = true))
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
@@ -928,7 +928,7 @@ class ListeningService : Service() {
         }
     }
 
-    private fun microphone(rate: Int = SAMPLE_RATE, duplex: Boolean = false): Flow<ByteArray> = flow {
+    private fun microphone(rate: Int = SAMPLE_RATE, duplex: Boolean = false, wake: Boolean = false): Flow<ByteArray> = flow {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw UserNotice("Allow microphone access in Skytaps.")
         val channel = AudioFormat.CHANNEL_IN_MONO
@@ -957,9 +957,25 @@ class ListeningService : Service() {
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
+            var lastLevelAt = android.os.SystemClock.elapsedRealtime()
+            var peak = 0
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Поток микрофона прерван (код $n).")
+                if (wake) {
+                    var i = 0
+                    while (i + 1 < n) {
+                        val sample = ((data[i].toInt() and 255) or (data[i + 1].toInt() shl 8)).toShort().toInt()
+                        peak = maxOf(peak, kotlin.math.abs(sample))
+                        i += 2
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastLevelAt >= 5000) {
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=wake_level peak=$peak")
+                        lastLevelAt = now
+                        peak = 0
+                    }
+                }
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
                 emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
