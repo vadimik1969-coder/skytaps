@@ -1754,6 +1754,28 @@ class PhoneService : AccessibilityService() {
         if (!turn.allowAction(before, step)) {
             throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
         }
+        val commitAction = turn.isCommitAction(before, step)
+        var commitJournalId: String? = null
+        if (commitAction) {
+            val item = before.items.getOrNull(step.target)
+            val appVersion = runCatching {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(before.app, 0).versionName.orEmpty()
+            }.getOrDefault("")
+            val targetSelector = listOf(step.kind.name, item?.viewId.orEmpty(), item?.role.orEmpty()).joinToString("|")
+            val screenStructure = before.items.joinToString("|") { control ->
+                listOf(control.viewId, control.role, control.clickable, control.editable,
+                    control.scrollable, control.enabled).joinToString(":")
+            }
+            commitJournalId = (application as Skytaps).memory.reserveCommitAction(
+                launchSpeech, before.app, appVersion, step.kind.name, targetSelector, screenStructure
+            )
+            if (commitJournalId == null) {
+                turn.resetActionGuard()
+                throw UserNotice("This request may already have sent its final action earlier. I won't repeat it automatically. Check the current result or give a new, explicit instruction.")
+            }
+            voiceTrace("persistent final action reserved app=${before.app} kind=${step.kind}")
+        }
         // Our own gestures produce click and scroll events; don't mistake them for the user taking over.
         FrameHub.markInput()
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + if (step.kind == Kind.DRAG || step.kind == Kind.LONG_PRESS) 2_800 else 760
@@ -1782,6 +1804,10 @@ class PhoneService : AccessibilityService() {
             throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
+        commitJournalId?.let { id ->
+            (application as Skytaps).memory.markCommitActionUncertain(id)
+            voiceTrace("persistent final action state=UNCERTAIN app=${before.app}")
+        }
         return after
     }
 
