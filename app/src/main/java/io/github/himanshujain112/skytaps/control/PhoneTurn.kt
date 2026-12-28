@@ -109,9 +109,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
         val custom = canonical(step.text)
         val evidence = "$id $label $custom"
         val commitVerbs = setOf(
-            "create", "save", "submit", "send", "post", "publish", "delete", "remove",
+            "save", "submit", "send", "post", "publish", "delete", "remove",
             "trash", "confirm", "checkout", "purchase", "pay", "transfer", "insert",
-            "созда", "сохран", "отправ", "публиков", "удал", "стер", "подтверд",
+            "сохран", "отправ", "публиков", "удал", "стер", "подтверд",
             "оплат", "заказ", "перев", "внес", "запис"
         )
         val tokens = evidence.split(' ')
@@ -119,7 +119,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
         // "Add" can open a creation form rather than submit it. Treat it as final only
         // when the current screen already contains an editable field and the control is
         // an explicit Add button/record control.
-        val addControl = label in setOf("add", "добавить", "добавить запись", "add record", "add entry") ||
+        val addControl = label in setOf("add", "добавить", "добавить запись", "add record", "add entry", "create", "создать") ||
             id in setOf("addbtn", "add_btn", "addbutton", "add_button")
         val addCommit = addControl && screen.items.any { it.editable }
         return strongCommit || addCommit
