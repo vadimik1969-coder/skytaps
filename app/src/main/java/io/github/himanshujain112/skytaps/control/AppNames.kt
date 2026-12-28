@@ -19,6 +19,8 @@ private val launcherAliases = mapOf(
 // Common Russian names for installed apps; these stay entirely on-device.
 private val russianAliases = mapOf(
     "com.whatsapp" to listOf("ватсап", "ватс ап", "вотсап"),
+    "com.miui.notes" to listOf("заметки", "заметка", "notes", "mi notes", "xiaomi notes"),
+    "com.google.android.keep" to listOf("заметки google", "google keep", "keep"),
     "org.telegram.messenger" to listOf("телеграм", "телега"),
     "com.android.settings" to listOf("настройки"),
     "com.google.android.deskclock" to listOf("часы", "будильник"),
@@ -82,8 +84,7 @@ internal fun AppName.mentionedIn(speech: String): Boolean {
         name.length >= 3 && name.none { it in 'a'..'z' } && words.split(' ').any { it.startsWith(name) }
     }) return true
     // Speech in another script cannot be matched to a Latin app label locally; the model translated the name.
-    val letters = speech.count { it.isLetter() }
-    return letters > 0 && speech.count { it in 'a'..'z' || it in 'A'..'Z' } * 2 < letters
+    return false
 }
 
 // Conservative speech-only fallback for short brand names with vowel and voicing errors.
