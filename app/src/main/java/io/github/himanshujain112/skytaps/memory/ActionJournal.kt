@@ -57,6 +57,14 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
         return true
     }
 
+    /** A clear user confirmation can verify the most recent unresolved action in that app. */
+    fun confirmLatest(app: String, maxAgeMillis: Long = 10 * 60 * 1000L): Boolean {
+        val index = entries.indexOfLast { it.app == app && it.state in UNRESOLVED }
+        if (index < 0 || clock() - entries[index].time > maxAgeMillis) return false
+        entries[index] = entries[index].copy(state = "VERIFIED", time = clock())
+        return true
+    }
+
     /** Release only when the caller knows dispatch never occurred. */
     fun markFailedBeforeDispatch(id: String): Boolean {
         val index = entries.indexOfLast { it.id == id }
