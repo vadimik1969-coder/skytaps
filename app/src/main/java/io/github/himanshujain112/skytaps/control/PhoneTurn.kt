@@ -119,9 +119,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
         // "Add" can open a creation form rather than submit it. Treat it as final only
         // when the current screen already contains an editable field and the control is
         // an explicit Add button/record control.
-        val addControl = label in setOf("add", "добавить", "добавить запись", "add record", "add entry", "create", "создать") ||
-            id in setOf("addbtn", "add_btn", "addbutton", "add_button")
-        val addCommit = addControl && screen.items.any { it.editable }
+        val addControl = label in setOf("add", "добавить", "добавить запись", "add record", "add entry", "create", "создать")
+        val explicitAddButtonId = id in setOf("addbtn", "add_btn", "addbutton", "add_button")
+        val addCommit = explicitAddButtonId || addControl && screen.items.any { it.editable }
         return strongCommit || addCommit
     }
 
