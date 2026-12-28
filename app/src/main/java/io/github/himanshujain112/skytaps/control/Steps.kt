@@ -303,19 +303,47 @@ private val recordActionWords = setOf(
 /** A delete control is actionable only when its label/row identifies the requested record. */
 internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolean {
     val item = items.getOrNull(target) ?: return false
+    val targetBox = item.box()
     val row = item.row
-    val related = if (row == null) listOf(item) else items.filter { it.row == row }
+    val related = if (row != null) items.filter { it.row == row }
+        else if (targetBox != null) items.filter {
+            val box = it.box()
+            box != null && kotlin.math.abs(box.centerY() - targetBox.centerY()) <=
+                maxOf(20, targetBox.height() / 2)
+        } else listOf(item)
     val label = canonical(item.label)
-    val selfDescribing = label.startsWith("удалить запись") ||
-        label.startsWith("delete record") || label.startsWith("delete transaction")
-    if (row == null && !selfDescribing) return false
+    val id = item.viewId.substringAfterLast('/').lowercase()
+    val selfDescribing = label.contains("удал") || label.contains("delete") ||
+        label.contains("remove") || id.contains("delete") || id.contains("remove") || id.contains("trash")
+    if (row == null && targetBox == null && !selfDescribing) return false
+
     val requested = canonical(request).split(' ').filter { token ->
         token.isNotBlank() && token !in recordActionWords &&
+            token !in setOf("одну", "один", "из", "них", "дубликат", "дубликаты", "повтор", "повторную") &&
             (token.any(Char::isLetter) || token.all(Char::isDigit))
     }
-    if (requested.isEmpty()) return false
     val rowTokens = canonical(related.joinToString(" ") { it.label }).split(' ').toSet()
-    return requested.all { it in rowTokens }
+    if (requested.isNotEmpty() && requested.all { it in rowTokens }) return true
+
+    // "Удали одну из двух одинаковых" is safe only when the selected row has an identical peer.
+    val normalizedRequest = canonical(request)
+    val vagueDuplicateRequest = normalizedRequest.contains("одну из них") ||
+        normalizedRequest.contains("один из них") ||
+        normalizedRequest.contains("одну запись") && normalizedRequest.contains("одинаков") ||
+        normalizedRequest.contains("один дубликат") || normalizedRequest.contains("повторную запись")
+    if (!vagueDuplicateRequest || targetBox == null) return false
+    val targetText = canonical(related.joinToString(" ") { it.label })
+        .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim()
+    if (targetText.isBlank()) return false
+    val centers = items.mapNotNull { it.box()?.centerY() }.distinct()
+    return centers.any { center ->
+        kotlin.math.abs(center - targetBox.centerY()) > maxOf(24, targetBox.height() / 2) &&
+            canonical(items.filter { candidate ->
+                val box = candidate.box()
+                box != null && kotlin.math.abs(box.centerY() - center) <= maxOf(20, targetBox.height() / 2)
+            }.joinToString(" ") { it.label })
+                .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim() == targetText
+    }
 }
 
 internal fun Screen.observation(): JSONObject {
