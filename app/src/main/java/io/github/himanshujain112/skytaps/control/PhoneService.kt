@@ -24,6 +24,8 @@ import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.live.PhoneTool
@@ -355,6 +357,7 @@ class PhoneService : AccessibilityService() {
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         service.value = this
         voiceTrace("accessibility service connected")
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_CONNECTED, verified = true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -405,6 +408,7 @@ class PhoneService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         voiceTrace("accessibility service unbound")
+        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED, verified = true)
         SkydiveService.accessibilityLost()
         return super.onUnbind(intent)
     }
@@ -1175,26 +1179,48 @@ class PhoneService : AccessibilityService() {
                     }
                     turn.consume(arguments, screen)
                 }
-                val targetLabel = screen.items.getOrNull(step.target)?.label.orEmpty()
+                val targetItem = screen.items.getOrNull(step.target)
+                val targetLabel = targetItem?.label.orEmpty()
                 val normalizedTarget = canonical(targetLabel)
-                val deleteControl = step.kind == Kind.CUSTOM_ACTION &&
-                    canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") } ||
-                    listOf("удалить запись", "delete record", "delete transaction", "удалить", "delete")
-                        .any(normalizedTarget::contains)
+                val targetId = targetItem?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
+                val targetBox = targetItem?.box()
+                val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
+                val sameRightColumn = targetBox != null && targetItem?.clickable == true &&
+                    targetLabel.isBlank() && targetId.isBlank() && rightEdge > 0 &&
+                    targetBox.right >= (rightEdge * 0.92).toInt() &&
+                    targetBox.width() <= 120 && targetBox.height() <= 120 &&
+                    screen.items.count { other ->
+                        val box = other.box()
+                        other.clickable && box != null && box.width() <= 120 && box.height() <= 120 &&
+                            kotlin.math.abs(box.centerX() - targetBox.centerX()) <= 16 &&
+                            kotlin.math.abs(box.centerY() - targetBox.centerY()) >= 80
+                    } >= 2
+                val deleteControl = (step.kind == Kind.CUSTOM_ACTION &&
+                    canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") }) ||
+                    (step.kind == Kind.TAP && (
+                        targetId.contains("delete") || targetId.contains("remove") || targetId.contains("trash") ||
+                        listOf("удалить", "delete", "remove").any(normalizedTarget::contains) || sameRightColumn
+                    ))
                 val requestWords = canonical(launchSpeech).split(' ')
                 val deleteIntent = requestWords.any { it.startsWith("удал") || it == "стереть" ||
                     it == "delete" || it == "remove" }
                 val recordRequest = deleteIntent && (
                     listOf("трат", "расход", "приход", "доход", "запис", "операц",
-                        "платеж", "transaction", "expense", "income", "record")
+                        "платеж", "transaction", "expense", "income", "record", "дубликат")
                         .any(canonical(launchSpeech)::contains) ||
+                    canonical(launchSpeech).contains("одну из них") ||
+                    canonical(launchSpeech).contains("одно из них") ||
                     normalizedTarget.contains("удалить запись") || normalizedTarget.contains("delete record"))
                 if (deleteControl && recordRequest &&
                     !screen.matchesRequestedRecord(step.target, launchSpeech)) {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
+                if (!turn.allowBudgetMutation(screen, step)) {
+                    throw UserNotice("This add/delete button was already pressed for this request. I won't repeat it; check the updated table first.")
+                }
                 traceStep("validated", screen, step)
-                val after = try {
+                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+                var after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
                     } ?: throw UserNotice("Approval timed out.")
@@ -1204,13 +1230,30 @@ class PhoneService : AccessibilityService() {
                 }
                 traceStep("performed", screen, step)
                 traceScreen("after-${step.kind.name.lowercase()}", after)
+                val budgetAddTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP &&
+                    targetId in setOf("addbtn", "add_btn", "savebtn", "save_btn")
+                val budgetDeleteTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP && deleteControl
+                if (budgetAddTap && isInputMethodVisible()) {
+                    dismissInputMethodAfterTyping { turn.check(epoch) }
+                    after = readScreen().view
+                    traceScreen("after-budget-keyboard-dismiss", after)
+                }
+                if (budgetAddTap || budgetDeleteTap) {
+                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                }
                 if (step.kind == Kind.TYPE) {
                     val matched = after.items.any { it.editable && it.fieldValue == step.text }
                     voiceTrace("action verification kind=TYPE fieldMatched=$matched typedLength=${step.text.length} editableAfter=${after.items.count { it.editable }}")
+                    DiagnosticRecorder.record(if (matched) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, verified = matched)
                 } else if (step.kind == Kind.TAP) {
-                    val priorId = screen.items.getOrNull(step.target)?.viewId.orEmpty()
+                    val priorId = targetItem?.viewId.orEmpty()
                     val stillVisible = priorId.isNotBlank() && after.items.any { it.viewId == priorId }
-                    voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=${screen.window != after.window} appChanged=${screen.app != after.app}")
+                    val changed = screen.window != after.window || screen.app != after.app
+                    voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=$changed appChanged=${screen.app != after.app}")
+                    if (!budgetAddTap && !budgetDeleteTap) {
+                        val verified = !stillVisible || changed
+                        DiagnosticRecorder.record(if (verified) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, verified = verified)
+                    }
                 }
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
                 if (step.kind == Kind.TAP) conversation.picked(screen, step.target, after)
