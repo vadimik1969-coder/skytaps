@@ -1778,9 +1778,16 @@ class PhoneService : AccessibilityService() {
                     control.scrollable, control.enabled).joinToString(":")
             }
             val journalIntent = launchSpeech.ifBlank { compatGoal.orEmpty() }
-            commitJournalId = (application as Skytaps).memory.reserveCommitAction(
-                journalIntent, before.app, appVersion, step.kind.name, targetSelector, screenStructure
-            )
+            commitJournalId = try {
+                (application as Skytaps).memory.reserveCommitAction(
+                    journalIntent, before.app, appVersion, step.kind.name, targetSelector, screenStructure
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                turn.resetActionGuard()
+                throw UserNotice("The on-device action safety journal is unavailable. I stopped before sending the final action.")
+            }
             if (commitJournalId == null) {
                 turn.resetActionGuard()
                 throw UserNotice("This request may already have sent its final action earlier. I won't repeat it automatically. Check the current result or give a new, explicit instruction.")
