@@ -308,8 +308,8 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     val related = if (row != null) items.filter { it.row == row }
         else if (targetBox != null) items.filter {
             val box = it.box()
-            box != null && kotlin.math.abs(box.centerY() - targetBox.centerY()) <=
-                maxOf(20, targetBox.height() / 2)
+            box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - ((targetBox.top + targetBox.bottom) / 2)) <=
+                maxOf(20, targetBox.height / 2)
         } else listOf(item)
     val label = canonical(item.label)
     val id = item.viewId.substringAfterLast('/').lowercase()
@@ -335,12 +335,12 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     val targetText = canonical(related.joinToString(" ") { it.label })
         .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim()
     if (targetText.isBlank()) return false
-    val centers = items.mapNotNull { it.box()?.centerY() }.distinct()
+    val centers = items.mapNotNull { it.box()?.let { box -> (box.top + box.bottom) / 2 } }.distinct()
     return centers.any { center ->
-        kotlin.math.abs(center - targetBox.centerY()) > maxOf(24, targetBox.height() / 2) &&
+        kotlin.math.abs(center - ((targetBox.top + targetBox.bottom) / 2)) > maxOf(24, targetBox.height / 2) &&
             canonical(items.filter { candidate ->
                 val box = candidate.box()
-                box != null && kotlin.math.abs(box.centerY() - center) <= maxOf(20, targetBox.height() / 2)
+                box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - center) <= maxOf(20, targetBox.height / 2)
             }.joinToString(" ") { it.label })
                 .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim() == targetText
     }
