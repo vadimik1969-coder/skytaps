@@ -1202,12 +1202,12 @@ class PhoneService : AccessibilityService() {
                 val sameRightColumn = targetBox != null && targetItem?.clickable == true &&
                     targetLabel.isBlank() && targetId.isBlank() && rightEdge > 0 &&
                     targetBox.right >= (rightEdge * 0.92).toInt() &&
-                    targetBox.width() <= 120 && targetBox.height() <= 120 &&
+                    targetBox.width <= 120 && targetBox.height <= 120 &&
                     screen.items.count { other ->
                         val box = other.box()
-                        other.clickable && box != null && box.width() <= 120 && box.height() <= 120 &&
-                            kotlin.math.abs(box.centerX() - targetBox.centerX()) <= 16 &&
-                            kotlin.math.abs(box.centerY() - targetBox.centerY()) >= 80
+                        other.clickable && box != null && box.width <= 120 && box.height <= 120 &&
+                            kotlin.math.abs(((box.left + box.right) / 2) - ((targetBox.left + targetBox.right) / 2)) <= 16 &&
+                            kotlin.math.abs(((box.top + box.bottom) / 2) - ((targetBox.top + targetBox.bottom) / 2)) >= 80
                     } >= 2
                 val deleteControl = (step.kind == Kind.CUSTOM_ACTION &&
                     canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") }) ||
