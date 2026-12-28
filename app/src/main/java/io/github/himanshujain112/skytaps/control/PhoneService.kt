@@ -715,7 +715,8 @@ class PhoneService : AccessibilityService() {
         voiceTrace("speech final ${first?.kind ?: "unmatched"}")
         if (turn.hasActed) return
         actionRequest = first != null || isActionRequest(text)
-        if (first?.kind !in setOf(Kind.TYPE, Kind.SEARCH)) launchSpeech = text.take(600)
+        // Keep the complete spoken request for intent matching; the persistent journal stores only its hash.
+        launchSpeech = text.take(600)
         // Gemini Live already owns the spoken conversation and phone-tool loop.
         // Starting visualTask here creates a second, independent executor that can
         // tap after Gemini has already completed the same action.
