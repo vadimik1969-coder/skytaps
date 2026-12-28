@@ -16,6 +16,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
     private var completedAction: String? = null
     private var terminalUntil = 0L
     private var startingWindow: Pair<String, Int>? = null
+    // Keep mutation guard across interrupted/restarted tool epochs.
+    private var lastBudgetMutationKey: String? = null
+    private var lastBudgetMutationAt = 0L
     val active get() = expires > clock()
     val hasActed get() = count > 0
     var epoch = 0
@@ -59,6 +62,8 @@ internal class PhoneTurn(private val clock: () -> Long) {
     }
 
     fun newSpeech() {
+        lastBudgetMutationKey = null
+        lastBudgetMutationAt = 0L
         terminal = null
         completedAction = null
     }
@@ -88,6 +93,31 @@ internal class PhoneTurn(private val clock: () -> Long) {
         }
         count++
         return step
+    }
+
+    /** Prevent a second tap on the same add/delete control after a provider interruption. */
+    fun allowBudgetMutation(screen: Screen, step: Step): Boolean {
+        if (screen.app != "com.webapp.budget" || step.kind != Kind.TAP) return true
+        val item = screen.items.getOrNull(step.target) ?: return true
+        val id = item.viewId.substringAfterLast('/').lowercase()
+        val label = canonical(item.label)
+        val box = item.box()
+        val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
+        val add = id in setOf("addbtn", "add_btn", "savebtn", "save_btn") ||
+            label.contains("добавить в таблицу") || label == "добавить" || label == "сохранить"
+        val delete = id.contains("delete") || id.contains("remove") || id.contains("trash") ||
+            label.contains("удал") || label.contains("delete") || label.contains("remove") ||
+            (item.row != null && box != null && rightEdge > 0 && box.right >= rightEdge * 0.92)
+        if (!add && !delete) return true
+        val kind = if (add) "add" else "delete"
+        val selector = id.ifBlank { label.ifBlank { "unlabelled" } }
+        val position = item.row?.toString() ?: box?.top?.toString() ?: step.target.toString()
+        val key = screen.app + "|" + kind + "|" + selector + "|" + position
+        val now = clock()
+        if (key == lastBudgetMutationKey && now - lastBudgetMutationAt < 60_000L) return false
+        lastBudgetMutationKey = key
+        lastBudgetMutationAt = now
+        return true
     }
 
     fun check(expected: Int) {
