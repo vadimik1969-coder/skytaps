@@ -16,9 +16,10 @@ internal class PhoneTurn(private val clock: () -> Long) {
     private var completedAction: String? = null
     private var terminalUntil = 0L
     private var startingWindow: Pair<String, Int>? = null
-    // Keep mutation guard across interrupted/restarted tool epochs.
-    private var lastBudgetMutationKind: String? = null
-    private var budgetMutationLocked = false
+    // A committed UI action is at-most-once for the current user intent, across apps
+    // and provider/tool interruptions. Only a new independent spoken request resets it.
+    private var committedAction: String? = null
+    private var commitActionLocked = false
     val active get() = expires > clock()
     val hasActed get() = count > 0
     var epoch = 0
@@ -93,48 +94,44 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return step
     }
 
-    fun resetBudgetMutationGuard() {
-        lastBudgetMutationKind = null
-        budgetMutationLocked = false
+    fun resetActionGuard() {
+        committedAction = null
+        commitActionLocked = false
     }
 
-    /** After one budget mutation, allow only observation/scrolling until the user starts a new operation. */
-    fun allowBudgetMutation(screen: Screen, step: Step): Boolean {
-        if (screen.app != "com.webapp.budget") return true
+    /** Final/irreversible controls are recognized from their accessible label or resource ID,
+     * not from a particular app package. */
+    fun isCommitAction(screen: Screen, step: Step): Boolean {
+        if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION)) return false
         val item = screen.items.getOrNull(step.target)
         val id = item?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
         val label = canonical(item?.label.orEmpty())
-        val box = item?.box()
-        val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
-        val add = step.kind == Kind.TAP && (
-            id in setOf("addbtn", "add_btn", "savebtn", "save_btn") ||
-                label.contains("добавить в таблицу") || label == "добавить" || label == "сохранить"
+        val custom = canonical(step.text)
+        val evidence = "$id $label $custom"
+        val commitVerbs = setOf(
+            "add", "create", "save", "submit", "send", "post", "publish", "delete", "remove",
+            "trash", "confirm", "checkout", "purchase", "pay", "transfer", "insert",
+            "добав", "созда", "сохран", "отправ", "публиков", "удал", "стер", "подтверд",
+            "оплат", "заказ", "перев", "внес", "запис"
         )
-        val sameRightColumn = step.kind == Kind.TAP && box != null && item?.label.isNullOrBlank() &&
-            id.isBlank() && rightEdge > 0 && box.right >= (rightEdge * 0.92).toInt() &&
-            box.width <= 120 && box.height <= 120 &&
-            screen.items.count { other ->
-                val otherBox = other.box()
-                other.clickable && otherBox != null && otherBox.width <= 120 && otherBox.height <= 120 &&
-                    kotlin.math.abs(((otherBox.left + otherBox.right) / 2) - ((box.left + box.right) / 2)) <= 16 &&
-                    kotlin.math.abs(((otherBox.top + otherBox.bottom) / 2) - ((box.top + box.bottom) / 2)) >= 80
-            } >= 2
-        val delete = step.kind == Kind.TAP && (
-            id.contains("delete") || id.contains("remove") || id.contains("trash") ||
-                label.contains("удал") || label.contains("delete") || label.contains("remove") || sameRightColumn
-        )
-        val kind = when {
-            add -> "add"
-            delete -> "delete"
-            else -> null
+        return evidence.split(' ').any { token -> commitVerbs.any(token::startsWith) }
+    }
+
+    /** Once a final action is dispatched, permit only observation and scrolling until a new
+     * independent user request. This applies uniformly to every app and survives interruptions. */
+    fun allowAction(screen: Screen, step: Step): Boolean {
+        val observational = step.kind in setOf(Kind.UP, Kind.DOWN, Kind.SCROLL_TO, Kind.WAIT)
+        if (commitActionLocked && !observational) return false
+        if (isCommitAction(screen, step)) {
+            commitActionLocked = true
+            val item = screen.items.getOrNull(step.target)
+            committedAction = listOf(
+                screen.app,
+                item?.viewId.orEmpty(),
+                canonical(item?.label.orEmpty()),
+                step.kind.name.lowercase()
+            ).joinToString("|")
         }
-        if (budgetMutationLocked) {
-            if (kind == null && step.kind !in setOf(Kind.UP, Kind.DOWN, Kind.SCROLL_TO, Kind.WAIT)) return false
-            if (kind != null && kind == lastBudgetMutationKind) return false
-        }
-        if (kind == null) return true
-        lastBudgetMutationKind = kind
-        budgetMutationLocked = true
         return true
     }
 
