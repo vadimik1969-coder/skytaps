@@ -120,14 +120,20 @@ class MemoryStore(context: Context) {
         lock.withLock {
             val current = actionJournal ?: try {
                 ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 actionJournalLoadFailed = true
-                return@withLock null
+                throw IllegalStateException("The encrypted action journal cannot be read.", error)
             }
-            if (actionJournalLoadFailed) return@withLock null
+            if (actionJournalLoadFailed)
+                throw IllegalStateException("The encrypted action journal is unavailable.")
             val id = current.reserve(spokenIntent, app, appVersion, action, targetSelector, screenStructure)
                 ?: return@withLock null
-            actionFile.write(current.toJson())
+            try {
+                actionFile.write(current.toJson())
+            } catch (error: Exception) {
+                actionJournalLoadFailed = true
+                throw IllegalStateException("The action reservation could not be persisted.", error)
+            }
             id
         }
     }
