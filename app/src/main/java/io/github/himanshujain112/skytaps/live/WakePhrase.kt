@@ -11,10 +11,12 @@ import java.io.File
 /** Local wake phrase only; never sends standby audio to a provider. */
 internal object WakePhrase {
     fun matches(text: String): Boolean {
-        val words = text.lowercase(java.util.Locale.ROOT)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .trim().split(Regex("\\s+"))
-        return words == listOf("hi", "bubble") || words == listOf("high", "bubble")
+        val words = text.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            .replace(Regex("[^a-zа-я0-9 ]"), " ")
+            .trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        return words == listOf("hi", "bubble") ||
+            words == listOf("high", "bubble") ||
+            words == listOf("хай", "бабл")
     }
 
     /** Only a finalized Vosk result can wake the assistant. */

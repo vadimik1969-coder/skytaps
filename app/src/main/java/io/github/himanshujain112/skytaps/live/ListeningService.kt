@@ -82,12 +82,16 @@ class ListeningService : Service() {
                     onSwitchCamera = ::switchCamera,
                     onStopCamera = ::stopCamera
                 ).also { service.cameraPreview = it }
+                var cameraStage = "preview_show"
                 try {
                     preview.show()
+                    cameraStage = "surface_wait"
                     val texture = preview.awaitSurfaceTexture()
+                    cameraStage = "camera_hub_start"
                     io.github.himanshujain112.skytaps.control.CameraHub.start(
                         service, texture, facing
                     )
+                    cameraStage = "preview_facing"
                     preview.setFacing(facing)
                     PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
                 } catch (cancelled: CancellationException) {
@@ -97,6 +101,10 @@ class ListeningService : Service() {
                     preview.hide()
                     if (service.cameraPreview === preview) service.cameraPreview = null
                     service.updateForegroundTypes()
+                    val frames = error.stackTrace.take(8).joinToString("|") {
+                        "${it.className}.${it.methodName}:${it.lineNumber}"
+                    }
+                    service.voiceTrace("camera startup failed stage=$cameraStage type=${error.javaClass.simpleName} message=${error.message.orEmpty()} stack=$frames")
                     PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
                 }
             }
@@ -717,7 +725,13 @@ class ListeningService : Service() {
                     else app.memory.handle(arguments)
             }
             try {
-                engine.run(audio, service.frames(includeScreen = images), events)
+                // Prevent Gemini from receiving its own speaker output on devices where
+                // acoustic echo cancellation is ineffective. Keep the stream alive with
+                // silence while TTS playback and its short acoustic tail are active.
+                val cleanAudio = audio.map { pcm ->
+                    if (provider == Provider.GEMINI && playback.outputActive()) ByteArray(pcm.size) else pcm
+                }
+                engine.run(cleanAudio, service.frames(includeScreen = images), events)
             } finally {
                 playback.close()
             }

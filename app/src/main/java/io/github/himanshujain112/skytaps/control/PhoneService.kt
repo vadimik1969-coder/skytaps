@@ -446,10 +446,9 @@ class PhoneService : AccessibilityService() {
         clearMessage?.cancel()
         task?.cancel()
         task = null
-        // A finished live session must never recreate the floating bubble. Previously,
-        // provider/socket shutdown could pass "Listening ended." here and overlay.result()
-        // made Nimbus reappear after the assistant had said goodbye.
-        overlay.hide()
+        // Keep Nimbus hidden after disconnect even if delayed provider/tool callbacks arrive.
+        // The local Hi Bubble standby remains active and explicitly reactivates the panel on wake.
+        overlay.hideAfterDisconnect()
         if (!message.isNullOrBlank()) {
             android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
         }
@@ -459,6 +458,7 @@ class PhoneService : AccessibilityService() {
     internal fun showOfflineWake() = overlay.offline()
 
     fun preparingLive() {
+        overlay.reactivate()
         chatApproval.clear()
         photos.clear()
         apps = scope.async(Dispatchers.IO) { launcherApps() }
@@ -515,6 +515,7 @@ class PhoneService : AccessibilityService() {
     }
 
     fun showControls() {
+        overlay.reactivate()
         overlay.clearPointer()
         review?.complete(false)
         task?.cancel()

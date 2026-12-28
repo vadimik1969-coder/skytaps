@@ -26,7 +26,8 @@ internal class CameraPreviewOverlay(
     private val density = context.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private val surfaceReady = CompletableDeferred<SurfaceTexture>()
-    private val preview = TextureView(context).apply { setBackgroundColor(Color.BLACK) }
+    // TextureView renders its own Surface; Android does not support background drawables/colors on it.
+    private val preview = TextureView(context).apply { isOpaque = true }
     private val title = object : TextView(context) {
         override fun performClick(): Boolean {
             super.performClick()

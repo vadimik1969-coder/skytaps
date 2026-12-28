@@ -15,6 +15,8 @@ internal class VoicePlayback(scope: CoroutineScope) {
     private val queue = Channel<Pair<Int, ByteArray>>(96)
     private val queued = AtomicInteger()
     private val writtenFrames = AtomicLong()
+    /** Estimated speaker playback tail; used to keep Gemini from hearing its own output. */
+    private val outputUntil = AtomicLong()
     private val guard = Any()
     private var active: AudioTrack? = null
 
@@ -55,6 +57,8 @@ internal class VoicePlayback(scope: CoroutineScope) {
         }
     }
 
+    fun outputActive(): Boolean = android.os.SystemClock.elapsedRealtime() < outputUntil.get()
+
     fun submit(bytes: ByteArray) {
         if (bytes.isEmpty()) return
         if (bytes.size % 2 != 0) throw UserNotice("Invalid voice audio.")
@@ -66,6 +70,10 @@ internal class VoicePlayback(scope: CoroutineScope) {
             queued.addAndGet(-bytes.size)
             throw UserNotice("Voice playback fell behind. Start a new session.")
         }
+        // PCM output is 24 kHz, mono, 16-bit: 48,000 bytes per second.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val durationMs = (bytes.size.toLong() * 1_000L + 47_999L) / 48_000L
+        outputUntil.updateAndGet { previous -> maxOf(previous, now) + durationMs }
     }
 
     /** Wait until every submitted PCM frame has actually left AudioTrack before releasing the mic. */
@@ -83,6 +91,7 @@ internal class VoicePlayback(scope: CoroutineScope) {
 
     fun interrupt() {
         generation.incrementAndGet()
+        outputUntil.set(android.os.SystemClock.elapsedRealtime() + 250L)
         writtenFrames.set(0)
         synchronized(guard) {
             active?.apply {
