@@ -62,8 +62,6 @@ internal class PhoneTurn(private val clock: () -> Long) {
     }
 
     fun newSpeech() {
-        lastBudgetMutationKey = null
-        lastBudgetMutationAt = 0L
         terminal = null
         completedAction = null
     }
@@ -93,6 +91,11 @@ internal class PhoneTurn(private val clock: () -> Long) {
         }
         count++
         return step
+    }
+
+    fun resetBudgetMutationGuard() {
+        lastBudgetMutationKey = null
+        lastBudgetMutationAt = 0L
     }
 
     /** Prevent a second tap on the same add/delete control after a provider interruption. */
