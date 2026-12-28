@@ -33,6 +33,8 @@ import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
 import io.github.himanshujain112.skytaps.voiceTraceToolCall
 import io.github.himanshujain112.skytaps.chat.UserNotice
@@ -195,6 +197,7 @@ class ListeningService : Service() {
         val provider = app.planner.selected.value
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -374,11 +377,19 @@ class ListeningService : Service() {
         if (networkCallback != null) return
         val manager = getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = checkInternetAndLaunch()
+            override fun onAvailable(network: Network) {
+                DiagnosticRecorder.record(DiagnosticCode.NETWORK_AVAILABLE)
+                checkInternetAndLaunch()
+            }
+            override fun onLost(network: Network) {
+                DiagnosticRecorder.record(DiagnosticCode.NETWORK_LOST)
+            }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    DiagnosticRecorder.record(DiagnosticCode.NETWORK_VALIDATED)
                     checkInternetAndLaunch()
+                }
             }
         }
         try {
@@ -418,6 +429,7 @@ class ListeningService : Service() {
                 getSystemService(PowerManager::class.java).isInteractive &&
                 !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
                 voiceTrace("validated internet available after local wake")
+        DiagnosticRecorder.record(DiagnosticCode.NETWORK_VALIDATED, verified = true)
                 launchGeminiAfterWake()
             }
         }
@@ -484,6 +496,7 @@ class ListeningService : Service() {
         offlineTts = null
         offlineSpeechFinished = true
         voiceTrace("offline notice finished; rearming local wake listener")
+        DiagnosticRecorder.record(DiagnosticCode.WAKE_STANDBY_REARMED)
         resumeWakeIfReady()
     }
 
@@ -684,6 +697,7 @@ class ListeningService : Service() {
                 }
                 override fun interrupt() {
                     voiceTrace("provider interruption")
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_INTERRUPTED)
                     playback.interrupt()
                     if (!service.confirmingPhoto) service.interruptTools()
                 }
@@ -909,6 +923,7 @@ class ListeningService : Service() {
     private fun returnToWakeStandby() {
         if (running !== this) return
         voiceTrace("Gemini session ended; returning to Hi Bubble standby")
+        DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -953,6 +968,7 @@ class ListeningService : Service() {
         clearOfflineWake()
         if (running === this) {
             voiceTrace("session ended")
+            DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
