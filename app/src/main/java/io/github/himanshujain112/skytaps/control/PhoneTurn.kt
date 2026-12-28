@@ -105,9 +105,16 @@ internal class PhoneTurn(private val clock: () -> Long) {
         val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
         val add = id in setOf("addbtn", "add_btn", "savebtn", "save_btn") ||
             label.contains("добавить в таблицу") || label == "добавить" || label == "сохранить"
+        val sameRightColumn = box != null && item.label.isBlank() && id.isBlank() && rightEdge > 0 &&
+            box.right >= (rightEdge * 0.92).toInt() && box.width() <= 120 && box.height() <= 120 &&
+            screen.items.count { other ->
+                val otherBox = other.box()
+                other.clickable && otherBox != null && otherBox.width() <= 120 && otherBox.height() <= 120 &&
+                    kotlin.math.abs(otherBox.centerX() - box.centerX()) <= 16 &&
+                    kotlin.math.abs(otherBox.centerY() - box.centerY()) >= 80
+            } >= 2
         val delete = id.contains("delete") || id.contains("remove") || id.contains("trash") ||
-            label.contains("удал") || label.contains("delete") || label.contains("remove") ||
-            (item.row != null && box != null && rightEdge > 0 && box.right >= rightEdge * 0.92)
+            label.contains("удал") || label.contains("delete") || label.contains("remove") || sameRightColumn
         if (!add && !delete) return true
         val kind = if (add) "add" else "delete"
         val selector = id.ifBlank { label.ifBlank { "unlabelled" } }
