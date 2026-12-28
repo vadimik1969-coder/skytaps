@@ -930,6 +930,7 @@ class PhoneService : AccessibilityService() {
         goal: String, choice: GeminiVision, guard: () -> Unit, budget: Int = STEP_BUDGET, plan: TaskPlan? = null
     ): String? {
         if (goal.length > 600 || choice.model == null) return null
+        if (launchSpeech.isBlank()) launchSpeech = goal
         // Within a goal, the history is the whole task's, so progress survives app switches.
         val history = plan?.history ?: conversation.history(activePackage).toMutableList()
         val limit = plan?.remainingSteps ?: budget
@@ -1776,8 +1777,9 @@ class PhoneService : AccessibilityService() {
                 listOf(control.viewId, control.role, control.clickable, control.editable,
                     control.scrollable, control.enabled).joinToString(":")
             }
+            val journalIntent = launchSpeech.ifBlank { compatGoal.orEmpty() }
             commitJournalId = (application as Skytaps).memory.reserveCommitAction(
-                launchSpeech, before.app, appVersion, step.kind.name, targetSelector, screenStructure
+                journalIntent, before.app, appVersion, step.kind.name, targetSelector, screenStructure
             )
             if (commitJournalId == null) {
                 turn.resetActionGuard()
