@@ -353,6 +353,9 @@ class ListeningService : Service() {
         } else {
             voiceTrace("wake phrase confirmed; no validated internet connection")
             PhoneService.current.value?.showOfflineWake()
+            // Keep a network callback alive while the local wake listener is re-armed.
+            // Restored validated Wi-Fi can then start Gemini without another wake phrase.
+            registerInternetCallback()
             // An offline wake attempt ends after its local notice. Re-arm Vosk rather
             // than waiting for network restoration with the wake listener stopped.
             speakOfflineInternetNotice()
@@ -473,11 +476,9 @@ class ListeningService : Service() {
     /** Finish the offline response and return to local, network-free wake standby. */
     private fun finishOfflineWakeNotice() {
         if (!waitingForWake.value || running !== this) return
-        pendingGeminiLaunch = false
-        networkCallback?.let { callback ->
-            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
-        }
-        networkCallback = null
+        // Keep pendingGeminiLaunch and the callback active. If validated internet
+        // returns now, checkInternetAndLaunch() hands off directly to Gemini.
+        registerInternetCallback()
         offlineTts?.stop()
         offlineTts?.shutdown()
         offlineTts = null
