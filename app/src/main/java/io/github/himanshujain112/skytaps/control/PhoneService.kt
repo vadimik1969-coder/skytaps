@@ -707,7 +707,7 @@ class PhoneService : AccessibilityService() {
         val plan = if (chatApproval.wantsVisibleDraft) listOf(Step(Kind.SEND_DRAFT))
             else conversation.resolve(text, activePackage).orEmpty()
         val first = plan.firstOrNull()
-        if (isIndependentPhoneRequest(text)) turn.resetBudgetMutationGuard()
+        if (isIndependentPhoneRequest(text)) turn.resetActionGuard()
         directKind = plan.lastOrNull()?.kind
         voiceTrace("speech final ${first?.kind ?: "unmatched"}")
         if (turn.hasActed) return
@@ -1232,8 +1232,9 @@ class PhoneService : AccessibilityService() {
                     !screen.matchesRequestedRecord(step.target, launchSpeech)) {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
-                if (!turn.allowBudgetMutation(screen, step)) {
-                    throw UserNotice("This add/delete button was already pressed for this request. I won't repeat it; check the updated table first.")
+                val commitAction = turn.isCommitAction(screen, step)
+                if (!turn.allowAction(screen, step)) {
+                    throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
                 }
                 traceStep("validated", screen, step)
                 DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
@@ -1247,19 +1248,17 @@ class PhoneService : AccessibilityService() {
                 }
                 traceStep("performed", screen, step)
                 traceScreen("after-${step.kind.name.lowercase()}", after)
-                val budgetAddTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP &&
-                    targetId in setOf("addbtn", "add_btn", "savebtn", "save_btn")
-                val budgetDeleteTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP && deleteControl
-                if (budgetAddTap) {
-                    // Give the WebView/IME a short moment to react to the save tap, then
-                    // dismiss the keyboard once if Android actually reports it as visible.
+                val commitTap = commitAction && step.kind == Kind.TAP
+                if (commitTap) {
+                    // A final action can open the IME or leave it visible. Dismiss it once,
+                    // then inspect the resulting screen; never re-dispatch the final action.
                     delay(180)
                     turn.check(epoch)
                     if (isInputMethodVisible()) dismissInputMethodAfterTyping { turn.check(epoch) }
                     after = readScreen().view
-                    traceScreen("after-budget-save-refresh", after)
+                    traceScreen("after-commit-action-refresh", after)
                 }
-                if (budgetAddTap || budgetDeleteTap) {
+                if (commitAction) {
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                 }
                 if (step.kind == Kind.TYPE) {
@@ -1271,7 +1270,7 @@ class PhoneService : AccessibilityService() {
                     val stillVisible = priorId.isNotBlank() && after.items.any { it.viewId == priorId }
                     val changed = screen.window != after.window || screen.app != after.app
                     voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=$changed appChanged=${screen.app != after.app}")
-                    if (!budgetAddTap && !budgetDeleteTap) {
+                    if (!commitAction) {
                         val verified = !stillVisible || changed
                         DiagnosticRecorder.record(if (verified) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, verified = verified)
                     }
@@ -1320,17 +1319,15 @@ class PhoneService : AccessibilityService() {
                 val scrollAtBoundary = isUnchangedScroll(step, screen, after)
                 JSONObject(observation)
                     .put("completed", false)
-                    .put("taskStatus", if (budgetAddTap || budgetDeleteTap) "attempted_unverified" else "in_progress")
+                    .put("taskStatus", if (commitAction) "attempted_unverified" else "in_progress")
                     .put("actionStatus", when {
-                        budgetAddTap -> "record_add_dispatched_once"
-                        budgetDeleteTap -> "record_delete_dispatched_once"
+                        commitAction -> "commit_action_dispatched_once"
                         step.kind == Kind.WAIT -> "observed"
                         else -> "action_returned"
                     })
                     .put("scrollChanged", step.kind in setOf(Kind.UP, Kind.DOWN) && !scrollAtBoundary)
                     .put("next", when {
-                        budgetAddTap -> "The budget add/save button has been pressed exactly once. The keyboard has been dismissed if visible and the screen refreshed. Do not tap or type again. Only observe or scroll to verify the new row; if it cannot be verified, report uncertainty and stop."
-                        budgetDeleteTap -> "The budget delete control has been pressed exactly once. Do not tap or type again. Only observe or scroll to verify that exactly one requested row disappeared; if it cannot be verified, report uncertainty and stop."
+                        commitAction -> "The final action was dispatched exactly once. Do not tap, type, or trigger another final action for this request. Only observe or scroll to verify the requested result; if it cannot be verified, report uncertainty and stop."
                         scrollAtBoundary -> "The scroll input was accepted but the visible screen did not move. Treat this as a scroll boundary; do not repeat the same direction. Use the fresh controls to continue or stop scrolling."
                         else -> "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified."
                     })
