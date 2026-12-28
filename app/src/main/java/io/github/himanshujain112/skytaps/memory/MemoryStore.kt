@@ -153,6 +153,22 @@ class MemoryStore(context: Context) {
         }
     }
 
+    /** Resolve the newest uncertain action only after the user explicitly confirms its result. */
+    internal suspend fun verifyLatestCommitAction(app: String): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (actionJournalLoadFailed) return@withLock false
+            val current = actionJournal ?: try {
+                ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
+            } catch (_: Exception) {
+                actionJournalLoadFailed = true
+                return@withLock false
+            }
+            if (!current.confirmLatest(app)) return@withLock false
+            actionFile.write(current.toJson())
+            true
+        }
+    }
+
     internal suspend fun resolveCommitAction(id: String, verified: Boolean): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             if (actionJournalLoadFailed) return@withLock false
