@@ -75,7 +75,9 @@ internal enum class DiagnosticCode(
     NETWORK_AVAILABLE(DiagnosticCategory.ACCESSIBILITY, "NETWORK_AVAILABLE"),
     NETWORK_LOST(DiagnosticCategory.ACCESSIBILITY, "NETWORK_LOST"),
     NETWORK_VALIDATED(DiagnosticCategory.ACCESSIBILITY, "NETWORK_VALIDATED"),
-    WAKE_STANDBY_REARMED(DiagnosticCategory.SESSION, "WAKE_STANDBY_REARMED")
+    WAKE_STANDBY_REARMED(DiagnosticCategory.SESSION, "WAKE_STANDBY_REARMED"),
+    WAKE_PHRASE_DETECTED(DiagnosticCategory.SESSION, "WAKE_PHRASE_DETECTED"),
+    WAKE_PHRASE_RETRY(DiagnosticCategory.ERROR, "WAKE_PHRASE_RETRY")
 }
 
 data class DiagnosticContext(val sessionId: String?, val turnId: String?)
