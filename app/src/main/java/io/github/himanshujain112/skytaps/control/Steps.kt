@@ -319,7 +319,7 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
 
     val requested = canonical(request).split(' ').filter { token ->
         token.isNotBlank() && token !in recordActionWords &&
-            token !in setOf("одну", "один", "из", "них", "дубликат", "дубликаты", "повтор", "повторную") &&
+            token !in setOf("одну", "один", "одно", "из", "них", "дубликат", "дубликаты", "повтор", "повторную") &&
             (token.any(Char::isLetter) || token.all(Char::isDigit))
     }
     val rowTokens = canonical(related.joinToString(" ") { it.label }).split(' ').toSet()
@@ -328,7 +328,7 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     // "Удали одну из двух одинаковых" is safe only when the selected row has an identical peer.
     val normalizedRequest = canonical(request)
     val vagueDuplicateRequest = normalizedRequest.contains("одну из них") ||
-        normalizedRequest.contains("один из них") ||
+        normalizedRequest.contains("один из них") || normalizedRequest.contains("одно из них") ||
         normalizedRequest.contains("одну запись") && normalizedRequest.contains("одинаков") ||
         normalizedRequest.contains("один дубликат") || normalizedRequest.contains("повторную запись")
     if (!vagueDuplicateRequest || targetBox == null) return false
