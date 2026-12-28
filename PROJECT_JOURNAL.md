@@ -467,3 +467,12 @@
 - Уточнён позитивный feedback gate: широкие фразы «получилось»/«всё правильно» исключены. Для перехода UNCERTAIN -> VERIFIED нужны более конкретные подтверждения результата в том же приложении и в пределах 10 минут (например, «запись появилась», «вижу запись», «сохранилось»).
 - Последний кодовый коммит: eb4079ce77e03815b5044b6495c772484784809a. Последний проверенный CI по-прежнему только run #548 на старом коммите 7cf74bd...; свежего CI для этой серии коммитов нет. Никакой APK из старого run не подходит для проверки текущего кода.
 - Перед передачей APK требуется свежий CI точного HEAD, а затем пользовательская проверка на телефоне. Ничего не сливать и не подписывать.
+
+
+## 2026-12-29 — CI #572 and debug artifact verification
+
+- Exact tested HEAD: `a649ab33d4b89fb3c9e5228645fc44ad384c821c` on `reboot-accessibility-diagnostics`; PR #13 remains draft/open and is not merged.
+- GitHub Actions run [#572](https://github.com/vadimik1969-coder/skytaps/actions/runs/52398190757) completed successfully. Job `Test, lint and build` passed; `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleDebug`, and `:app:assembleRelease` all completed. Test report: 280 tests, 0 failures, 0 skipped. Android lint: 0 errors, 17 warnings. The release-signing job was skipped.
+- Debug artifact ID: `18093783103` (`skytaps-debug`). Downloaded ZIP SHA-256: `dbb36d860fb3529638b96ecdb7fd9a2350284450c6797bd5074ac3acbfa9c437`. Extracted APK: `app-debug.apk`, 147,346,559 bytes; SHA-256: `4bdb4f1e018ecc8aeaf110b4581eb2b7cf4fa8434e5184140c67b0f4a0b50d5d`. This is the installable CI debug APK, not a signed Release APK.
+- No device acceptance test has yet been performed for this exact build. Keep PR #13 unmerged and do not publish a signed release. Next required step is installation and targeted acceptance on Redmi Note 9 / Android 12, especially persistent final-action duplicate blocking, independent new requests, Budget entry/result verification, Gemini disconnect/Nimbus hiding, and network-restoration handoff.
+- Code-review note for the next pass: verify training-trigger privacy (TrainingBook currently persists a bounded trigger string) and confirm the persistent action journal's resolution/retention behavior under long-running use. Do not claim these runtime properties are device-verified.
