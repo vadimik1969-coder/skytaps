@@ -234,6 +234,8 @@ class PhoneTurnTest {
         turn.begin()
         assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
         turn.newSpeech()
+        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        turn.resetBudgetMutationGuard()
         assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
     }
 
