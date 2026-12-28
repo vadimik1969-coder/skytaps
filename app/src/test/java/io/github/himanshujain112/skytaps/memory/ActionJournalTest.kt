@@ -30,14 +30,14 @@ class ActionJournalTest {
         assertNotNull(journal.reserve("Удали дубликат", "com.example.ledger", "1", "TAP", "delete", "list"))
     }
 
-    @Test fun verifiedAndFailedActionsReleaseTheirIntentGuard() {
+    @Test fun onlyPositiveVerificationReleasesTheIntentGuard() {
         val verified = journal.reserve("Сохрани заметку", "com.example.notes", "1", "TAP", "save", "form")!!
         assertTrue(journal.resolve(verified, true))
         assertNotNull(journal.reserve("Сохрани заметку", "com.example.notes", "1", "TAP", "save", "form"))
 
-        val failed = journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose")!!
-        assertTrue(journal.resolve(failed, false))
-        assertNotNull(journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose"))
+        val uncertain = journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose")!!
+        assertFalse(journal.resolve(uncertain, false))
+        assertNull(journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose"))
     }
 
     @Test fun persistedDataContainsNoRawSpeechOrControlLabels() {
