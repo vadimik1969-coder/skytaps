@@ -224,4 +224,17 @@ class PhoneTurnTest {
         repeat(3) { turn.refresh(screen, turn.epoch) }
         assertThrows(UserNotice::class.java) { turn.refresh(screen, turn.epoch) }
     }
+    @Test fun budgetAddButtonCannotBeDispatchedTwiceAcrossProviderInterruption() {
+        val budget = Screen("com.webapp.budget", 92, listOf(
+            Item("Добавить", true, false, false, "80 1519 998 1670", "addBtn", role = "button")
+        ))
+        turn.begin()
+        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        turn.end()
+        turn.begin()
+        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        turn.newSpeech()
+        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+    }
+
 }
