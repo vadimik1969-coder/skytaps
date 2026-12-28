@@ -117,9 +117,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
             label.contains("удал") || label.contains("delete") || label.contains("remove") || sameRightColumn
         if (!add && !delete) return true
         val kind = if (add) "add" else "delete"
-        val selector = id.ifBlank { label.ifBlank { "unlabelled" } }
-        val position = item.row?.toString() ?: box?.top?.toString() ?: step.target.toString()
-        val key = screen.app + "|" + kind + "|" + selector + "|" + position
+        val key = screen.app + "|" + kind
         val now = clock()
         if (key == lastBudgetMutationKey && now - lastBudgetMutationAt < 60_000L) return false
         lastBudgetMutationKey = key
