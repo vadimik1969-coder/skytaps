@@ -23,7 +23,7 @@ internal class VoiceTurns {
         val text = raw.trim()
         val normalized = text.lowercase().trimEnd('.', '!', '?', ',', '؟', '،', '!')
             .replace('ي', 'ی').replace('ك', 'ک').trim()
-        val command = normalized.replace(Regex("\\s+"), " ").replace(
+        val command = normalized.replace(Regex("[,;:—]+"), " ").replace(Regex("\\s+"), " ").replace(
             Regex("^(?:skytaps|sky\\s*taps|скайтапс|скай\\s*тапс)[,\\s:;—-]+"), ""
         ).trim()
         if (isNaturalEndCommand(command) || command in setOf(
