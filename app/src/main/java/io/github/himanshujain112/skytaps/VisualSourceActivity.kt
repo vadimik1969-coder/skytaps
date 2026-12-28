@@ -114,7 +114,6 @@ class VisualSourceActivity : ComponentActivity() {
 
         cameraStage = "texture_view_create"
         preview = TextureView(this).apply {
-            setBackgroundColor(Color.BLACK)
             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                     if (cameraPermissionGranted) startCameraPreview(surface)
