@@ -48,11 +48,20 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
         return true
     }
 
-    /** A verified result or definite pre-dispatch rejection releases the duplicate guard. */
+    /** Only positive, controller-checked evidence releases the duplicate guard. */
     fun resolve(id: String, verified: Boolean): Boolean {
+        if (!verified) return false
         val index = entries.indexOfLast { it.id == id }
         if (index < 0 || entries[index].state !in UNRESOLVED) return false
-        entries[index] = entries[index].copy(state = if (verified) "VERIFIED" else "FAILED", time = clock())
+        entries[index] = entries[index].copy(state = "VERIFIED", time = clock())
+        return true
+    }
+
+    /** Release only when the caller knows dispatch never occurred. */
+    fun markFailedBeforeDispatch(id: String): Boolean {
+        val index = entries.indexOfLast { it.id == id }
+        if (index < 0 || entries[index].state != "DISPATCHED") return false
+        entries[index] = entries[index].copy(state = "FAILED", time = clock())
         return true
     }
 
