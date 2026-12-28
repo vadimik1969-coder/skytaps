@@ -1650,9 +1650,6 @@ class PhoneService : AccessibilityService() {
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
-        if (!turn.allowAction(before, step)) {
-            throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
-        }
         chatApproval.observe(before)
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
@@ -1751,6 +1748,11 @@ class PhoneService : AccessibilityService() {
             if (!live || planner.mode.value != Mode.GEMINI_LIVE || preapproved && !chatApproval.canSkip(message))
                 throw UserNotice("Chat access ended. Please ask again.")
             if (message.send) chatApproval.endTurn()
+        }
+        // Reserve final actions only after all approval and target checks have passed,
+        // immediately before dispatch. A pending voice approval must not consume the guard.
+        if (!turn.allowAction(before, step)) {
+            throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
         }
         // Our own gestures produce click and scroll events; don't mistake them for the user taking over.
         FrameHub.markInput()
