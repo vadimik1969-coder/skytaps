@@ -1,0 +1,62 @@
+package io.github.himanshujain112.skytaps.memory
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ActionJournalTest {
+    private var now = 100L
+    private val journal = ActionJournal { now++ }
+
+    @Test fun repeatedFinalActionIsBlockedEvenAfterSerialization() {
+        val id = journal.reserve("Добавь трату сахар 85", "com.example.ledger", "1.2",
+            "TAP", "saveButton", "form:saveButton:button")!!
+        assertEquals("DISPATCHED", journal.latest()?.state)
+        val restored = ActionJournal.fromJson(JSONObject(journal.toJson().toString())) { now }
+        assertNull(restored.reserve("Добавь трату сахар 85", "com.example.ledger", "1.2",
+            "TAP", "saveButton", "form:saveButton:button"))
+        assertTrue(restored.markUncertain(id))
+        assertNull(restored.reserve("Добавь трату сахар 85", "com.example.ledger", "1.2",
+            "TAP", "saveButton", "form:saveButton:button"))
+    }
+
+    @Test fun punctuationAndYoNormalizationDoNotCreateANewIntent() {
+        journal.reserve("Добавь запись ёлка!", "com.example.app", "1", "TAP", "save", "form")
+        assertNull(journal.reserve("добавь   запись елка", "com.example.app", "1", "TAP", "save", "form"))
+    }
+
+    @Test fun aDifferentIndependentIntentCanProceed() {
+        journal.reserve("Добавь расход сахар 85", "com.example.ledger", "1", "TAP", "save", "form")
+        assertNotNull(journal.reserve("Удали дубликат", "com.example.ledger", "1", "TAP", "delete", "list"))
+    }
+
+    @Test fun verifiedAndFailedActionsReleaseTheirIntentGuard() {
+        val verified = journal.reserve("Сохрани заметку", "com.example.notes", "1", "TAP", "save", "form")!!
+        assertTrue(journal.resolve(verified, true))
+        assertNotNull(journal.reserve("Сохрани заметку", "com.example.notes", "1", "TAP", "save", "form"))
+
+        val failed = journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose")!!
+        assertTrue(journal.resolve(failed, false))
+        assertNotNull(journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose"))
+    }
+
+    @Test fun persistedDataContainsNoRawSpeechOrControlLabels() {
+        journal.reserve("Добавь трату сахар 85", "com.example.ledger", "1", "TAP",
+            "saveButton сахар 85", "form with сахар")
+        val json = journal.toJson().toString()
+        assertFalse(json.contains("Добавь"))
+        assertFalse(json.contains("сахар"))
+        assertFalse(json.contains("85"))
+        assertFalse(json.contains("saveButton"))
+        assertTrue(json.contains("intentHash"))
+    }
+
+    @Test fun invalidRecordsAreDiscardedOnLoad() {
+        val json = JSONObject().put("entries", org.json.JSONArray().put(
+            JSONObject().put("id", "bad").put("intentHash", "bad").put("app", "bad")
+                .put("action", "PAY").put("targetHash", "bad").put("screenHash", "bad")
+                .put("state", "DISPATCHED").put("time", 1)
+        ))
+        assertNull(ActionJournal.fromJson(json).latest())
+    }
+}
