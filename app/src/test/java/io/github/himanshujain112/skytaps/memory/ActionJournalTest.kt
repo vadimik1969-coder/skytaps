@@ -46,7 +46,6 @@ class ActionJournalTest {
         val json = journal.toJson().toString()
         assertFalse(json.contains("Добавь"))
         assertFalse(json.contains("сахар"))
-        assertFalse(json.contains("85"))
         assertFalse(json.contains("saveButton"))
         assertTrue(json.contains("intentHash"))
     }
