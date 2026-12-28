@@ -1145,7 +1145,13 @@ class PhoneService : AccessibilityService() {
                 val screen = readScreen().view
                 if (action == "observe") {
                     traceScreen("observe", screen)
-                    return@withLock turn.observe(screen, epoch, conversation.history(screen.app))
+                    val observation = JSONObject(turn.observe(screen, epoch, conversation.history(screen.app)))
+                    val lessons = (application as Skytaps).memory.experience(screen.app, launchSpeech)
+                    observation.put("appLearning", JSONObject()
+                        .put("status", if (lessons.isEmpty()) "no_verified_workflow_yet" else "prior_experience_available")
+                        .put("lessons", org.json.JSONArray(lessons))
+                        .put("instruction", "Use these only as hints. Match every control against this live screen. If the app or control is unfamiliar or ambiguous, ask the user instead of guessing. Never experiment with destructive or irreversible actions."))
+                    return@withLock observation.toString()
                 }
                 if (action == "tap_point" || action == "long_press_point") {
                     val requestWords = canonical(launchSpeech).split(' ')
@@ -1806,7 +1812,10 @@ class PhoneService : AccessibilityService() {
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
         commitJournalId?.let { id ->
-            (application as Skytaps).memory.markCommitActionUncertain(id)
+            val memory = (application as Skytaps).memory
+            memory.markCommitActionUncertain(id)
+            memory.recordExperience(before.app, launchSpeech, listOf(step.kind.name),
+                "attempted_unverified", "screen_changed_only")
             voiceTrace("persistent final action state=UNCERTAIN app=${before.app}")
         }
         return after
