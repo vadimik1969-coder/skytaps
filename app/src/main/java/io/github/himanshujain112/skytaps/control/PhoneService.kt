@@ -1157,11 +1157,24 @@ class PhoneService : AccessibilityService() {
                 if (action == "observe") {
                     traceScreen("observe", screen)
                     val observation = JSONObject(turn.observe(screen, epoch, conversation.history(screen.app)))
-                    val lessons = (application as Skytaps).memory.experience(screen.app, launchSpeech)
+                    val memory = (application as Skytaps).memory
+                    val lessons = memory.experience(screen.app, launchSpeech)
+                    val trained = memory.trainedWorkflow(screen.app, launchSpeech)
+                    val trainedSteps = org.json.JSONArray(trained?.steps.orEmpty()
+                        .filter { it.app == screen.app }.map { step ->
+                            JSONObject().put("action", step.action).put("viewId", step.viewId)
+                                .put("label", step.label).put("role", step.role).put("variable", step.variable)
+                        })
                     observation.put("appLearning", JSONObject()
-                        .put("status", if (lessons.isEmpty()) "no_verified_workflow_yet" else "prior_experience_available")
+                        .put("status", when {
+                            trained != null -> "user_taught_workflow_available"
+                            lessons.isNotEmpty() -> "prior_experience_available"
+                            else -> "no_verified_workflow_yet"
+                        })
                         .put("lessons", org.json.JSONArray(lessons))
-                        .put("instruction", "Use these only as hints. Match every control against this live screen. If the app or control is unfamiliar or ambiguous, ask the user instead of guessing. Never experiment with destructive or irreversible actions."))
+                        .put("trainedWorkflow", if (trained == null) JSONObject.NULL else JSONObject()
+                            .put("trigger", trained.trigger).put("steps", trainedSteps))
+                        .put("instruction", "Use learned selectors only as hints. Match every selector against this live screen; never reuse old control indexes or coordinates. If the app or control is unfamiliar or ambiguous, ask the user instead of guessing. Never experiment with destructive or irreversible actions."))
                     return@withLock observation.toString()
                 }
                 if (action == "tap_point" || action == "long_press_point") {
