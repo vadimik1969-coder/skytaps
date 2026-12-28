@@ -71,7 +71,11 @@ class ListeningService : Service() {
 
         fun visualAllowed() = running?.visualAllowed == true
         internal fun startCamera(context: Context, surface: android.graphics.SurfaceTexture) {
-            val service = running ?: return
+            val service = running ?: run {
+                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED, "stage=service_lookup exception=ServiceNotRunning")
+                io.github.himanshujain112.skytaps.VisualSourceActivity.finishCameraPreview()
+                return
+            }
             service.cameraJob?.cancel()
             service.cameraJob = service.scope.launch {
                 var stage = "foreground_camera_type"
@@ -85,9 +89,12 @@ class ListeningService : Service() {
                 } catch (error: Exception) {
                     io.github.himanshujain112.skytaps.control.CameraHub.stop()
                     service.updateForegroundTypes()
+                    val frames = error.stackTrace.take(10).joinToString("|") {
+                        "${it.className}.${it.methodName}:${it.lineNumber}"
+                    }
                     DiagnosticRecorder.recordDetail(
                         DiagnosticCode.CAMERA_FAILED,
-                        "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()}"
+                        "stage=$stage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()} stack=$frames"
                     )
                     PhoneService.current.value?.listening(
                         (error as? UserNotice)?.message ?: "Не удалось включить камеру"
@@ -802,7 +809,13 @@ class ListeningService : Service() {
                 }
             }
             try {
-                engine.run(audio, service.frames(includeScreen = images), events)
+                // Some speaker paths feed the assistant's own voice back into Gemini.
+                // Keep the stream alive but send silence during playback and its short tail.
+                // This deliberately trades voice barge-in for reliable uninterrupted replies.
+                val cleanAudio = audio.map { pcm ->
+                    if (provider == Provider.GEMINI && playback.outputActive()) ByteArray(pcm.size) else pcm
+                }
+                engine.run(cleanAudio, service.frames(includeScreen = images), events)
             } finally {
                 playback.close()
             }

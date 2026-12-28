@@ -49,6 +49,7 @@ class VisualSourceActivity : ComponentActivity() {
     private var source: String? = null
     private var cameraPermissionGranted = false
     private var cameraStarted = false
+    private var cameraStage = "activity_create"
     @Volatile internal var closingFromService = false
     private lateinit var preview: TextureView
 
@@ -80,10 +81,17 @@ class VisualSourceActivity : ComponentActivity() {
         source = intent.getStringExtra(EXTRA_SOURCE)
         when (source) {
             CAMERA -> try {
+                cameraStage = "show_full_screen_camera"
                 showFullScreenCamera()
             } catch (error: Exception) {
-                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED,
-                    "stage=activity_create exception=${error.javaClass.simpleName}")
+                val frames = error.stackTrace.take(10).joinToString("|") {
+                    "${it.className}.${it.methodName}:${it.lineNumber}"
+                }
+                DiagnosticRecorder.recordDetail(
+                    DiagnosticCode.CAMERA_FAILED,
+                    "stage=$cameraStage exception=${error.javaClass.simpleName} message=${error.message.orEmpty()} stack=$frames"
+                )
+                Toast.makeText(this, "Не удалось открыть камеру: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
                 finish()
             }
             SCREEN -> requestScreenShare()
@@ -93,6 +101,7 @@ class VisualSourceActivity : ComponentActivity() {
 
     private fun showFullScreenCamera() {
         cameraActivity = this
+        cameraStage = "window_setup"
         DiagnosticRecorder.record(DiagnosticCode.CAMERA_START_REQUESTED)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
@@ -103,8 +112,8 @@ class VisualSourceActivity : ComponentActivity() {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
+        cameraStage = "texture_view_create"
         preview = TextureView(this).apply {
-            setBackgroundColor(Color.BLACK)
             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                     if (cameraPermissionGranted) startCameraPreview(surface)
@@ -120,8 +129,10 @@ class VisualSourceActivity : ComponentActivity() {
                 }
             }
         }
+        cameraStage = "set_content_view"
         setContentView(preview)
 
+        cameraStage = "camera_permission_check"
         cameraPermissionGranted =
             checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         DiagnosticRecorder.recordDetail(
@@ -129,8 +140,10 @@ class VisualSourceActivity : ComponentActivity() {
             "permission=CAMERA granted=$cameraPermissionGranted source=activity"
         )
         if (cameraPermissionGranted) {
+            cameraStage = "camera_surface_wait"
             if (preview.isAvailable) preview.surfaceTexture?.let(::startCameraPreview)
         } else {
+            cameraStage = "camera_permission_request"
             cameraPermissionRequest.launch(Manifest.permission.CAMERA)
         }
 
@@ -144,7 +157,8 @@ class VisualSourceActivity : ComponentActivity() {
     private fun startCameraPreview(surface: SurfaceTexture) {
         if (cameraStarted || isFinishing) return
         cameraStarted = true
-        DiagnosticRecorder.record(DiagnosticCode.CAMERA_PREVIEW_CREATED)
+        cameraStage = "camera_service_start"
+        DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_PREVIEW_CREATED, "stage=$cameraStage")
         DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_SURFACE_READY, "surface=TextureView fullscreen=true")
         ListeningService.startCamera(this, surface)
     }
@@ -158,6 +172,10 @@ class VisualSourceActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (source == CAMERA && cameraStarted && !isChangingConfigurations && !isFinishing) {
+            DiagnosticRecorder.recordDetail(
+                DiagnosticCode.CAMERA_STOPPED,
+                "source=activity_on_stop stage=$cameraStage finishing=$isFinishing"
+            )
             ListeningService.stopCamera()
         }
     }
