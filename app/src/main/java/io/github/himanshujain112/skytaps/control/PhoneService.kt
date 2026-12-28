@@ -1233,10 +1233,14 @@ class PhoneService : AccessibilityService() {
                 val budgetAddTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP &&
                     targetId in setOf("addbtn", "add_btn", "savebtn", "save_btn")
                 val budgetDeleteTap = screen.app == "com.webapp.budget" && step.kind == Kind.TAP && deleteControl
-                if (budgetAddTap && isInputMethodVisible()) {
-                    dismissInputMethodAfterTyping { turn.check(epoch) }
+                if (budgetAddTap) {
+                    // Give the WebView/IME a short moment to react to the save tap, then
+                    // dismiss the keyboard once if Android actually reports it as visible.
+                    delay(180)
+                    turn.check(epoch)
+                    if (isInputMethodVisible()) dismissInputMethodAfterTyping { turn.check(epoch) }
                     after = readScreen().view
-                    traceScreen("after-budget-keyboard-dismiss", after)
+                    traceScreen("after-budget-save-refresh", after)
                 }
                 if (budgetAddTap || budgetDeleteTap) {
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
