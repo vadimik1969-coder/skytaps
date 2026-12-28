@@ -198,10 +198,10 @@ class ListeningService : Service() {
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
         DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
-        val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val accessibilityBound = PhoneService.current.value != null
         DiagnosticRecorder.recordDetail(DiagnosticCode.PERMISSION_STATE,
-            "source=live_session provider=$provider microphone=$micGranted accessibility_bound=${phone != null}")
-        DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
+            "permission=RECORD_AUDIO granted=$microphoneGranted accessibility_bound=$accessibilityBound")
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
@@ -258,10 +258,7 @@ class ListeningService : Service() {
             Toast.makeText(this, "Сначала загрузите модель для фразы «Hi Bubble».", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
-        val wakeMicGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        DiagnosticRecorder.recordDetail(DiagnosticCode.PERMISSION_STATE,
-            "mode=HI_BUBBLE permission=RECORD_AUDIO granted=$wakeMicGranted accessibility_bound=${PhoneService.current.value != null}")
-        if (!wakeMicGranted) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Разрешите доступ к микрофону.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
@@ -324,30 +321,24 @@ class ListeningService : Service() {
             return
         }
         voiceTrace("wake standby listening resumed")
-        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=wake_listener_start retry=$wakeRetryCount")
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(app.speech.englishModelFolder, microphone())
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
-                DiagnosticRecorder.recordDetail(DiagnosticCode.WAKE_PHRASE_DETECTED, "source=vosk local=true retry_count=$wakeRetryCount", verified = true)
                 onWakePhraseRecognized()
             } catch (cancelled: CancellationException) {
                 wakeJob = null
                 throw cancelled
             } catch (error: Exception) {
                 voiceTrace("wake standby failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
-                DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED,
-                    "stage=wake_standby exception=${error.javaClass.simpleName} retry=$wakeRetryCount")
                 wakeJob = null
                 if (running === this@ListeningService && waitingForWake.value) {
                     val delays = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
                     val delayMs = delays[wakeRetryCount.coerceAtMost(delays.lastIndex)]
                     wakeRetryCount++
                     voiceTrace("wake standby will retry in ${delayMs}ms")
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.WAKE_PHRASE_RETRY,
-                        "delay_ms=$delayMs retry=${wakeRetryCount + 1}")
                     scope.launch {
                         delay(delayMs)
                         resumeWakeIfReady()
@@ -359,8 +350,6 @@ class ListeningService : Service() {
 
     private fun onWakePhraseRecognized() {
         voiceTrace("Hi Bubble recognized locally")
-        DiagnosticRecorder.recordDetail(DiagnosticCode.WAKE_PHRASE_DETECTED,
-            "source=vosk local=true internet_validated=${hasValidatedInternet()}", verified = true)
         wakeJob = null
         wakeRetryCount = 0
         waitingForWake.value = true
@@ -393,16 +382,16 @@ class ListeningService : Service() {
         val manager = getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_AVAILABLE, "source=default_network_callback")
+                DiagnosticRecorder.record(DiagnosticCode.NETWORK_AVAILABLE)
                 checkInternetAndLaunch()
             }
             override fun onLost(network: Network) {
-                DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_LOST, "source=default_network_callback")
+                DiagnosticRecorder.record(DiagnosticCode.NETWORK_LOST)
             }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_VALIDATED, "source=capabilities_changed validated=true", verified = true)
+                    DiagnosticRecorder.record(DiagnosticCode.NETWORK_VALIDATED)
                     checkInternetAndLaunch()
                 }
             }
@@ -444,7 +433,6 @@ class ListeningService : Service() {
                 getSystemService(PowerManager::class.java).isInteractive &&
                 !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
                 voiceTrace("validated internet available after local wake")
-                DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_VALIDATED, "source=wake_handoff validated=true", verified = true)
         DiagnosticRecorder.record(DiagnosticCode.NETWORK_VALIDATED, verified = true)
                 launchGeminiAfterWake()
             }
@@ -535,7 +523,6 @@ class ListeningService : Service() {
         screenStateReceiver = null
         running = null
         voiceTrace("handing local wake to Gemini")
-        DiagnosticRecorder.recordDetail(DiagnosticCode.WAKE_STANDBY_REARMED, "stage=handoff_to_gemini", verified = true)
         ContextCompat.startForegroundService(this,
             Intent(this, ListeningService::class.java).setAction(WAKE_TRIGGERED))
     }
@@ -565,7 +552,6 @@ class ListeningService : Service() {
         } catch (e: RuntimeException) {
             updateForegroundTypes()
             voiceTrace("live video unavailable ${e.javaClass.simpleName}")
-            DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED, "stage=start_video exception=${e.javaClass.simpleName}")
         }
     }
 
@@ -639,7 +625,6 @@ class ListeningService : Service() {
         } catch (_: LinkageError) {
             finishSession("Offline speech isn't supported on this device.")
         } catch (e: Exception) {
-            DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED, "stage=listen exception=${e.javaClass.simpleName}")
             voiceTrace("session error ${e.javaClass.simpleName}")
             finishSession("Live listening stopped. Check microphone access and try again.")
         }
@@ -673,24 +658,25 @@ class ListeningService : Service() {
                 private var speechStartedAt: Long? = null
                 private var assistantReplyStartedAt: Long? = null
                 override fun ready() {
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PROVIDER_READY, "provider=$provider", verified = true)
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_READY)
                     voiceTrace("voice connection ready")
                     service.listening("")
                 }
                 override fun reconnecting() {
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PROVIDER_RECONNECTING, "provider=$provider")
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_RECONNECTING)
                     interrupt()
                     voiceTrace("voice session reconnecting")
                     service.listening("Reconnecting…")
                 }
                 override fun resumed() {
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PROVIDER_RESUMED, "provider=$provider", verified = true)
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_RESUMED)
                     voiceTrace("voice session resumed")
                     service.listening("Reconnected. Listening…")
                 }
                 override fun turnComplete() {
                     assistantReplyStartedAt?.let { started ->
-                        val duration = (android.os.SystemClock.elapsedRealtime() - started).coerceIn(0L, 3_600_000L)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - started)
+                            .coerceIn(0L, 3_600_000L)
                         DiagnosticRecorder.record(DiagnosticCode.ASSISTANT_TURN_COMPLETED, durationMs = duration)
                     }
                     assistantReplyStartedAt = null
@@ -724,7 +710,7 @@ class ListeningService : Service() {
                     }
                     answering = true
                     lastReply = text
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.ASSISTANT_REPLY, "provider=$provider chars=${text.length}")
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.ASSISTANT_REPLY, text)
                     service.answer(text)
                 }
                 override fun playback(pcm: ByteArray) {
@@ -734,7 +720,7 @@ class ListeningService : Service() {
                 }
                 override fun interrupt() {
                     voiceTrace("provider interruption")
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PROVIDER_INTERRUPTED, "provider=$provider source=realtime_event")
+                    DiagnosticRecorder.record(DiagnosticCode.PROVIDER_INTERRUPTED)
                     playback.interrupt()
                     if (!service.confirmingPhoto) service.interruptTools()
                 }
@@ -743,9 +729,10 @@ class ListeningService : Service() {
                     if (endingRequested) return
                     if (final) {
                         voiceTraceTranscript(text)
-                        DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, "provider=$provider final=true chars=${text.length}")
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.VOICE_INPUT, text)
                         speechStartedAt?.let { started ->
-                            val duration = (android.os.SystemClock.elapsedRealtime() - started).coerceIn(0L, 3_600_000L)
+                            val duration = (android.os.SystemClock.elapsedRealtime() - started)
+                                .coerceIn(0L, 3_600_000L)
                             DiagnosticRecorder.record(DiagnosticCode.SPEECH_FINAL_LATENCY, durationMs = duration)
                         }
                         speechStartedAt = null
@@ -775,34 +762,63 @@ class ListeningService : Service() {
                 }
 
                 override suspend fun phone(arguments: JSONObject): String {
-                    val actionName = arguments.optString("action", "unknown").take(40)
-                    DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_REQUEST,
-                        "provider=$provider action=$actionName argument_count=${arguments.length()}")
+                    val diagnosticContext = DiagnosticRecorder.captureContext()
                     voiceTraceToolCall(arguments)
+                    DiagnosticRecorder.recordDetailForContext(
+                        diagnosticContext, DiagnosticCode.PHONE_TOOL_REQUEST, arguments.toString()
+                    )
                     if (endingRequested) return JSONObject().put("stopped", true)
                         .put("error", "The session is ending. No more phone actions are allowed.").toString()
                     val startedAt = android.os.SystemClock.elapsedRealtime()
+                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.TOOL_REQUESTED)
                     return try {
-                        val result = service.tool(arguments)
-                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt).coerceIn(0L, 3_600_000L)
+                        val result = service.tool(arguments, diagnosticContext)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.TOOL_RETURNED, durationMs = duration)
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, DiagnosticCode.PHONE_TOOL_RESULT, result, durationMs = duration)
                         val response = runCatching { JSONObject(result) }.getOrNull()
-                        val actionStatus = response?.optString("actionStatus").orEmpty().take(60)
-                        val hasError = response?.has("error") == true
-                        DiagnosticRecorder.recordDetail(DiagnosticCode.PHONE_TOOL_RESULT,
-                            "provider=$provider action=$actionName duration_ms=$duration status=$actionStatus error=$hasError result_chars=${result.length}", durationMs = duration)
-                        if (hasError) DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED,
-                            "stage=phone_tool action=$actionName duration_ms=$duration", durationMs = duration)
+                        if (response?.has("error") == true) {
+                            DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_FAILED, durationMs = duration)
+                        } else {
+                            val actionStatus = response?.optString("actionStatus").orEmpty()
+                            when {
+                                actionStatus == "action_verified" || actionStatus == "launch_verified_screen_ready" ||
+                                    actionStatus == "launch_verified_wait_for_screen" ->
+                                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_VERIFIED, durationMs = duration, verified = true)
+                                actionStatus.contains("unverified", ignoreCase = true) ->
+                                    DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_UNVERIFIED, durationMs = duration, verified = false)
+                            }
+                        }
                         result
                     } catch (error: Exception) {
-                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt).coerceIn(0L, 3_600_000L)
-                        DiagnosticRecorder.recordDetail(DiagnosticCode.ACTION_FAILED,
-                            "stage=phone_tool action=$actionName exception=${error.javaClass.simpleName} duration_ms=$duration", durationMs = duration)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordForContext(diagnosticContext, DiagnosticCode.ACTION_FAILED, durationMs = duration)
                         throw error
                     }
                 }
-                override suspend fun memory(arguments: JSONObject) =
-                    if (endingRequested) JSONObject().put("stopped", true).toString()
-                    else app.memory.handle(arguments)
+                override suspend fun memory(arguments: JSONObject): String {
+                    val diagnosticContext = DiagnosticRecorder.captureContext()
+                    DiagnosticRecorder.recordDetailForContext(
+                        diagnosticContext, DiagnosticCode.MEMORY_TOOL_REQUEST, arguments.toString()
+                    )
+                    val startedAt = android.os.SystemClock.elapsedRealtime()
+                    return try {
+                        val result = if (endingRequested) JSONObject().put("stopped", true).toString()
+                            else app.memory.handle(arguments)
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, DiagnosticCode.MEMORY_TOOL_RESULT, result, durationMs = duration)
+                        result
+                    } catch (error: Exception) {
+                        val duration = (android.os.SystemClock.elapsedRealtime() - startedAt)
+                            .coerceIn(0L, 3_600_000L)
+                        DiagnosticRecorder.recordDetailForContext(diagnosticContext, DiagnosticCode.MEMORY_TOOL_FAILED,
+                            "exception=${error.javaClass.simpleName}", durationMs = duration)
+                        throw error
+                    }
+                }
             }
             try {
                 // Prevent Gemini from receiving its own speaker output on devices where
@@ -949,7 +965,6 @@ class ListeningService : Service() {
         if (minimum <= 0) throw UserNotice("The microphone is unavailable.")
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
-        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=create rate=$rate duplex=$duplex min_buffer=$minimum")
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
         try {
@@ -963,7 +978,6 @@ class ListeningService : Service() {
             }
             val echoEnabled = runCatching { echo?.enabled == true }.getOrDefault(false)
             recorder.startRecording()
-            DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=start rate=$rate duplex=$duplex recording=${recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING}")
             voiceTrace("mic started at $rate source=" + (if (duplex) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION") +
                 " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
@@ -982,7 +996,6 @@ class ListeningService : Service() {
             } finally {
                 echo?.release()
                 recorder.release()
-                DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=released rate=$rate duplex=$duplex")
             }
         }
     }.flowOn(Dispatchers.IO).buffer(0)
