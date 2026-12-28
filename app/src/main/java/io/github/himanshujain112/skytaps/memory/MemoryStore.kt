@@ -148,7 +148,12 @@ class MemoryStore(context: Context) {
                 return@withLock false
             }
             if (!current.markUncertain(id)) return@withLock false
-            actionFile.write(current.toJson())
+            try {
+                actionFile.write(current.toJson())
+            } catch (error: Exception) {
+                actionJournalLoadFailed = true
+                throw IllegalStateException("The uncertain action state could not be persisted.", error)
+            }
             true
         }
     }
@@ -164,7 +169,12 @@ class MemoryStore(context: Context) {
                 return@withLock false
             }
             if (!current.confirmLatest(app)) return@withLock false
-            actionFile.write(current.toJson())
+            try {
+                actionFile.write(current.toJson())
+            } catch (error: Exception) {
+                actionJournalLoadFailed = true
+                throw IllegalStateException("The verified action state could not be persisted.", error)
+            }
             true
         }
     }
@@ -179,7 +189,12 @@ class MemoryStore(context: Context) {
                 return@withLock false
             }
             if (!current.resolve(id, verified)) return@withLock false
-            actionFile.write(current.toJson())
+            try {
+                actionFile.write(current.toJson())
+            } catch (error: Exception) {
+                actionJournalLoadFailed = true
+                throw IllegalStateException("The resolved action state could not be persisted.", error)
+            }
             true
         }
     }
