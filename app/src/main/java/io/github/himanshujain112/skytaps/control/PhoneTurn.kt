@@ -114,7 +114,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
             "добав", "созда", "сохран", "отправ", "публиков", "удал", "стер", "подтверд",
             "оплат", "заказ", "перев", "внес", "запис"
         )
-        return evidence.split(' ').any { token -> commitVerbs.any(token::startsWith) }
+        return evidence.split(' ').any { token -> commitVerbs.any { token.startsWith(it) } }
     }
 
     /** Once a final action is dispatched, permit only observation and scrolling until a new
