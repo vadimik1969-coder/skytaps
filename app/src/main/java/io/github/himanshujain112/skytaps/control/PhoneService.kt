@@ -637,8 +637,11 @@ class PhoneService : AccessibilityService() {
         val explicit = listOf(
             "добавь", "добавить", "внеси", "запиши", "удали", "удалить",
             "открой", "открыть", "запусти", "запустить", "перейди", "покажи", "найди",
-            "создай", "сделай", "закрой", "включи", "выключи",
-            "open", "launch", "add", "delete", "remove", "show", "find", "close"
+            "создай", "сделай", "закрой", "включи", "выключи", "сохрани", "сохранить",
+            "отправь", "отправить", "опубликуй", "опубликовать", "подтверди", "подтвердить",
+            "оплати", "оплатить", "закажи", "заказать", "переведи", "перевести",
+            "open", "launch", "add", "delete", "remove", "show", "find", "close",
+            "save", "submit", "send", "post", "publish", "confirm", "pay", "purchase", "transfer"
         ).any { Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(normalized) }
         val clarification = listOf(
             "кнопка", "надо нажать", "нужно нажать", "красный крестик", "крестик справа",
