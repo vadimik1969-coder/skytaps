@@ -83,4 +83,20 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
     }
 
+    @Test fun naturalRussianDisconnectPhrasesEndImmediately() {
+        assertSame(VoiceTurns.Event.End, turns.accept("Давай пока отключись", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Ладно, отключись пожалуйста", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Хорошо, отключайся", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Ну всё, заверши сеанс", true))
+    }
+
+    @Test fun negatedOrUnrelatedDisconnectMentionsDoNotEndTheSession() {
+        assertTrue(turns.accept("Не отключайся, открой заметки", true) is VoiceTurns.Event.Command)
+        turns.speechStarted()
+        assertTrue(turns.accept("Скажи, как отключить Wi-Fi", true) is VoiceTurns.Event.Command)
+    }
+
 }
