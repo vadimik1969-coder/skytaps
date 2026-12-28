@@ -50,6 +50,20 @@ class ActionJournalTest {
         assertTrue(json.contains("intentHash"))
     }
 
+    @Test fun explicitUserConfirmationResolvesOnlyTheRecentActionForThatApp() {
+        journal.reserve("Добавь приход подарок 100", "com.example.ledger", "1", "TAP", "save", "form")
+        assertFalse(journal.confirmLatest("com.example.notes"))
+        assertTrue(journal.confirmLatest("com.example.ledger"))
+        assertNotNull(journal.reserve("Добавь приход подарок 100", "com.example.ledger", "1", "TAP", "save", "form"))
+    }
+
+    @Test fun staleActionCannotBeConfirmedByLaterUnrelatedFeedback() {
+        journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose")
+        now += 11 * 60 * 1000L
+        assertFalse(journal.confirmLatest("com.example.mail"))
+        assertNull(journal.reserve("Отправь письмо", "com.example.mail", "1", "TAP", "send", "compose"))
+    }
+
     @Test fun invalidRecordsAreDiscardedOnLoad() {
         val json = JSONObject().put("entries", org.json.JSONArray().put(
             JSONObject().put("id", "bad").put("intentHash", "bad").put("app", "bad")
