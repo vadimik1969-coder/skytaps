@@ -224,21 +224,37 @@ class PhoneTurnTest {
         repeat(3) { turn.refresh(screen, turn.epoch) }
         assertThrows(UserNotice::class.java) { turn.refresh(screen, turn.epoch) }
     }
-    @Test fun budgetAddButtonCannotBeDispatchedTwiceAcrossProviderInterruption() {
-        val budget = Screen("com.webapp.budget", 92, listOf(
-            Item("Добавить", true, false, false, "80 1519 998 1670", "addBtn", role = "button")
+    @Test fun finalActionsAreAtMostOnceAcrossAppsAndProviderInterruptions() {
+        val firstApp = Screen("example.notes", 92, listOf(
+            Item("Save note", true, false, false, "80 100 300 150", "saveButton", role = "button")
+        ))
+        val secondApp = Screen("example.mail", 93, listOf(
+            Item("Send", true, false, false, "80 100 300 150", "sendButton", role = "button")
         ))
         turn.begin()
-        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
-        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TYPE, 0, "salary")))
-        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.DOWN, 0)))
+        assertTrue(turn.isCommitAction(firstApp, Step(Kind.TAP, 0)))
+        assertTrue(turn.allowAction(firstApp, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(firstApp, Step(Kind.TYPE, 0, "another note")))
+        assertTrue(turn.allowAction(firstApp, Step(Kind.DOWN, 0)))
         turn.end()
         turn.begin()
-        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
         turn.newSpeech()
-        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
-        turn.resetBudgetMutationGuard()
-        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
+        turn.resetActionGuard()
+        assertTrue(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun ordinaryNavigationAndFormTypingAreNotFinalActions() {
+        val form = Screen("example.form", 1, listOf(
+            Item("Title", true, true, false, "0 0 200 40", "title"),
+            Item("Next", true, false, false, "0 50 200 90", "nextButton")
+        ))
+        turn.begin()
+        assertFalse(turn.isCommitAction(form, Step(Kind.TYPE, 0, "My title")))
+        assertTrue(turn.allowAction(form, Step(Kind.TYPE, 0, "My title")))
+        assertFalse(turn.isCommitAction(form, Step(Kind.TAP, 1)))
+        assertTrue(turn.allowAction(form, Step(Kind.TAP, 1)))
     }
 
 }
