@@ -485,7 +485,7 @@ class ListeningService : Service() {
         }
     }
 
-    /** Finish the offline response and return to local, network-free wake standby. */
+    /** Finish the offline response and re-arm local wake standby while monitoring network restoration. */
     private fun finishOfflineWakeNotice() {
         if (!waitingForWake.value || running !== this) return
         // Keep pendingGeminiLaunch and the callback active. If validated internet
@@ -512,6 +512,8 @@ class ListeningService : Service() {
         offlineTts?.stop()
         offlineTts?.shutdown()
         offlineTts = null
+        wakeJob?.cancel()
+        wakeJob = null
         waitingForWake.value = false
         screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
         screenStateReceiver = null
