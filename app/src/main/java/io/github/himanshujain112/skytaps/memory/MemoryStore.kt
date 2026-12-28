@@ -22,11 +22,14 @@ class MemoryStore(context: Context) {
     private val file = AccountFile(context, "memory.bin", "skytaps.memory.v1")
     private val experienceFile = AccountFile(context, "experience.bin", "skytaps.experience.v1")
     private val trainingFile = AccountFile(context, "training.bin", "skytaps.training.v1")
+    private val actionFile = AccountFile(context, "actions.bin", "skytaps.actions.v1")
     private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private var book: MemoryBook? = null
     private var experienceBook: ExperienceBook? = null
     private var trainingBook: TrainingBook? = null
+    private var actionJournal: ActionJournal? = null
+    private var actionJournalLoadFailed = false
     private val on = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled: StateFlow<Boolean> = on.asStateFlow()
     private val facts = MutableStateFlow(0)
@@ -101,6 +104,63 @@ class MemoryStore(context: Context) {
 
     internal suspend fun trainingPrompt(maxChars: Int = 5_000): String =
         if (!on.value || maxChars <= 0) "" else runCatching { useTraining(false) { it.prompt(maxChars) } }.getOrDefault("")
+
+    /**
+     * Reserve a final action durably before Accessibility dispatch. This safety journal remains
+     * active even when the user's optional semantic memory is disabled.
+     */
+    internal suspend fun reserveCommitAction(
+        spokenIntent: String,
+        app: String,
+        appVersion: String,
+        action: String,
+        targetSelector: String,
+        screenStructure: String
+    ): String? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val current = actionJournal ?: try {
+                ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
+            } catch (_: Exception) {
+                actionJournalLoadFailed = true
+                return@withLock null
+            }
+            if (actionJournalLoadFailed) return@withLock null
+            val id = current.reserve(spokenIntent, app, appVersion, action, targetSelector, screenStructure)
+                ?: return@withLock null
+            actionFile.write(current.toJson())
+            id
+        }
+    }
+
+    internal suspend fun markCommitActionUncertain(id: String): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (actionJournalLoadFailed) return@withLock false
+            val current = actionJournal ?: try {
+                ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
+            } catch (_: Exception) {
+                actionJournalLoadFailed = true
+                return@withLock false
+            }
+            if (!current.markUncertain(id)) return@withLock false
+            actionFile.write(current.toJson())
+            true
+        }
+    }
+
+    internal suspend fun resolveCommitAction(id: String, verified: Boolean): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (actionJournalLoadFailed) return@withLock false
+            val current = actionJournal ?: try {
+                ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
+            } catch (_: Exception) {
+                actionJournalLoadFailed = true
+                return@withLock false
+            }
+            if (!current.resolve(id, verified)) return@withLock false
+            actionFile.write(current.toJson())
+            true
+        }
+    }
 
     private suspend fun <T> useExperience(write: Boolean, block: (ExperienceBook) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
