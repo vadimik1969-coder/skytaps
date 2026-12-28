@@ -683,6 +683,14 @@ class PhoneService : AccessibilityService() {
                 if ((application as Skytaps).memory.rejectLatestExperience(correctedApp, text))
                     voiceTrace("experience lesson rejected by user")
             }
+        } else if (listOf("сохранилось", "запись добавилась", "добавилось", "получилось",
+                "все правильно", "всё правильно", "вижу запись", "запись на месте",
+                "it worked", "saved correctly", "the record is there").any(correction::contains)) {
+            val confirmedApp = activePackage
+            scope.launch {
+                if ((application as Skytaps).memory.verifyLatestCommitAction(confirmedApp))
+                    voiceTrace("final action verified by explicit user feedback")
+            }
         }
         voiceApproval?.let { pending ->
             if (pending.expired) {
