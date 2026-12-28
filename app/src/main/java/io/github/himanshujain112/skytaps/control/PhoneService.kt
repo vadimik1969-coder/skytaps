@@ -1233,9 +1233,6 @@ class PhoneService : AccessibilityService() {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
                 val commitAction = turn.isCommitAction(screen, step)
-                if (!turn.allowAction(screen, step)) {
-                    throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
-                }
                 traceStep("validated", screen, step)
                 DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
                 var after = try {
@@ -1650,6 +1647,9 @@ class PhoneService : AccessibilityService() {
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
+        if (!turn.allowAction(before, step)) {
+            throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
+        }
         chatApproval.observe(before)
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
