@@ -257,4 +257,19 @@ class PhoneTurnTest {
         assertTrue(turn.allowAction(form, Step(Kind.TAP, 1)))
     }
 
+    @Test fun addNavigationDoesNotLockBeforeTheCreationFormIsReady() {
+        val list = Screen("example.contacts", 1, listOf(
+            Item("Add contact", true, false, false, "0 0 200 40", "addContact")
+        ))
+        val form = Screen("example.contacts", 2, listOf(
+            Item("Name", true, true, false, "0 0 200 40", "name"),
+            Item("Add", true, false, false, "0 50 200 90", "addButton")
+        ))
+        turn.begin()
+        assertFalse(turn.isCommitAction(list, Step(Kind.TAP, 0)))
+        assertTrue(turn.allowAction(list, Step(Kind.TAP, 0)))
+        turn.resetActionGuard()
+        assertTrue(turn.isCommitAction(form, Step(Kind.TAP, 1)))
+    }
+
 }
