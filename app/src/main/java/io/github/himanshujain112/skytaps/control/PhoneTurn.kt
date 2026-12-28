@@ -17,7 +17,6 @@ internal class PhoneTurn(private val clock: () -> Long) {
     private var terminalUntil = 0L
     private var startingWindow: Pair<String, Int>? = null
     // Keep mutation guard across interrupted/restarted tool epochs.
-    private var lastBudgetMutationKey: String? = null
     private var lastBudgetMutationKind: String? = null
     private var budgetMutationLocked = false
     val active get() = expires > clock()
@@ -95,7 +94,6 @@ internal class PhoneTurn(private val clock: () -> Long) {
     }
 
     fun resetBudgetMutationGuard() {
-        lastBudgetMutationKey = null
         lastBudgetMutationKind = null
         budgetMutationLocked = false
     }
@@ -135,7 +133,6 @@ internal class PhoneTurn(private val clock: () -> Long) {
             if (kind != null && kind == lastBudgetMutationKind) return false
         }
         if (kind == null) return true
-        lastBudgetMutationKey = screen.app + "|" + kind
         lastBudgetMutationKind = kind
         budgetMutationLocked = true
         return true
