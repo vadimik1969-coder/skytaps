@@ -1320,13 +1320,20 @@ class PhoneService : AccessibilityService() {
                 val scrollAtBoundary = isUnchangedScroll(step, screen, after)
                 JSONObject(observation)
                     .put("completed", false)
-                    .put("taskStatus", "in_progress")
-                    .put("actionStatus", if (step.kind == Kind.WAIT) "observed" else "action_returned")
+                    .put("taskStatus", if (budgetAddTap || budgetDeleteTap) "attempted_unverified" else "in_progress")
+                    .put("actionStatus", when {
+                        budgetAddTap -> "record_add_dispatched_once"
+                        budgetDeleteTap -> "record_delete_dispatched_once"
+                        step.kind == Kind.WAIT -> "observed"
+                        else -> "action_returned"
+                    })
                     .put("scrollChanged", step.kind in setOf(Kind.UP, Kind.DOWN) && !scrollAtBoundary)
-                    .put("next", if (scrollAtBoundary)
-                        "The scroll input was accepted but the visible screen did not move. Treat this as a scroll boundary; do not repeat the same direction. Use the fresh controls to continue or stop scrolling."
-                    else
-                        "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified.")
+                    .put("next", when {
+                        budgetAddTap -> "The budget add/save button has been pressed exactly once. The keyboard has been dismissed if visible and the screen refreshed. Do not tap or type again. Only observe or scroll to verify the new row; if it cannot be verified, report uncertainty and stop."
+                        budgetDeleteTap -> "The budget delete control has been pressed exactly once. Do not tap or type again. Only observe or scroll to verify that exactly one requested row disappeared; if it cannot be verified, report uncertainty and stop."
+                        scrollAtBoundary -> "The scroll input was accepted but the visible screen did not move. Treat this as a scroll boundary; do not repeat the same direction. Use the fresh controls to continue or stop scrolling."
+                        else -> "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified."
+                    })
                     .toString()
             } catch (needed: VoiceApprovalNeeded) {
                 if (epoch == turn.epoch) turn.finish(approvalResult(needed).toString(), epoch) else
