@@ -378,16 +378,16 @@ class ListeningService : Service() {
         val manager = getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                DiagnosticRecorder.record(DiagnosticCode.NETWORK_AVAILABLE)
+                DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_AVAILABLE, "source=default_network_callback")
                 checkInternetAndLaunch()
             }
             override fun onLost(network: Network) {
-                DiagnosticRecorder.record(DiagnosticCode.NETWORK_LOST)
+                DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_LOST, "source=default_network_callback")
             }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                    DiagnosticRecorder.record(DiagnosticCode.NETWORK_VALIDATED)
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.NETWORK_VALIDATED, "source=capabilities_changed validated=true", verified = true)
                     checkInternetAndLaunch()
                 }
             }
@@ -548,6 +548,7 @@ class ListeningService : Service() {
         } catch (e: RuntimeException) {
             updateForegroundTypes()
             voiceTrace("live video unavailable ${e.javaClass.simpleName}")
+            DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED, "stage=start_video exception=${e.javaClass.simpleName}")
         }
     }
 
@@ -886,6 +887,7 @@ class ListeningService : Service() {
         if (minimum <= 0) throw UserNotice("The microphone is unavailable.")
         val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
+        DiagnosticRecorder.recordDetail(DiagnosticCode.MIC_CAPTURE, "stage=create rate=$rate duplex=$duplex min_buffer=$minimum")
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
         try {
