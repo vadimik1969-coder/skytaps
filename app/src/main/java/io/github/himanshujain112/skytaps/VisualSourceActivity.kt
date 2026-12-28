@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.himanshujain112.skytaps.live.ListeningService
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 
 /** Foreground consent host opened only after the user taps a visual-source button in Nimbus. */
 class VisualSourceActivity : ComponentActivity() {
@@ -32,10 +34,14 @@ class VisualSourceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val source = intent.getStringExtra(EXTRA_SOURCE)
+        if (source == CAMERA) DiagnosticRecorder.record(DiagnosticCode.CAMERA_START_REQUESTED)
         setContent {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { }
             val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (granted) ListeningService.startCamera(this)
+                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_PERMISSION_CHECKED, "source=permission_result granted=$granted", verified = granted)
+                if (granted) runCatching { ListeningService.startCamera(this) }.onFailure { error ->
+                    DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED, "stage=start_after_permission exception=${error.javaClass.simpleName}")
+                }
                 else Toast.makeText(this, "Доступ к камере не разрешён.", Toast.LENGTH_SHORT).show()
                 finish()
             }
@@ -46,11 +52,16 @@ class VisualSourceActivity : ComponentActivity() {
             }
             LaunchedEffect(source) {
                 when (source) {
-                    CAMERA -> if (checkSelfPermission(Manifest.permission.CAMERA) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        ListeningService.startCamera(this@VisualSourceActivity)
-                        finish()
-                    } else camera.launch(Manifest.permission.CAMERA)
+                    CAMERA -> {
+                        val granted = checkSelfPermission(Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_PERMISSION_CHECKED, "source=activity_create granted=$granted", verified = granted)
+                        if (granted) {
+                            runCatching { ListeningService.startCamera(this@VisualSourceActivity) }.onFailure { error ->
+                                DiagnosticRecorder.recordDetail(DiagnosticCode.CAMERA_FAILED, "stage=start_camera exception=${error.javaClass.simpleName}")
+                            }
+                            finish()
+                        } else camera.launch(Manifest.permission.CAMERA)
+                    }
                     SCREEN -> {
                         val manager = getSystemService(MediaProjectionManager::class.java)
                         screen.launch(manager.createScreenCaptureIntent())
