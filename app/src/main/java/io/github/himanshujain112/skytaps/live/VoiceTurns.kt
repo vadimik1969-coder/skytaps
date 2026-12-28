@@ -23,10 +23,10 @@ internal class VoiceTurns {
         val text = raw.trim()
         val normalized = text.lowercase().trimEnd('.', '!', '?', ',', '؟', '،', '!')
             .replace('ي', 'ی').replace('ك', 'ک').trim()
-        val command = normalized.replace(
+        val command = normalized.replace(Regex("\\s+"), " ").replace(
             Regex("^(?:skytaps|sky\\s*taps|скайтапс|скай\\s*тапс)[,\\s:;—-]+"), ""
         ).trim()
-        if (command in setOf(
+        if (isNaturalEndCommand(command) || command in setOf(
                 "stop listening", "end session", "disconnect", "turn off",
                 "отключись", "отключайся", "отключай", "отключи", "отключи меня", "заверши сеанс",
                 "закончи сеанс", "закончи работу", "прекрати слушать",
@@ -67,4 +67,14 @@ internal class VoiceTurns {
         commandDispatched = true
         return Event.Command(text)
     }
+}
+
+/** Accept natural Russian farewell phrasing without treating negated or unrelated mentions as shutdown. */
+private fun isNaturalEndCommand(command: String): Boolean {
+    val words = command.split(' ').filter { it.isNotBlank() }
+    val endings = setOf("отключись", "отключайся", "отключи", "выключись", "заверши", "закончи", "прекрати")
+    val fillers = setOf("ну", "ладно", "хорошо", "давай", "пока", "пожалуйста", "теперь", "всё", "все",
+        "на", "сегодня", "тогда", "ок", "окей", "хватит", "работу", "сеанс", "слушать", "прослушивание")
+    if (words.any { it == "не" || it == "нельзя" }) return false
+    return words.count { it in endings } == 1 && words.all { it in endings || it in fillers }
 }
