@@ -567,6 +567,8 @@ class PhoneService : AccessibilityService() {
             }
         }
         if (!live) conversation.forgetTargets()
+        launchSpeech = command.take(600)
+        if (isIndependentPhoneRequest(command)) turn.resetActionGuard()
         voiceTrace("command ${localSequence(command)?.firstOrNull()?.kind ?: "unmatched"}")
         touched = false
         review?.complete(false)
