@@ -112,12 +112,12 @@ internal class PhoneTurn(private val clock: () -> Long) {
         )
         val sameRightColumn = step.kind == Kind.TAP && box != null && item?.label.isNullOrBlank() &&
             id.isBlank() && rightEdge > 0 && box.right >= (rightEdge * 0.92).toInt() &&
-            box.width() <= 120 && box.height() <= 120 &&
+            box.width <= 120 && box.height <= 120 &&
             screen.items.count { other ->
                 val otherBox = other.box()
-                other.clickable && otherBox != null && otherBox.width() <= 120 && otherBox.height() <= 120 &&
-                    kotlin.math.abs(otherBox.centerX() - box.centerX()) <= 16 &&
-                    kotlin.math.abs(otherBox.centerY() - box.centerY()) >= 80
+                other.clickable && otherBox != null && otherBox.width <= 120 && otherBox.height <= 120 &&
+                    kotlin.math.abs(((otherBox.left + otherBox.right) / 2) - ((box.left + box.right) / 2)) <= 16 &&
+                    kotlin.math.abs(((otherBox.top + otherBox.bottom) / 2) - ((box.top + box.bottom) / 2)) >= 80
             } >= 2
         val delete = step.kind == Kind.TAP && (
             id.contains("delete") || id.contains("remove") || id.contains("trash") ||
