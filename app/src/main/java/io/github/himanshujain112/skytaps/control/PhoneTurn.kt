@@ -18,7 +18,8 @@ internal class PhoneTurn(private val clock: () -> Long) {
     private var startingWindow: Pair<String, Int>? = null
     // Keep mutation guard across interrupted/restarted tool epochs.
     private var lastBudgetMutationKey: String? = null
-    private var lastBudgetMutationAt = 0L
+    private var lastBudgetMutationKind: String? = null
+    private var budgetMutationLocked = false
     val active get() = expires > clock()
     val hasActed get() = count > 0
     var epoch = 0
@@ -95,36 +96,48 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
     fun resetBudgetMutationGuard() {
         lastBudgetMutationKey = null
-        lastBudgetMutationAt = 0L
+        lastBudgetMutationKind = null
+        budgetMutationLocked = false
     }
 
-    /** Prevent a second tap on the same add/delete control after a provider interruption. */
+    /** After one budget mutation, allow only observation/scrolling until the user starts a new operation. */
     fun allowBudgetMutation(screen: Screen, step: Step): Boolean {
-        if (screen.app != "com.webapp.budget" || step.kind != Kind.TAP) return true
-        val item = screen.items.getOrNull(step.target) ?: return true
-        val id = item.viewId.substringAfterLast('/').lowercase()
-        val label = canonical(item.label)
-        val box = item.box()
+        if (screen.app != "com.webapp.budget") return true
+        val item = screen.items.getOrNull(step.target)
+        val id = item?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
+        val label = canonical(item?.label.orEmpty())
+        val box = item?.box()
         val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
-        val add = id in setOf("addbtn", "add_btn", "savebtn", "save_btn") ||
-            label.contains("добавить в таблицу") || label == "добавить" || label == "сохранить"
-        val sameRightColumn = box != null && item.label.isBlank() && id.isBlank() && rightEdge > 0 &&
-            box.right >= (rightEdge * 0.92).toInt() && box.width() <= 120 && box.height() <= 120 &&
+        val add = step.kind == Kind.TAP && (
+            id in setOf("addbtn", "add_btn", "savebtn", "save_btn") ||
+                label.contains("добавить в таблицу") || label == "добавить" || label == "сохранить"
+        )
+        val sameRightColumn = step.kind == Kind.TAP && box != null && item?.label.isNullOrBlank() &&
+            id.isBlank() && rightEdge > 0 && box.right >= (rightEdge * 0.92).toInt() &&
+            box.width() <= 120 && box.height() <= 120 &&
             screen.items.count { other ->
                 val otherBox = other.box()
                 other.clickable && otherBox != null && otherBox.width() <= 120 && otherBox.height() <= 120 &&
                     kotlin.math.abs(otherBox.centerX() - box.centerX()) <= 16 &&
                     kotlin.math.abs(otherBox.centerY() - box.centerY()) >= 80
             } >= 2
-        val delete = id.contains("delete") || id.contains("remove") || id.contains("trash") ||
-            label.contains("удал") || label.contains("delete") || label.contains("remove") || sameRightColumn
-        if (!add && !delete) return true
-        val kind = if (add) "add" else "delete"
-        val key = screen.app + "|" + kind
-        val now = clock()
-        if (key == lastBudgetMutationKey && now - lastBudgetMutationAt < 60_000L) return false
-        lastBudgetMutationKey = key
-        lastBudgetMutationAt = now
+        val delete = step.kind == Kind.TAP && (
+            id.contains("delete") || id.contains("remove") || id.contains("trash") ||
+                label.contains("удал") || label.contains("delete") || label.contains("remove") || sameRightColumn
+        )
+        val kind = when {
+            add -> "add"
+            delete -> "delete"
+            else -> null
+        }
+        if (budgetMutationLocked) {
+            if (kind == null && step.kind !in setOf(Kind.UP, Kind.DOWN, Kind.SCROLL_TO, Kind.WAIT)) return false
+            if (kind != null && kind == lastBudgetMutationKind) return false
+        }
+        if (kind == null) return true
+        lastBudgetMutationKey = screen.app + "|" + kind
+        lastBudgetMutationKind = kind
+        budgetMutationLocked = true
         return true
     }
 
