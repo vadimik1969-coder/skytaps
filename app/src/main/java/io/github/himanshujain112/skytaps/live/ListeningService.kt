@@ -809,7 +809,13 @@ class ListeningService : Service() {
                 }
             }
             try {
-                engine.run(audio, service.frames(includeScreen = images), events)
+                // Some speaker paths feed the assistant's own voice back into Gemini.
+                // Keep the stream alive but send silence during playback and its short tail.
+                // This deliberately trades voice barge-in for reliable uninterrupted replies.
+                val cleanAudio = audio.map { pcm ->
+                    if (provider == Provider.GEMINI && playback.outputActive()) ByteArray(pcm.size) else pcm
+                }
+                engine.run(cleanAudio, service.frames(includeScreen = images), events)
             } finally {
                 playback.close()
             }
