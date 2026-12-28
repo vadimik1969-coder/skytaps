@@ -632,6 +632,19 @@ class PhoneService : AccessibilityService() {
         }
     }
 
+    private fun isExplicitNewBudgetOperation(text: String): Boolean {
+        val normalized = canonical(text)
+        val explicit = listOf("добавь", "добавить", "внеси", "запиши", "удали", "удалить", "delete", "remove")
+            .any { Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(normalized) }
+        val clarification = listOf(
+            "кнопка", "надо нажать", "нужно нажать", "красный крестик", "крестик справа",
+            "в таблицу", "одну из них", "одно из них", "один из них",
+            "проверь", "проверить", "не добавил", "не добавила", "не сохрани",
+            "не получилось", "не работает"
+        ).any(normalized::contains)
+        return explicit && !clarification
+    }
+
     fun spoken(text: String, final: Boolean) {
         if (!live || text.isBlank() || confirmingPhoto) return
         if (nextUtterance) {
@@ -691,6 +704,7 @@ class PhoneService : AccessibilityService() {
         val plan = if (chatApproval.wantsVisibleDraft) listOf(Step(Kind.SEND_DRAFT))
             else conversation.resolve(text, activePackage).orEmpty()
         val first = plan.firstOrNull()
+        if (isExplicitNewBudgetOperation(text)) turn.resetBudgetMutationGuard()
         directKind = plan.lastOrNull()?.kind
         voiceTrace("speech final ${first?.kind ?: "unmatched"}")
         if (turn.hasActed) return
