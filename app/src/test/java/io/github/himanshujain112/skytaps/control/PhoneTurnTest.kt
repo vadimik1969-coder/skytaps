@@ -230,6 +230,8 @@ class PhoneTurnTest {
         ))
         turn.begin()
         assertTrue(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TYPE, 0, "salary")))
+        assertTrue(turn.allowBudgetMutation(budget, Step(Kind.DOWN, 0)))
         turn.end()
         turn.begin()
         assertFalse(turn.allowBudgetMutation(budget, Step(Kind.TAP, 0)))
