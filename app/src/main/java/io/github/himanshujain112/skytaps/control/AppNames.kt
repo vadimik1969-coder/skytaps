@@ -20,6 +20,7 @@ private val launcherAliases = mapOf(
 private val russianAliases = mapOf(
     "com.whatsapp" to listOf("ватсап", "ватс ап", "вотсап"),
     "com.miui.notes" to listOf("заметки", "заметка", "notes", "mi notes", "xiaomi notes"),
+    "com.webapp.budget" to listOf("бюджет", "траты", "traty", "budget"),
     "com.google.android.keep" to listOf("заметки google", "google keep", "keep"),
     "org.telegram.messenger" to listOf("телеграм", "телега"),
     "com.android.settings" to listOf("настройки"),
