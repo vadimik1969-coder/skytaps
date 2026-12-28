@@ -34,18 +34,18 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
         val screenHash = digest(screenStructure)
         val id = digest(intentHash + "|" + safeApp + "|" + safeAction + "|" + targetHash + "|" + time + "|" + entries.size)
         entries.add(Entry(id, intentHash, safeApp,
-            appVersion.take(80).filterNot(Char::isISOControl), safeAction,
+            appVersion.take(80).filterNot { it.isISOControl() }, safeAction,
             targetHash, screenHash, "DISPATCHED", time))
         while (entries.size > MAX_ENTRIES) entries.removeAt(0)
         return id
     }
 
     /** Called only after the UI call returned and a fresh screen was captured. */
-    fun markUncertain(id: String, evidence: String = "screen_changed_only"): Boolean {
+    fun markUncertain(id: String): Boolean {
         val index = entries.indexOfLast { it.id == id }
         if (index < 0 || entries[index].state != "DISPATCHED") return false
         entries[index] = entries[index].copy(state = "UNCERTAIN", time = clock())
-        return evidence in EVIDENCE
+        return true
     }
 
     /** A verified result or definite pre-dispatch rejection releases the duplicate guard. */
@@ -68,7 +68,6 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
         const val MAX_ENTRIES = 80
         private val ACTIONS = setOf("TAP", "CUSTOM_ACTION")
         private val UNRESOLVED = setOf("DISPATCHED", "UNCERTAIN")
-        private val EVIDENCE = setOf("screen_changed_only", "action_not_verified", "result_verified")
 
         private fun normalize(value: String): String = value.lowercase().replace('ё', 'е')
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
