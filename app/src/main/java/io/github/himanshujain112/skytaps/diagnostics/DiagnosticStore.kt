@@ -8,7 +8,7 @@ import java.util.UUID
 
 /** Typed, allowlisted diagnostics. Never stores speech, prompts, visible labels or screen trees. */
 internal enum class DiagnosticCategory(val wireValue: String) {
-    SESSION("session"), AUDIO_TIMING("audio_timing"), TOOL("tool"),
+    SESSION("session"), AUDIO_TIMING("audio_timing"), VOICE("voice"), TOOL("tool"),
     ACCESSIBILITY("accessibility"), ERROR("error")
 }
 
@@ -18,6 +18,9 @@ internal enum class DiagnosticCode(val category: DiagnosticCategory, val wireVal
     SESSION_ENDED(DiagnosticCategory.SESSION, "SESSION_ENDED"),
     PLAYBACK_CHUNK_DELAY(DiagnosticCategory.AUDIO_TIMING, "PLAYBACK_CHUNK_DELAY"),
     SPEECH_FINAL_LATENCY(DiagnosticCategory.AUDIO_TIMING, "SPEECH_FINAL_LATENCY"),
+    VOICE_INPUT_RECEIVED(DiagnosticCategory.VOICE, "VOICE_INPUT_RECEIVED"),
+    VOICE_COMMAND_RECEIVED(DiagnosticCategory.VOICE, "VOICE_COMMAND_RECEIVED"),
+    ASSISTANT_RESPONSE(DiagnosticCategory.VOICE, "ASSISTANT_RESPONSE"),
     ACTION_REQUESTED(DiagnosticCategory.TOOL, "ACTION_REQUESTED"),
     ACTION_DISPATCHED(DiagnosticCategory.TOOL, "ACTION_DISPATCHED"),
     ACTION_VERIFIED(DiagnosticCategory.TOOL, "ACTION_VERIFIED"),
@@ -53,7 +56,9 @@ internal data class DiagnosticEvent(
     val beforeControls: Int? = null,
     val afterControls: Int? = null,
     val dispatchAccepted: Boolean? = null,
-    val reasonCode: String? = null
+    val reasonCode: String? = null,
+    val speechText: String? = null,
+    val speechRole: String? = null
 ) {
     init {
         require(durationMs == null || durationMs in 0L..3_600_000L)
@@ -104,12 +109,14 @@ internal object DiagnosticReportBuilder {
             event.afterControls?.let { item.put("after_controls", it) }
             event.dispatchAccepted?.let { item.put("dispatch_accepted", it) }
             event.reasonCode?.let { item.put("reason_code", it) }
+            event.speechText?.let { item.put("speech_text", it) }
+            event.speechRole?.let { item.put("speech_role", it) }
             eventArray.put(item)
         }
         return JSONObject().put("request_id", requestId).put("status", "completed")
             .put("created_at", createdAt.toString()).put("app_version", appVersion)
             .put("events", eventArray)
-            .put("redaction_summary", "Allowlisted metadata and SHA-256 target fingerprints only; no speech, visible labels, field values, screen trees or images.")
+            .put("redaction_summary", "Final recognized utterances and assistant replies are included as text by user request; no raw audio, visible screen labels, field values, screen trees or images.")
             .toString()
     }
 }
@@ -165,11 +172,18 @@ internal object DiagnosticRecorder {
         reasonCode = reason?.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) }
         record(code, verified = verified)
     }
-    @Synchronized fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
+    @Synchronized fun speech(code: DiagnosticCode, text: String, role: String) {
+        require(code in setOf(DiagnosticCode.VOICE_INPUT_RECEIVED, DiagnosticCode.VOICE_COMMAND_RECEIVED, DiagnosticCode.ASSISTANT_RESPONSE))
+        require(role.matches(Regex("[a-z0-9_]{1,32}")))
+        record(code, speechText = text.take(600), speechRole = role)
+    }
+    @Synchronized fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null,
+                             speechText: String? = null, speechRole: String? = null) {
         store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified,
             sessionId = sessionId, turnId = turnId, app = app, action = action,
             targetHash = targetHash, beforeControls = beforeControls, afterControls = afterControls,
-            dispatchAccepted = dispatchAccepted, reasonCode = reasonCode))
+            dispatchAccepted = dispatchAccepted, reasonCode = reasonCode,
+            speechText = speechText, speechRole = speechRole))
         runCatching { onEvent?.invoke() }
     }
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
