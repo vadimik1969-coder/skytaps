@@ -1433,7 +1433,7 @@ class PhoneService : AccessibilityService() {
                             (failed.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
                     } == true
                     if (isVisualRecoveryCandidate) {
-                        val choice = planner.visualModel().takeIf { it.model != null } ?: GeminiVision.FLASH
+                        val choice = GeminiVision.FLASH
                         if (choice.model != null) {
                             val visualGoal = launchSpeech +
                                 "\nAccessibility ${failedStep?.kind} failed (${reason}). Inspect a fresh screenshot. First determine whether the requested result already happened; do not repeat a possibly completed action."
