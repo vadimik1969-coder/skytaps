@@ -115,13 +115,16 @@ internal object DiagnosticReportBuilder {
             event.speechText?.let { item.put("speech_text", it) }
             event.speechRole?.let { item.put("speech_role", it) }
             event.targetText?.let { item.put("target_text", it) }
-            event.policyResult?.let { item.put("policy_result", it) }
+            event.policyResult?.let {
+                item.put("policy_result", it)
+                item.put("policy_decision", it)
+            }
             eventArray.put(item)
         }
         return JSONObject().put("request_id", requestId).put("status", "completed")
             .put("created_at", createdAt.toString()).put("app_version", appVersion)
             .put("events", eventArray)
-            .put("redaction_summary", "Final recognized utterances and assistant replies are included as text by user request; no raw audio, visible screen labels, field values, screen trees or images.")
+            .put("redaction_summary", "Final recognized utterances, assistant replies and the selected control label are included as text by user request; no raw audio, typed field values, full screen trees or images.")
             .toString()
     }
 }
