@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.RequiresApi
 import io.github.himanshujain112.skytaps.CommandActivity
+import io.github.himanshujain112.skytaps.voiceTraceActionPolicy
 import io.github.himanshujain112.skytaps.GeminiVision
 import io.github.himanshujain112.skytaps.Mode
 import io.github.himanshujain112.skytaps.Provider
@@ -941,7 +942,7 @@ class PhoneService : AccessibilityService() {
             RegexOption.IGNORE_CASE).containsMatchIn(goal)
 
     private fun coordinateScrollGoal(goal: String): Boolean =
-        Regex("""(прокрут|пролист|листа|листай|scroll|swipe|трек|песн|playlist|плейлист|song)""",
+        Regex("""(прокрут|пролист|листа|листай|scroll|swipe|трек|песн|track|playlist|плейлист|song)""",
             RegexOption.IGNORE_CASE).containsMatchIn(goal)
 
     private suspend fun visualTask(
@@ -1767,6 +1768,7 @@ class PhoneService : AccessibilityService() {
             DiagnosticRecorder.actionRequested(before.app, step.kind.name, step.text, before.items.size,
                 "scroll target: ${step.text}".take(120))
             DiagnosticRecorder.policyDecision(before.app, step.kind.name, step.text, "RUN", before.items.size)
+            voiceTraceActionPolicy("scroll target: ${step.text}", "RUN")
             return scrollUntil(before, step.text, checkTurn)
         }
         if (step.kind == Kind.NEW_TAB) return newTab(checkTurn)
@@ -1796,6 +1798,7 @@ class PhoneService : AccessibilityService() {
         }
         DiagnosticRecorder.policyDecision(before.app, step.kind.name, diagnosticTargetText,
             decision.name, before.items.size)
+        voiceTraceActionPolicy(diagnosticTargetText, decision.name)
         val message = if (decision == Decision.REVIEW && geminiLive) chatApproval.action(before, step) else null
         val preapproved = message != null && chatApproval.canSkip(message)
         when (decision) {
