@@ -84,7 +84,7 @@ class Planner(private val app: Skytaps) {
 
     private val language = MutableStateFlow(SpeechLanguage.entries.firstOrNull {
         it.name == preferences.getString("speech-language", null)
-    } ?: SpeechLanguage.AUTO)
+    } ?: SpeechLanguage.RUSSIAN)
     val speechLanguage = language.asStateFlow()
     fun localSpeechIsRussian(): Boolean = when (language.value) {
         SpeechLanguage.RUSSIAN -> true
