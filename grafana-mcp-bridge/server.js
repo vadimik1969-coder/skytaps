@@ -6,6 +6,7 @@ import { z } from "zod";
 
 // Label diagnostics are collected by the read workflow after this deployment is live.
 const PORT = Number(process.env.PORT || 3000);
+const BRIDGE_VERSION = "1.1.0";
 const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
 const GRAFANA_URL = (process.env.GRAFANA_URL || "").replace(/\/+$/, "");
 const GRAFANA_TOKEN = process.env.GRAFANA_SERVICE_ACCOUNT_TOKEN || "";
@@ -57,7 +58,7 @@ async function grafanaApiGet(endpoint) {
   return JSON.parse(text);
 }
 function makeServer() {
-  const server = new McpServer({ name: "skytaps-grafana-readonly", version: "1.0.0" });
+  const server = new McpServer({ name: "skytaps-grafana-readonly", version: BRIDGE_VERSION });
 
   server.tool(
     "check_grafana_permissions",
@@ -176,7 +177,7 @@ function makeServer() {
 const httpServer = http.createServer(async (req, res) => {
   if (req.url === "/healthz" && req.method === "GET") {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, configured: configured() }));
+    res.end(JSON.stringify({ ok: true, service: "skytaps-grafana-readonly-mcp", version: BRIDGE_VERSION, revision: process.env.RENDER_GIT_COMMIT || "unknown", configured: configured(), features: { loki_time_bounds: true, loki_max_page_size: 1000 } }));
     return;
   }
   if (req.url !== "/mcp") {
