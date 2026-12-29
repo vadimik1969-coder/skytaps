@@ -691,6 +691,7 @@ class ListeningService : Service() {
                     if (!answering) voiceTrace("assistant speaking")
                     answering = true
                     lastReply = text
+                    DiagnosticRecorder.speech(DiagnosticCode.ASSISTANT_RESPONSE, text, "assistant_reply")
                     service.answer(text)
                 }
                 override fun playback(pcm: ByteArray) {
@@ -709,7 +710,10 @@ class ListeningService : Service() {
 
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
-                    if (final) voiceTraceTranscript(text)
+                    if (final) {
+                        voiceTraceTranscript(text)
+                        if (text.isNotBlank()) DiagnosticRecorder.speech(DiagnosticCode.VOICE_INPUT_RECEIVED, text, "recognized_utterance")
+                    }
                     answering = false
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> {
@@ -828,6 +832,7 @@ class ListeningService : Service() {
 
     private fun hear(phone: PhoneService, text: String, final: Boolean) {
         if (running !== this || paused.value) return
+        if (final && text.isNotBlank()) DiagnosticRecorder.speech(DiagnosticCode.VOICE_INPUT_RECEIVED, text, "recognized_utterance")
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.CameraStop -> stopCamera()
