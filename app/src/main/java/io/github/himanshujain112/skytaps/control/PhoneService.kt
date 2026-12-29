@@ -960,7 +960,8 @@ class PhoneService : AccessibilityService() {
         try {
             repeat(limit) { index ->
                 guard()
-                if (planner.visualModel() != choice) throw UserNotice("Visual planning stopped.")
+                if (!planner.images.value || choice.model == null)
+                    throw UserNotice("Visual planning stopped because screen images are disabled.")
                 val page = readScreen().view
                 val frame = visualFrame(page) ?: run {
                     delay(360)
@@ -1426,11 +1427,13 @@ class PhoneService : AccessibilityService() {
                     val failedStep = attemptedStep
                     val isVisualRecoveryCandidate = planner.images.value && failedStep?.let { failed ->
                         failed.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
-                            reason in setOf("action_failed", "accessibility_rejected") &&
+                            (reason in setOf("action_failed", "accessibility_rejected") ||
+                                reason.contains("visual fallback required", ignoreCase = true) ||
+                                notice is UnresolvedControl) &&
                             (failed.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
                     } == true
                     if (isVisualRecoveryCandidate) {
-                        val choice = planner.visualModel()
+                        val choice = planner.visualModel().takeIf { it.model != null } ?: GeminiVision.FLASH
                         if (choice.model != null) {
                             val visualGoal = launchSpeech +
                                 "\nAccessibility ${failedStep?.kind} failed (${reason}). Inspect a fresh screenshot. First determine whether the requested result already happened; do not repeat a possibly completed action."
@@ -1862,7 +1865,7 @@ class PhoneService : AccessibilityService() {
                 val status = when (step.kind) {
                     Kind.TYPE -> "Entering text…"
                     Kind.DOWN, Kind.UP -> "Scrolling…"
-                    Kind.TAP -> "Tapping ${before.items[step.target].label.take(58)}"
+                    Kind.TAP -> "Tapping ${before.items.getOrNull(step.target)?.label?.take(58)?.takeIf { it.isNotBlank() } ?: "visible control"}"
                     Kind.OPEN -> "Opening ${step.text}"
                     else -> "Navigating…"
                 }
