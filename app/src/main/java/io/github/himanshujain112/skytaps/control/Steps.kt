@@ -484,5 +484,5 @@ internal fun Screen.isRowDeleteControl(target: Int): Boolean {
             otherBox.width <= 120 && otherBox.height <= 120 &&
             kotlin.math.abs(((otherBox.left + otherBox.right) / 2) - centerX) <= 16 &&
             kotlin.math.abs(((otherBox.top + otherBox.bottom) / 2) - centerY) >= 80
-    } >= 2
+    } >= 1
 }
