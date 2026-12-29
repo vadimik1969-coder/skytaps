@@ -212,6 +212,8 @@ internal object GrafanaOtlpExporter {
             afterControls?.let { add(keyValueInt("after.controls", it.toLong())) }
             dispatchAccepted?.let { add(keyValueBool("dispatch.accepted", it)) }
             reasonCode?.let { add(keyValue("reason.code", it)) }
+            speechText?.let { add(keyValue("speech.text", it)) }
+            speechRole?.let { add(keyValue("speech.role", it)) }
         }
         return values.map { bytesField(field, it) }.toTypedArray()
     }
