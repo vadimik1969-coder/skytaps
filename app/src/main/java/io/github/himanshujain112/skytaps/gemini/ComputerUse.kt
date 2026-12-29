@@ -92,7 +92,16 @@ internal fun computerStep(response: JSONObject, screen: Screen, viewport: Box): 
                 // Prefer a declared long-click control; otherwise hold whatever is under the point.
                 val hit = runCatching { target(x, y) { it.longClickable } }.getOrNull() ?: target(x, y) { true }
                 Step(Kind.LONG_PRESS, hit, "$x $y")
-            } else Step(Kind.TAP, target(x, y) { it.clickable })
+            } else {
+                val hit = runCatching { target(x, y) { it.clickable } }.getOrNull()
+                if (hit != null) Step(Kind.TAP, hit)
+                else {
+                    // Custom Views can draw a visible target without exposing a clickable node.
+                    // Raw coordinate taps are accepted only for non-sensitive, non-commit goals later.
+                    if (confirmation) unsupported()
+                    Step(Kind.TAP, -1, "$x $y")
+                }
+            }
         }
         "go_back" -> Step(Kind.BACK)
         "wait", "take_screenshot" -> if (confirmation) unsupported() else Step(Kind.WAIT)
@@ -113,13 +122,20 @@ internal fun computerStep(response: JSONObject, screen: Screen, viewport: Box): 
                 target(x1, y1) { it.scrollable && it.box()?.contains(x2, y2) == true }
             }.getOrNull() else null
             if (scroll != null) Step(if (y2 < y1) Kind.DOWN else Kind.UP, scroll)
+            else if (vertical && !confirmation) {
+                // No Accessibility scroll node: retain the model's fresh visual swipe coordinates.
+                Step(Kind.DRAG, -1, "$x1 $y1 $x2 $y2")
+            }
             // Anything else is a real drag, for example a widget onto the launcher's Remove target.
             else Step(Kind.DRAG, target(x1, y1) { true }, "$x1 $y1 $x2 $y2")
         }
         else -> unsupported()
     }.copy(sensitive = confirmation)
     screen.validate(step)
-    if (decide(if (step.kind == Kind.SEARCH) step.copy(kind = Kind.TYPE) else step, screen) == Decision.BLOCK)
+    // A coordinate-only target has no Accessibility label to evaluate. It is dispatched only
+    // by the visual executor after it rejects sensitive and commit-like requests.
+    if (step.target >= 0 &&
+        decide(if (step.kind == Kind.SEARCH) step.copy(kind = Kind.TYPE) else step, screen) == Decision.BLOCK)
         unsupported()
     return step
 }
