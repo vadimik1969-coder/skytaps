@@ -1429,7 +1429,8 @@ class PhoneService : AccessibilityService() {
                         reason.contains("visual fallback required", ignoreCase = true) ||
                         reason.contains("declined this action", ignoreCase = true) ||
                         reason.contains("couldn't verify a change", ignoreCase = true) ||
-                        notice is UnresolvedControl
+                        reason.contains("couldn't find", ignoreCase = true) ||
+                        reason.contains("could not find", ignoreCase = true)
                     val supportedVisualKind = failedStep == null ||
                         failedStep.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN)
                     val isVisualRecoveryCandidate = planner.images.value && visualFailure && supportedVisualKind &&
