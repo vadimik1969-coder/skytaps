@@ -929,7 +929,6 @@ class ListeningService : Service() {
         if (running !== this) return
         voiceTrace("Gemini session ended; returning to Hi Bubble standby")
         DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
-        DiagnosticRecorder.endSession()
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -942,6 +941,7 @@ class ListeningService : Service() {
         buffered = ""
         paused.value = false
         PhoneService.current.value?.liveEnded(null)
+        DiagnosticRecorder.endSession()
         cameraJob?.cancel()
         cameraJob = null
         io.github.himanshujain112.skytaps.control.CameraHub.stop()
@@ -975,7 +975,6 @@ class ListeningService : Service() {
         if (running === this) {
             voiceTrace("session ended")
             DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
-            DiagnosticRecorder.endSession()
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
@@ -991,6 +990,7 @@ class ListeningService : Service() {
             val summary = app.memory.recent.summary(sessionStart)
             if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
             PhoneService.current.value?.liveEnded(message)
+            DiagnosticRecorder.endSession()
             cameraJob?.cancel()
             cameraJob = null
             io.github.himanshujain112.skytaps.control.CameraHub.stop()
