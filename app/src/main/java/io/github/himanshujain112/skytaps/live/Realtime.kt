@@ -129,8 +129,12 @@ internal object PhoneTool {
         screen and verify the requested outcome using app-specific evidence: a new row, updated
         value, confirmation state, changed document or other visible result appropriate to that app.
         A tap, spinner, changed screen or model/tool success message alone is NOT proof. If the
-        outcome is absent or ambiguous, stop the old sequence, observe the current screen and choose
-        a new action only from that state. Never replay queued taps or continue after the requested
+        tool response says taskStatus=attempted_unverified or actionStatus=commit_action_dispatched_once,
+        the next phone tool call MUST be observe. Inspect that second fresh observation before
+        speaking. For a record, verify the matching date, description and amount in the resulting list;
+        after deletion, verify the exact row is absent and nearby rows remain unchanged. If the result
+        is absent or ambiguous, say it could not be confirmed; never claim success. Stop the old
+        sequence, observe the current screen and choose a new action only from that state. Never replay queued taps or continue after the requested
         outcome is already visible. Once verified, stop and report only what the screen proves.
         Finish every requested step. Opening a tab, submitting a search and opening a result are distinct.
         When completed=false, use the fresh controls and finish the remaining steps before answering.
@@ -167,10 +171,13 @@ internal object PhoneTool {
         belongs to that exact row. Never choose a delete icon by its position alone, never use a neighbouring row's
         control, and never delete when the row association is ambiguous. After deletion, inspect the list and verify
         that the selected record is absent and nearby records remain unchanged. If this cannot be verified, stop.
-        Ordinary device actions such as deleting or removing a widget, icon, file, alarm or note, clearing,
-        dismissing or uninstalling are NOT sensitive: just do them. Mark sensitive=true only for truly serious
-        actions: payments, purchases or money transfers, sending or posting messages to other people, account or
-        security changes, or a factory reset. The phone decides when approval is needed.
+        Ordinary device actions such as opening or closing an app, closing a dialog, pressing Cancel,
+        deleting or removing a widget, icon, file, alarm or note, clearing, dismissing or uninstalling are
+        NOT sensitive: just do them. In particular, Russian controls labelled "Закрыть", "Отмена",
+        "Отменить" or "Свернуть" are routine controls when they are not part of an account/security or
+        payment flow. Mark sensitive=true only for truly serious actions: payments, purchases or money
+        transfers, sending or posting messages to other people, account or security changes, or a factory
+        reset. The phone decides when approval is needed.
         When a phone result has confirmationRequired, ask the user that question out loud, briefly, in their
         language, then wait for their spoken answer. If they clearly agree (for example yes, ok, بله, آره, باشه),
         call phone with action confirm. If they decline, do not call the tool and say it was cancelled.
