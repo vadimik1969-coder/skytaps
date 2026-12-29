@@ -279,4 +279,27 @@ class PhoneTurnTest {
             .forEach { assertFalse(it, isIndependentPhoneRequest(it)) }
     }
 
+    @Test fun aFreshCloseOrTapCommandCanStartAfterThePriorTurnCommitted() {
+        val save = Screen("example.notes", 1, listOf(Item("Save", true, false, false, "0 0 100 40", "save")))
+        val send = Screen("example.mail", 2, listOf(Item("Send", true, false, false, "0 0 100 40", "send")))
+        turn.begin()
+        assertTrue(turn.allowAction(save, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(send, Step(Kind.TAP, 0)))
+        if (isIndependentPhoneRequest("Закрой страницу")) turn.resetActionGuard()
+        assertTrue(turn.allowAction(send, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun rowDeleteControlsCanBeIdentifiedWithoutStableCoordinates() {
+        val rows = Screen("example.records", 1, listOf(
+            Item("27 декабря сахар 38", false, false, false, "10 100 220 140", "row1", row = 0),
+            Item("", true, false, false, "280 105 320 135", "", row = 0),
+            Item("27 декабря хлеб 20", false, false, false, "10 190 220 230", "row2", row = 1),
+            Item("", true, false, false, "280 195 320 225", "", row = 1)
+        ))
+        assertTrue(rows.isRowDeleteControl(1))
+        assertTrue(rows.matchesRequestedRecord(1, "удали сахар 38 за 27 декабря"))
+        assertTrue(rows.isRowDeleteControl(3))
+        assertFalse(rows.matchesRequestedRecord(3, "удали сахар 38 за 27 декабря"))
+    }
+
 }
