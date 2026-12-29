@@ -334,7 +334,8 @@ class ListeningService : Service() {
                     })
                 ) { text, final, matched, pendingPrefix ->
                     val safe = redactDiagnosticText(text).replace(Regex("[\\r\\n\\t]"), " ").take(100)
-                    voiceTrace("wake asr \${if (final) "final" else "partial"} language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
+                    val stage = if (final) "final" else "partial"
+                    voiceTrace("wake asr $stage language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
                 }
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
