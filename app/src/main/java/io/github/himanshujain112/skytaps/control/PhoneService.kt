@@ -166,6 +166,17 @@ class PhoneService : AccessibilityService() {
     internal var compatGoal: String? = null
     /** Speaks results for providers without their own voice (Custom provider). Set by the live session. */
     internal var speaker: ((String) -> Unit)? = null
+    @Volatile private var commitVerificationPending = false
+    @Volatile private var commitVerificationObserved = false
+    @Volatile private var suppressUnverifiedAudio = false
+    @Volatile private var verificationWarningSent = false
+    internal val suppressGeminiAudio get() = suppressUnverifiedAudio
+    private val successClaim = Regex(
+        """(?i)(?<!\\p{L})(?:успешно|готово|добав\\p{L}*|создан\\p{L}*|сохран\\p{L}*|удал\\p{L}*|измен\\p{L}*|отправ\\p{L}*|внес\\p{L}*|выполн\\p{L}*|added|created|saved|deleted|updated|sent|completed|success(?:fully)?)(?!\\p{L})"""
+    )
+    private val negativeOutcome = Regex(
+        """(?i)(?:не\\s+(?:удал\\p{L}*|добав\\p{L}*|сохран\\p{L}*|отправ\\p{L}*)|не\\s+удалось|не\\s+могу\\s+подтвердить|не\\s+подтвержден\\p{L}*|cannot|can't|could\\s+not|not\\s+verified|failed|unable)"""
+    )
 
     internal fun overlayBusy(text: String) = overlay.busy(text, ::stop)
 
@@ -623,6 +634,10 @@ class PhoneService : AccessibilityService() {
     }
 
     fun speechStarted() {
+        commitVerificationPending = false
+        commitVerificationObserved = false
+        suppressUnverifiedAudio = false
+        verificationWarningSent = false
         chatApproval.endTurn()
         // A new utterance is a new task boundary. Do not let tool calls queued by the
         // previous Gemini response inherit the next turn's screen and epoch.
@@ -1006,8 +1021,20 @@ class PhoneService : AccessibilityService() {
     }
 
     fun answer(text: String) {
-        if (live && !touched && !awaitingAction && text.isNotBlank())
-            listening(text.trim().takeLast(500))
+        if (!live || touched || awaitingAction || text.isBlank()) return
+        val spoken = text.trim().takeLast(500)
+        if (commitVerificationPending && !commitVerificationObserved &&
+            successClaim.containsMatchIn(spoken) && !negativeOutcome.containsMatchIn(spoken)) {
+            suppressUnverifiedAudio = true
+            listening("Результат ещё не подтверждён.")
+            if (!verificationWarningSent) {
+                verificationWarningSent = true
+                voiceTrace("unverified success claim suppressed")
+                speaker?.invoke("Я пока не могу подтвердить результат.")
+            }
+            return
+        }
+        listening(spoken)
     }
 
     /** Diagnostic snapshots intentionally omit visible text and typed values. */
@@ -1157,6 +1184,11 @@ class PhoneService : AccessibilityService() {
                 if (action == "observe") {
                     traceScreen("observe", screen)
                     val observation = JSONObject(turn.observe(screen, epoch, conversation.history(screen.app)))
+                    if (commitVerificationPending) {
+                        commitVerificationObserved = true
+                        suppressUnverifiedAudio = false
+                        voiceTrace("commit result explicitly re-observed for verification")
+                    }
                     val memory = (application as Skytaps).memory
                     val lessons = memory.experience(screen.app, launchSpeech)
                     val trained = memory.trainedWorkflow(screen.app, launchSpeech)
@@ -1290,6 +1322,10 @@ class PhoneService : AccessibilityService() {
                     traceScreen("after-commit-action-refresh", after)
                 }
                 if (commitAction) {
+                    commitVerificationPending = true
+                    commitVerificationObserved = false
+                    suppressUnverifiedAudio = false
+                    verificationWarningSent = false
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                 }
                 if (step.kind == Kind.TYPE) {
