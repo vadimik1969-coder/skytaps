@@ -1911,10 +1911,10 @@ class PhoneService : AccessibilityService() {
             val target = before.items.getOrNull(step.target)
             val targetId = target?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
             val targetLabel = canonical(target?.label.orEmpty() + " " + step.text)
-            val targetCenterX = target?.box()?.centerX()
+            val targetCenterX = target?.box()?.let { (it.left + it.right) / 2 }
             fun sameColumnCount(screen: Screen): Int = targetCenterX?.let { centerX ->
                 screen.items.count { item ->
-                    item.clickable && item.box()?.let { kotlin.math.abs(it.centerX() - centerX) < 80 } == true
+                    item.clickable && item.box()?.let { kotlin.math.abs((it.left + it.right) / 2 - centerX) < 80 } == true
                 }
             } ?: 0
             val columnBefore = sameColumnCount(before)
