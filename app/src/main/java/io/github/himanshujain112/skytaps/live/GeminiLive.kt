@@ -18,11 +18,11 @@ import org.json.JSONObject
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
-/** Session options. Defaults keep the original behaviour except that no speech language is forced. */
+/** Session options. Russian is the default language for speech input and assistant responses. */
 internal data class LiveConfig(
     val model: String = GeminiLive.DEFAULT_MODEL,
-    /** BCP-47 code such as fa-IR. Null lets Gemini follow the language the user speaks. */
-    val languageCode: String? = null,
+    /** BCP-47 input language; SkyTaps defaults to Russian. */
+    val languageCode: String? = "ru-RU",
     val instructions: String = PhoneTool.instructions,
     /** Declare the on-device memory tool. */
     val memory: Boolean = false,
@@ -465,11 +465,14 @@ internal class GeminiLive(
             put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
             put("sessionResumption", JSONObject().apply { if (handle != null) put("handle", handle) })
             put("inputAudioTranscription", JSONObject().apply {
-                // Request Russian input transcription for this personal assistant.
-                put("languageCodes", JSONArray().put("ru-RU"))
+                // Request the configured input language; the default is Russian.
+                config.languageCode?.takeIf { it.isNotBlank() }?.let {
+                    put("languageCodes", JSONArray().put(it))
+                }
             })
             put("outputAudioTranscription", JSONObject())
-            val instructions = JSONObject().put("text", config.instructions)
+            val instructions = JSONObject().put("text", config.instructions +
+                "\n\nFor this SkyTaps session, understand spoken commands as Russian (ru-RU) and reply in Russian unless the user explicitly asks to switch languages.")
             put("systemInstruction", JSONObject().put("parts", JSONArray().put(instructions)))
             val phone = JSONObject().put("name", PhoneTool.NAME).put("description", PhoneTool.description)
                 .put("parametersJsonSchema", PhoneTool.schema()).put("behavior", "BLOCKING")
