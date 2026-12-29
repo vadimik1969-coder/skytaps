@@ -197,6 +197,7 @@ class ListeningService : Service() {
         val provider = app.planner.selected.value
         visualAllowed = provider == Provider.GEMINI
         voiceTrace("session starting $provider")
+        DiagnosticRecorder.beginSession()
         DiagnosticRecorder.record(DiagnosticCode.SESSION_STARTED)
         val cloud = provider.streamsAudio
         val images = app.planner.images.value
@@ -928,6 +929,7 @@ class ListeningService : Service() {
         if (running !== this) return
         voiceTrace("Gemini session ended; returning to Hi Bubble standby")
         DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
+        DiagnosticRecorder.endSession()
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -973,6 +975,7 @@ class ListeningService : Service() {
         if (running === this) {
             voiceTrace("session ended")
             DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
+            DiagnosticRecorder.endSession()
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
