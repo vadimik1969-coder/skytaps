@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 
-/** Typed, allowlisted diagnostics. Never stores speech, prompts, visible labels or screen trees. */
+/** Typed diagnostics. Final recognized speech is included as text by user request; raw audio and screen contents are never stored. */
 internal enum class DiagnosticCategory(val wireValue: String) {
     SESSION("session"), AUDIO_TIMING("audio_timing"), VOICE("voice"), TOOL("tool"),
     ACCESSIBILITY("accessibility"), ERROR("error")
