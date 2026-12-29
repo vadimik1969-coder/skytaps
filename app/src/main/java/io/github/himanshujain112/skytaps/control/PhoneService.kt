@@ -513,6 +513,8 @@ class PhoneService : AccessibilityService() {
     }
 
     private fun result(message: String) {
+        if (live && launchSpeech.isNotBlank() && message.isNotBlank())
+            DiagnosticRecorder.speech(DiagnosticCode.ASSISTANT_RESPONSE, message, "assistant_result")
         speaker?.invoke(message)
         if (!live) return overlay.result(message, ::showControls)
         overlay.listening(message, ::stop)
@@ -574,6 +576,7 @@ class PhoneService : AccessibilityService() {
         if (!live) conversation.forgetTargets()
         launchSpeech = command.take(600)
         DiagnosticRecorder.beginTurn()
+        DiagnosticRecorder.speech(DiagnosticCode.VOICE_COMMAND_RECEIVED, launchSpeech, "phone_executor_command")
         if (isIndependentPhoneRequest(command)) turn.resetActionGuard()
         voiceTrace("command ${localSequence(command)?.firstOrNull()?.kind ?: "unmatched"}")
         touched = false
@@ -738,6 +741,7 @@ class PhoneService : AccessibilityService() {
         actionRequest = first != null || isActionRequest(text)
         // Keep the complete spoken request for intent matching; the persistent journal stores only its hash.
         launchSpeech = text.take(600)
+        if (actionRequest) DiagnosticRecorder.speech(DiagnosticCode.VOICE_COMMAND_RECEIVED, launchSpeech, "gemini_phone_request")
         // Gemini Live already owns the spoken conversation and phone-tool loop.
         // Starting visualTask here creates a second, independent executor that can
         // tap after Gemini has already completed the same action.
