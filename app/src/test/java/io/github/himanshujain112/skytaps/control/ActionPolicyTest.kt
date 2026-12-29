@@ -136,4 +136,13 @@ class ActionPolicyTest {
         val otherApp = Screen("another.app", 1, moved.items)
         assertEquals(null, before.rebindRoutineTarget(otherApp, tap))
     }
+    @Test fun pageTabDialogAndPanelClosingStayHandsFreeWhenTheModelOverFlagsRisk() {
+        val flagged = tap.copy(sensitive = true)
+        for (label in listOf("Закрыть страницу", "Закрой страницу", "Закрыть вкладку",
+            "Закрыть диалог", "Закрыть панель", "Закрыть меню", "Выйти", "Выйди")) {
+            assertEquals(label, Decision.RUN, liveDecision(flagged, screen(button(label)), true))
+        }
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Закрыть аккаунт")), true))
+    }
+
 }
