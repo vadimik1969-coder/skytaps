@@ -937,7 +937,7 @@ class PhoneService : AccessibilityService() {
         android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
 
     private fun coordinateFallbackBlocked(goal: String): Boolean =
-        Regex("""(удал|очист|стер|сотр|добав|сохран|запис|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|submit|purchase|transfer|pay)\\w*""",
+        Regex("""(удал|очист|стер|сотр|добав|сохран|запис|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|submit|purchase|transfer|pay)\w*""",
             RegexOption.IGNORE_CASE).containsMatchIn(goal)
 
     private suspend fun visualTask(
