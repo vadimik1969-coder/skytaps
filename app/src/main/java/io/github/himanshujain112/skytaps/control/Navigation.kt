@@ -114,9 +114,9 @@ internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guar
         if (target == null) {
             if (edge && view.items.any { it.scrollable && direction.opposite() in it.directions }) return view
             // A Custom View may render a list but expose no scrollable Accessibility node.
-            // Send one safe vertical gesture, then let the visual planner inspect the new frame.
+            // Try one safe gesture, then hand the fresh frame to Gemini Computer Use.
             view = scrollWithGesture(view, direction, guard)
-            return@repeat
+            throw UserNotice("Accessibility exposes no scroll node; visual fallback required.")
         }
         val item = view.items[target]
         val mark = view.scrollFingerprint()
@@ -146,9 +146,10 @@ internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guar
             return@repeat
         } catch (rejected: UserNotice) {
             if (!rejected.message.orEmpty().contains("declined this action", ignoreCase = true)) throw rejected
-            // Accessibility reported a scroll node but rejected its action; try a real swipe.
+            // Accessibility reported a scroll node but rejected its action; try one real swipe,
+            // then let Gemini inspect the updated screen rather than guessing another target.
             view = scrollWithGesture(view, direction, guard)
-            return@repeat
+            throw UserNotice("Accessibility rejected the scroll action; visual fallback required.")
         }
         if (next.app != before.app || next.window != before.window)
             throw UserNotice("The window changed while scrolling.")
@@ -159,7 +160,11 @@ internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guar
         view = readScreen().view
         if (view.app != before.app || view.window != before.window) throw UserNotice("The window changed.")
         if (view.hasAnchor(anchor)) return view
-        if (view.scrollFingerprint() == mark) throw UserNotice("The page stopped moving.")
+        if (view.scrollFingerprint() == mark) {
+            // ACTION_SCROLL may be accepted by Android without moving a Custom View.
+            view = scrollWithGesture(view, direction, guard)
+            throw UserNotice("Accessibility scroll did not move the page; visual fallback required.")
+        }
     }
     throw UserNotice("I paused after 14 scrolls. Say “keep going” to continue.")
 }
