@@ -101,7 +101,8 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
     /** Final/irreversible controls are recognized from their accessible label or resource ID,
      * not from a particular app package. */
-    fun isCommitAction(screen: Screen, step: Step): Boolean {
+    fun isCommitAction(screen: Screen, step: Step, forceCommit: Boolean = false): Boolean {
+        if (forceCommit) return true
         if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION)) return false
         val item = screen.items.getOrNull(step.target)
         val id = item?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
@@ -127,10 +128,10 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
     /** Once a final action is dispatched, permit only observation and scrolling until a new
      * independent user request. This applies uniformly to every app and survives interruptions. */
-    fun allowAction(screen: Screen, step: Step): Boolean {
+    fun allowAction(screen: Screen, step: Step, forceCommit: Boolean = false): Boolean {
         val observational = step.kind in setOf(Kind.UP, Kind.DOWN, Kind.SCROLL_TO, Kind.WAIT)
         if (commitActionLocked && !observational) return false
-        if (isCommitAction(screen, step)) {
+        if (isCommitAction(screen, step, forceCommit)) {
             commitActionLocked = true
             val item = screen.items.getOrNull(step.target)
             committedAction = listOf(
