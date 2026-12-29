@@ -272,4 +272,11 @@ class PhoneTurnTest {
         assertTrue(turn.isCommitAction(form, Step(Kind.TAP, 1)))
     }
 
+    @Test fun ordinaryRussianPhoneCommandsStartANewIndependentRequest() {
+        listOf("Закрой страницу", "Закрыть окно", "Нажми кнопку", "Тапни по значку", "Вернись назад")
+            .forEach { assertTrue(it, isIndependentPhoneRequest(it)) }
+        listOf("Не получилось", "Проверь результат", "Нужно нажать на кнопку")
+            .forEach { assertFalse(it, isIndependentPhoneRequest(it)) }
+    }
+
 }
