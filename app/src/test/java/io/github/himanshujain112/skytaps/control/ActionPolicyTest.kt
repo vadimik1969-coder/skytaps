@@ -105,4 +105,31 @@ class ActionPolicyTest {
         assertEquals(Decision.RUN, decide(Step(Kind.CUSTOM_ACTION, 0, "Remove"), screen(widget)))
         assertEquals(Decision.REVIEW, decide(Step(Kind.CUSTOM_ACTION, 0, "Pay now"), screen(widget)))
     }
+
+    @Test fun russianCloseAndCancelControlsRemainHandsFreeWhenTheModelOverFlagsRisk() {
+        val flagged = tap.copy(sensitive = true)
+        for (label in listOf("Закрыть", "Закрыть приложение", "Отмена", "Отменить", "Отмени",
+            "Свернуть", "Close", "Close app", "Cancel", "Dismiss")) {
+            assertEquals(label, Decision.RUN, liveDecision(flagged, screen(button(label)), true))
+        }
+        // Closing an account is not the same as closing an app or dialog.
+        assertEquals(Decision.REVIEW,
+            liveDecision(flagged, screen(button("Закрыть аккаунт")), true))
+    }
+
+    @Test fun routineControlRebindingRequiresOneExactTargetInTheSameWindow() {
+        val before = screen(button("Закрыть", "app:id/close_button"), button("Отмена", "app:id/cancel_button"))
+        val moved = screen(button("Other"), button("Закрыть", "app:id/close_button"),
+            button("Отмена", "app:id/cancel_button"))
+        assertEquals(1, before.rebindRoutineTarget(moved, tap))
+
+        val duplicate = screen(button("Закрыть", "app:id/close_button"),
+            button("Закрыть", "app:id/close_button"))
+        assertEquals(null, before.rebindRoutineTarget(duplicate, tap))
+
+        val otherWindow = Screen("example.app", 2, moved.items)
+        assertEquals(null, before.rebindRoutineTarget(otherWindow, tap))
+        val otherApp = Screen("another.app", 1, moved.items)
+        assertEquals(null, before.rebindRoutineTarget(otherApp, tap))
+    }
 }
