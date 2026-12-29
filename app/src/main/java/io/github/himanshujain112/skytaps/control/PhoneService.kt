@@ -1767,7 +1767,12 @@ class PhoneService : AccessibilityService() {
             if (decision != Decision.RUN || current.view.window != before.window || current.view.app != before.app)
                 throw UserNotice("The screen changed. The pending action was cancelled.")
             val scroll = before.rebindScroll(current.view, step)
+            val routine = before.rebindRoutineTarget(current.view, step)
             if (scroll != null) resolved = scroll
+            else if (routine != null) {
+                resolved = routine
+                voiceTrace("routine target rebound kind=" + step.kind + " from=" + step.target + " to=" + routine)
+            }
             else if (step.kind in setOf(Kind.UP, Kind.DOWN)) throw ChangedTarget(current.view)
             else if (step.kind !in setOf(Kind.HOME, Kind.BACK, Kind.RECENTS) && !before.sameTarget(current.view, step)) {
                 if (live && planner.selected.value.streamsAudio) throw ChangedTarget(current.view)
