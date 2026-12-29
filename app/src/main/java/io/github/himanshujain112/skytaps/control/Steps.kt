@@ -47,10 +47,12 @@ internal data class Item(
 internal data class Screen(val app: String, val window: Int, val items: List<Item>) {
     fun validate(step: Step) {
         val item = items.getOrNull(step.target)
-        if (step.kind == Kind.TAP && item?.clickable != true ||
+        val coordinateTap = step.kind == Kind.TAP && step.target == -1 && step.points()?.size == 2
+        val coordinateSwipe = step.kind == Kind.DRAG && step.target == -1 && step.points()?.size == 4
+        if (step.kind == Kind.TAP && item?.clickable != true && !coordinateTap ||
             // Any visible control can be held; a gesture is used when the app exposes no long-click action.
             step.kind == Kind.LONG_PRESS && (item == null || !item.longClickable && item.box() == null) ||
-            step.kind == Kind.DRAG && (item == null || step.points()?.size != 4) ||
+            step.kind == Kind.DRAG && (item == null && !coordinateSwipe || step.points()?.size != 4) ||
             step.kind == Kind.CUSTOM_ACTION && (item == null || step.text !in item.actions) ||
             step.kind == Kind.TYPE && (item?.editable != true || step.text.isBlank()) ||
             step.kind == Kind.SEARCH && (item == null || !isSearchField(item) || !validQuery(step.text)) ||
