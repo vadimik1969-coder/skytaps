@@ -34,7 +34,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
         // Password fields stop reading entirely above.
         val row = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: inheritedRow
         val active = node.isVisibleToUser && node.isEnabled
-        val tap = active && node.isClickable
+        val tap = active && node.supportsClickAction()
         val edit = active && node.isEditable
         val scroll = active && node.isScrollable
         val hold = active && node.isLongClickable
