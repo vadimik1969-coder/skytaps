@@ -1309,8 +1309,21 @@ class PhoneService : AccessibilityService() {
                         act(screen, step) { turn.check(epoch) }
                     } ?: throw UserNotice("Approval timed out.")
                 } catch (changed: ChangedTarget) {
+                    DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED,
+                        changed.screen.items.size, null, "target_changed", false)
                     overlay.clearPointer()
                     return@withLock turn.refresh(changed.screen, epoch, conversation.history(changed.screen.app))
+                } catch (notice: UserNotice) {
+                    val reason = when {
+                        notice.message.orEmpty().contains("couldn't verify", ignoreCase = true) -> "screen_unchanged"
+                        notice.message.orEmpty().contains("declined this action", ignoreCase = true) -> "accessibility_rejected"
+                        notice.message.orEmpty().contains("target moved", ignoreCase = true) -> "target_moved"
+                        notice.message.orEmpty().contains("screen changed", ignoreCase = true) -> "screen_changed"
+                        else -> "action_failed"
+                    }
+                    DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED,
+                        null, null, reason, false)
+                    throw notice
                 }
                 traceStep("performed", screen, step)
                 traceScreen("after-${step.kind.name.lowercase()}", after)
