@@ -248,9 +248,8 @@ class ListeningService : Service() {
 
     /** Local standby. The foreground service remains alive while the screen is off; only AudioRecord pauses. */
     private fun wakeModelFolder(app: Skytaps) =
-        // The wake phrase is English; prefer the fixed en-US model instead of following UI language.
+        // Wake phrase is fixed to English; never select a model from the UI language.
         app.speech.englishModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
-            ?: app.speech.russianModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
 
     private fun startWakeStandby() {
         val app = application as Skytaps
@@ -260,7 +259,7 @@ class ListeningService : Service() {
             stopSelf(); return
         }
         if (wakeModelFolder(app) == null) {
-            Toast.makeText(this, "Сначала загрузите офлайн-модель русского или английского распознавания.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Для «Hi Bubble» загрузите английскую офлайн-модель en-US в настройках.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -323,11 +322,11 @@ class ListeningService : Service() {
         val wakeModel = wakeModelFolder(app)
         if (wakeModel == null ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            finishSession("Не найдена офлайн-модель распознавания или нет разрешения на микрофон.")
+            finishSession("Не найдена английская офлайн-модель en-US или нет разрешения на микрофон.")
             return
         }
-        val wakeLanguage = if (wakeModel == app.speech.russianModelFolder) "ru-RU" else "en-US"
-        voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} en_us_preferred=true")
+        val wakeLanguage = "en-US"
+        voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} en_us_locked=true")
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(
