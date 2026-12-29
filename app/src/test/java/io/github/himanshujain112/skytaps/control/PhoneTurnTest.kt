@@ -298,6 +298,7 @@ class PhoneTurnTest {
         ))
         assertTrue(rows.isRowDeleteControl(1))
         assertTrue(rows.matchesRequestedRecord(1, "удали сахар 38 за 27 декабря"))
+        assertTrue(rows.matchesRequestedRecord(1, "удали все записи за 27-е"))
         assertTrue(rows.isRowDeleteControl(3))
         assertFalse(rows.matchesRequestedRecord(3, "удали сахар 38 за 27 декабря"))
     }
