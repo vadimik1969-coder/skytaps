@@ -938,7 +938,7 @@ class PhoneService : AccessibilityService() {
         android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
 
     private fun coordinateFallbackBlocked(goal: String): Boolean =
-        Regex("""(удал|очист|стер|сотр|добав|сохран|запис|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|submit|purchase|transfer|pay)\w*""",
+        Regex("""(удал|очист|стер|сотр|добав|созда|сохран|запис|редакт|измен|обнов|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|create|write|edit|update|submit|purchase|transfer|pay)\w*""",
             RegexOption.IGNORE_CASE).containsMatchIn(goal)
 
     private fun coordinateScrollGoal(goal: String): Boolean =
@@ -952,6 +952,7 @@ class PhoneService : AccessibilityService() {
         if (launchSpeech.isBlank()) launchSpeech = goal
         // Within a goal, the history is the whole task's, so progress survives app switches.
         val history = plan?.history ?: conversation.history(activePackage).toMutableList()
+        var lastVisualTap: String? = null
         val limit = plan?.remainingSteps ?: budget
         var acted = false
         var waits = 0
@@ -986,6 +987,13 @@ class PhoneService : AccessibilityService() {
                     throw UserNotice("I tried, but I couldn't verify that the requested result was completed. Please check the app.")
                 }
                 if (action.kind == Kind.WAIT && ++waits > 2) throw UserNotice("The page is still loading.")
+                if (action.kind == Kind.TAP && action.target == -1) {
+                    val signature = action.points()?.joinToString(",")
+                        ?: throw UserNotice("The visual tap coordinates are invalid.")
+                    if (signature == lastVisualTap)
+                        throw UserNotice("The same unverified visual tap would be repeated. Stopped to avoid a duplicate action.")
+                    lastVisualTap = signature
+                }
                 val next = try {
                     act(page, action, guard)
                 } catch (error: Exception) {
@@ -1781,6 +1789,8 @@ class PhoneService : AccessibilityService() {
         val geminiLive = live && planner.mode.value == Mode.GEMINI_LIVE && !visualPlanning
         val targetForDiagnostic = before.items.getOrNull(step.target)
         val diagnosticTargetText = targetForDiagnostic?.label?.takeIf { it.isNotBlank() }
+            ?: targetForDiagnostic?.role?.takeIf { it.isNotBlank() }
+            ?: targetForDiagnostic?.viewId?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: if (step.target == -1) "unlabelled visual coordinate" else step.text.take(120)
         DiagnosticRecorder.actionRequested(
             before.app, step.kind.name,
@@ -1966,8 +1976,14 @@ class PhoneService : AccessibilityService() {
         // A scroll at the top/bottom boundary is still a completed input. Returning the
         // unchanged screen lets Gemini recognize the boundary instead of treating it as a
         // failed action and retrying against an invalidated snapshot.
-        if (after == current.view && !isUnchangedScroll(step, current.view, after))
+        val visualCoordinateAction = step.target == -1 && step.kind in setOf(Kind.TAP, Kind.DRAG)
+        if (after == current.view && !isUnchangedScroll(step, current.view, after) && !visualCoordinateAction)
             throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
+        if (after == current.view && visualCoordinateAction) {
+            DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
+                accepted = true, reason = "visual_action_pending_image_verification", verified = false)
+            voiceTrace("visual coordinate action awaits image verification kind=${step.kind}")
+        }
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
         commitJournalId?.let { id ->
