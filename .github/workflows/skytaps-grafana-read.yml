@@ -53,6 +53,41 @@ jobs:
           };
 
           if (!process.env.MCP_ACCESS_TOKEN) throw new Error('Missing GitHub Actions secret MCP_ACCESS_TOKEN');
+          // Wait for Render to deploy the bridge revision that supports bounded Loki queries.
+          let renderHealth = null;
+          let renderHealthError = 'health endpoint has not returned the required feature';
+          for (let attempt = 1; attempt <= 20; attempt += 1) {
+            try {
+              const response = await fetch('https://skytaps-grafana-readonly-mcp.onrender.com/healthz', {
+                signal: AbortSignal.timeout(15000),
+                headers: { Accept: 'application/json' }
+              });
+              const body = await response.json();
+              renderHealth = { http_status: response.status, ...body, checked_attempt: attempt };
+              await save('render-health.json', renderHealth);
+              if (response.ok && body?.features?.loki_time_bounds === true &&
+                  body?.service === 'skytaps-grafana-readonly-mcp') break;
+              renderHealthError = 'Render healthz does not report loki_time_bounds=true';
+            } catch (error) {
+              renderHealthError = error instanceof Error ? error.message : String(error);
+            }
+            renderHealth = { ok: false, checked_attempt: attempt, error: renderHealthError };
+            await save('render-health.json', renderHealth);
+            if (attempt < 20) await new Promise((resolve) => setTimeout(resolve, 15000));
+          }
+          if (renderHealth?.features?.loki_time_bounds !== true) {
+            failures.push('Render deployment is not ready: ' + renderHealthError);
+            await save('diagnostic-summary.json', {
+              checked_at: new Date().toISOString(),
+              mcp_connected: false,
+              render_health: renderHealth,
+              loki_query_completed: false,
+              loki_complete: false,
+              failures
+            });
+            throw new Error('Render bridge deployment is not ready for full Loki pagination');
+          }
+
           const transport = new StreamableHTTPClientTransport(
             new URL('https://skytaps-grafana-readonly-mcp.onrender.com/mcp'),
             { requestInit: { headers: { Authorization: 'Bearer ' + process.env.MCP_ACCESS_TOKEN } } }
@@ -226,6 +261,7 @@ jobs:
           name: skytaps-grafana-logs
           path: |
             grafana-mcp-bridge/bridge-tools.json
+            grafana-mcp-bridge/render-health.json
             grafana-mcp-bridge/grafana-permissions.json
             grafana-mcp-bridge/loki-labels.json
             grafana-mcp-bridge/skytaps-logs.json
