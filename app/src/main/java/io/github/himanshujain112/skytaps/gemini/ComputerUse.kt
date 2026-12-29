@@ -93,13 +93,18 @@ internal fun computerStep(response: JSONObject, screen: Screen, viewport: Box): 
                 val hit = runCatching { target(x, y) { it.longClickable } }.getOrNull() ?: target(x, y) { true }
                 Step(Kind.LONG_PRESS, hit, "$x $y")
             } else {
-                val hit = runCatching { target(x, y) { it.clickable } }.getOrNull()
-                if (hit != null) Step(Kind.TAP, hit)
-                else {
-                    // Custom Views can draw a visible target without exposing a clickable node.
-                    // Raw coordinate taps are accepted only for non-sensitive, non-commit goals later.
-                    if (confirmation) unsupported()
-                    Step(Kind.TAP, -1, "$x $y")
+                val hits = screen.items.indices.filter { index ->
+                    screen.items[index].clickable && screen.items[index].box()?.contains(x, y) == true
+                }
+                when {
+                    hits.size == 1 -> Step(Kind.TAP, hits.single())
+                    hits.size > 1 -> unsupported()
+                    else -> {
+                        // Custom Views can draw a visible target without exposing a clickable node.
+                        // Raw coordinate taps are accepted only for non-sensitive, non-commit goals later.
+                        if (confirmation) unsupported()
+                        Step(Kind.TAP, -1, "$x $y")
+                    }
                 }
             }
         }
