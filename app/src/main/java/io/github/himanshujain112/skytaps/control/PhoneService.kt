@@ -1425,18 +1425,21 @@ class PhoneService : AccessibilityService() {
                     // If Accessibility cannot perform a non-destructive tap or scroll, switch
                     // immediately to Gemini Computer Use when screen images are enabled.
                     val failedStep = attemptedStep
-                    val isVisualRecoveryCandidate = planner.images.value && failedStep?.let { failed ->
-                        failed.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
-                            (reason in setOf("action_failed", "accessibility_rejected") ||
-                                reason.contains("visual fallback required", ignoreCase = true) ||
-                                notice is UnresolvedControl) &&
-                            (failed.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
-                    } == true
+                    val visualFailure = reason in setOf("action_failed", "accessibility_rejected") ||
+                        reason.contains("visual fallback required", ignoreCase = true) ||
+                        reason.contains("declined this action", ignoreCase = true) ||
+                        reason.contains("couldn't verify a change", ignoreCase = true) ||
+                        notice is UnresolvedControl
+                    val supportedVisualKind = failedStep == null ||
+                        failedStep.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN)
+                    val isVisualRecoveryCandidate = planner.images.value && visualFailure && supportedVisualKind &&
+                        (failedStep?.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech)) &&
+                        (failedStep != null || !coordinateFallbackBlocked(launchSpeech))
                     if (isVisualRecoveryCandidate) {
                         val choice = GeminiVision.FLASH
                         if (choice.model != null) {
                             val visualGoal = launchSpeech +
-                                "\nAccessibility ${failedStep?.kind} failed (${reason}). Inspect a fresh screenshot. First determine whether the requested result already happened; do not repeat a possibly completed action."
+                                "\nAccessibility could not complete the requested action (kind=${failedStep?.kind ?: "unresolved"}, reason=${reason}). Inspect a fresh screenshot. Identify the requested visible target from the user's command. First determine whether the requested result already happened; do not repeat a possibly completed action."
                             try {
                                 visualTask(visualGoal, choice, { turn.check(epoch) }, budget = 2)
                             } catch (fallbackError: CancellationException) {
