@@ -2075,8 +2075,21 @@ class PhoneService : AccessibilityService() {
                 dragGesture(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat())
             } ?: false
             Kind.CUSTOM_ACTION -> performCustomAction(node, step.text)
-            Kind.DOWN -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-            Kind.UP -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            Kind.DOWN, Kind.UP -> {
+                val down = step.kind == Kind.DOWN
+                val preferred = if (down) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+                    else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+                val forwardBackward = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                val available = node.actionList.map { it.id }.toSet()
+                val action = when {
+                    preferred in available -> preferred
+                    forwardBackward in available -> forwardBackward
+                    node.isScrollable -> forwardBackward
+                    else -> null
+                }
+                action?.let { node.performAction(it) } ?: false
+            }
             Kind.TYPE -> node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, step.text)
             })
