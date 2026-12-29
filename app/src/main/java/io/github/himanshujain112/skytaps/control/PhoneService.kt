@@ -573,6 +573,7 @@ class PhoneService : AccessibilityService() {
         }
         if (!live) conversation.forgetTargets()
         launchSpeech = command.take(600)
+        DiagnosticRecorder.beginTurn()
         if (isIndependentPhoneRequest(command)) turn.resetActionGuard()
         voiceTrace("command ${localSequence(command)?.firstOrNull()?.kind ?: "unmatched"}")
         touched = false
@@ -676,6 +677,7 @@ class PhoneService : AccessibilityService() {
             voiceTrace("speech detected")
             val root = rootInActiveWindow
             turn.begin(root?.packageName?.toString(), root?.windowId)
+            DiagnosticRecorder.beginTurn()
             touched = false
             nextUtterance = false
         }
@@ -1180,6 +1182,7 @@ class PhoneService : AccessibilityService() {
                     if (commitVerificationPending) {
                         commitVerificationObserved = true
                         suppressUnverifiedAudio = false
+                        DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_OBSERVATION_REFRESHED, screen.items.size, true, "post_action_snapshot", false)
                         voiceTrace("commit result explicitly re-observed for verification")
                     }
                     val memory = (application as Skytaps).memory
@@ -1293,7 +1296,14 @@ class PhoneService : AccessibilityService() {
                 }
                 val commitAction = turn.isCommitAction(screen, step)
                 traceStep("validated", screen, step)
-                DiagnosticRecorder.record(DiagnosticCode.ACTION_REQUESTED)
+                val diagnosticTarget = screen.items.getOrNull(step.target)
+                DiagnosticRecorder.actionRequested(
+                    screen.app, step.kind.name,
+                    listOf(diagnosticTarget?.viewId.orEmpty(), diagnosticTarget?.role.orEmpty(),
+                        diagnosticTarget?.row?.toString().orEmpty(), diagnosticTarget?.label.orEmpty())
+                        .joinToString("|"),
+                    screen.items.size
+                )
                 var after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
@@ -1319,12 +1329,12 @@ class PhoneService : AccessibilityService() {
                     commitVerificationObserved = false
                     suppressUnverifiedAudio = true
                     verificationWarningSent = false
-                    DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
+                    DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size, true, "awaiting_outcome_check", false)
                 }
                 if (step.kind == Kind.TYPE) {
                     val matched = after.items.any { it.editable && it.fieldValue == step.text }
                     voiceTrace("action verification kind=TYPE fieldMatched=$matched typedLength=${step.text.length} editableAfter=${after.items.count { it.editable }}")
-                    DiagnosticRecorder.record(if (matched) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, verified = matched)
+                    DiagnosticRecorder.actionResult(if (matched) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, after.items.size, true, if (matched) "field_value_matched" else "field_value_missing", matched)
                 } else if (step.kind == Kind.TAP) {
                     val priorId = targetItem?.viewId.orEmpty()
                     val stillVisible = priorId.isNotBlank() && after.items.any { it.viewId == priorId }
@@ -1332,7 +1342,7 @@ class PhoneService : AccessibilityService() {
                     voiceTrace("action verification kind=TAP targetIdStillVisible=$stillVisible windowChanged=$changed appChanged=${screen.app != after.app}")
                     if (!commitAction) {
                         val verified = !stillVisible || changed
-                        DiagnosticRecorder.record(if (verified) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, verified = verified)
+                        DiagnosticRecorder.actionResult(if (verified) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED, after.items.size, true, if (verified) "target_or_window_changed" else "target_still_present", verified)
                     }
                 }
                 if (step.kind != Kind.WAIT) conversation.remember(after.app, step, screen)
@@ -1879,10 +1889,48 @@ class PhoneService : AccessibilityService() {
             throw UserNotice("I couldn't verify the new text. Please check it.")
         commitJournalId?.let { id ->
             val memory = (application as Skytaps).memory
+            val normalizedIntent = canonical(launchSpeech)
+            val deleteIntent = normalizedIntent.split(' ').any {
+                it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove"
+            }
+            val deleteAllIntent = deleteIntent && listOf("все", "всё", "всех", "all", "every", "each")
+                .any { token -> normalizedIntent.split(' ').contains(token) }
+            val target = before.items.getOrNull(step.target)
+            val targetId = target?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
+            val targetLabel = canonical(target?.label.orEmpty() + " " + step.text)
+            val rowTarget = target?.row != null && before.items.mapNotNull { it.row }.distinct().size > 1
+            val labelledDeleteTarget = listOf("удал", "delete", "remove", "trash")
+                .any { targetId.contains(it) || targetLabel.contains(it) }
+            val beforeRows = before.items.mapNotNull { it.row }.distinct().size
+            val afterRows = after.items.mapNotNull { it.row }.distinct().size
+            val deletionControlsBefore = before.items.count { item ->
+                val idPart = item.viewId.substringAfterLast('/').lowercase()
+                val labelPart = canonical(item.label)
+                listOf("удал", "delete", "remove", "trash").any { idPart.contains(it) || labelPart.contains(it) }
+            }
+            val deletionControlsAfter = after.items.count { item ->
+                val idPart = item.viewId.substringAfterLast('/').lowercase()
+                val labelPart = canonical(item.label)
+                listOf("удал", "delete", "remove", "trash").any { idPart.contains(it) || labelPart.contains(it) }
+            }
+            val rowCountReduced = before.app == after.app && before.window == after.window &&
+                (beforeRows > 0 && afterRows < beforeRows ||
+                    beforeRows == 0 && deletionControlsBefore > 1 && deletionControlsAfter < deletionControlsBefore)
+            val verifiedSequentialDelete = deleteAllIntent && step.kind == Kind.TAP &&
+                (rowTarget || labelledDeleteTarget) && rowCountReduced
             memory.markCommitActionUncertain(id)
-            memory.recordExperience(before.app, launchSpeech, listOf(step.kind.name),
-                "attempted_unverified", "screen_changed_only")
-            voiceTrace("persistent final action state=UNCERTAIN app=${before.app}")
+            if (verifiedSequentialDelete && memory.resolveCommitAction(id, true)) {
+                // A fresh screen proves one visible list row disappeared. Only now may the
+                // same explicit "delete all" request dispatch the next distinct row action.
+                turn.resetActionGuard()
+                voiceTrace("sequential delete verified rowsBefore=$beforeRows rowsAfter=$afterRows")
+                DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_VERIFIED, after.items.size, true,
+                    "list_row_count_decreased", true)
+            } else {
+                memory.recordExperience(before.app, launchSpeech, listOf(step.kind.name),
+                    "attempted_unverified", "screen_changed_only")
+                voiceTrace("persistent final action state=UNCERTAIN app=${before.app}")
+            }
         }
         return after
     }
