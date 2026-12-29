@@ -43,6 +43,50 @@ class DiagnosticStoreTest {
         assertTrue(report.contains("no raw audio"))
     }
 
+    @Test fun compactorMergesOnlyAdjacentIdenticalSpeechAndPreservesMultiplicity() {
+        val start = java.time.Instant.parse("2026-12-29T22:00:00Z")
+        val repeated = DiagnosticEvent(
+            code = DiagnosticCode.VOICE_COMMAND_RECEIVED,
+            timestamp = start,
+            sessionId = "session-a",
+            turnId = "turn-a",
+            speechText = "Удали её",
+            speechRole = "phone_tool_request"
+        )
+        val action = DiagnosticEvent(
+            code = DiagnosticCode.ACTION_DISPATCHED,
+            timestamp = start.plusMillis(10),
+            sessionId = "session-a",
+            turnId = "turn-a",
+            action = "TAP"
+        )
+        val compacted = DiagnosticEventCompactor.compact(
+            listOf(repeated, repeated.copy(timestamp = start.plusMillis(100)), action,
+                repeated.copy(timestamp = start.plusMillis(200)))
+        )
+        assertEquals(3, compacted.size)
+        assertEquals(2, compacted[0].repeatCount)
+        assertEquals(DiagnosticCode.ACTION_DISPATCHED, compacted[1].code)
+        assertEquals(1, compacted[1].repeatCount)
+        assertEquals(1, compacted[2].repeatCount)
+    }
+
+    @Test fun compactorNeverMergesDifferentTurnsOrDifferentSpeech() {
+        val base = DiagnosticEvent(
+            code = DiagnosticCode.VOICE_INPUT_RECEIVED,
+            timestamp = java.time.Instant.parse("2026-12-29T22:00:00Z"),
+            sessionId = "session-a",
+            turnId = "turn-a",
+            speechText = "Удали её",
+            speechRole = "recognized_utterance"
+        )
+        val compacted = DiagnosticEventCompactor.compact(listOf(
+            base, base.copy(turnId = "turn-b"), base.copy(speechText = "Отмени")
+        ))
+        assertEquals(3, compacted.size)
+        assertTrue(compacted.all { it.repeatCount == 1 })
+    }
+
     @Test fun recorderUsesDistinctTurnIdsAndClearsContextAtSessionEnd() {
         DiagnosticRecorder.clear()
         DiagnosticRecorder.beginSession()

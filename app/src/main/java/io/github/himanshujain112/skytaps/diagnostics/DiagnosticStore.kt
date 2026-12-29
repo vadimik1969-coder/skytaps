@@ -61,9 +61,11 @@ internal data class DiagnosticEvent(
     val speechText: String? = null,
     val speechRole: String? = null,
     val targetText: String? = null,
-    val policyResult: String? = null
+    val policyResult: String? = null,
+    val repeatCount: Int = 1
 ) {
     init {
+        require(repeatCount in 1..DiagnosticStore.MAX_EVENTS)
         require(durationMs == null || durationMs in 0L..3_600_000L)
         require(beforeControls == null || beforeControls in 0..1200)
         require(afterControls == null || afterControls in 0..1200)
@@ -86,6 +88,46 @@ internal class DiagnosticStore(private val capacity: Int = MAX_EVENTS) {
     }
     @Synchronized fun size(): Int = events.size
     companion object { const val MAX_EVENTS = 2000 }
+}
+
+/**
+ * Collapses only immediately repeated, byte-for-byte identical speech callbacks.
+ * Action, policy, dispatch, verification, error and session events are never compacted.
+ * repeatCount preserves the number of original callbacks in Loki/Tempo and JSON exports.
+ */
+internal object DiagnosticEventCompactor {
+    private val speechCodes = setOf(
+        DiagnosticCode.VOICE_INPUT_RECEIVED,
+        DiagnosticCode.VOICE_COMMAND_RECEIVED,
+        DiagnosticCode.ASSISTANT_RESPONSE
+    )
+
+    fun compact(events: List<DiagnosticEvent>): List<DiagnosticEvent> {
+        if (events.size < 2) return events
+        val result = ArrayList<DiagnosticEvent>(events.size)
+        events.forEach { event ->
+            val previous = result.lastOrNull()
+            val elapsedMs = if (previous == null) Long.MAX_VALUE
+                else event.timestamp.toEpochMilli() - previous.timestamp.toEpochMilli()
+            val duplicateSpeech = previous != null &&
+                event.code in speechCodes &&
+                previous.code == event.code &&
+                previous.sessionId == event.sessionId &&
+                previous.turnId == event.turnId &&
+                previous.speechText == event.speechText &&
+                previous.speechRole == event.speechRole &&
+                elapsedMs in 0L..1_500L
+            if (duplicateSpeech) {
+                result[result.lastIndex] = previous!!.copy(
+                    repeatCount = (previous.repeatCount + event.repeatCount)
+                        .coerceAtMost(DiagnosticStore.MAX_EVENTS)
+                )
+            } else {
+                result += event
+            }
+        }
+        return result
+    }
 }
 
 internal object DiagnosticReportBuilder {
@@ -119,6 +161,7 @@ internal object DiagnosticReportBuilder {
                 item.put("policy_result", it)
                 item.put("policy_decision", it)
             }
+            if (event.repeatCount > 1) item.put("repeat_count", event.repeatCount)
             eventArray.put(item)
         }
         return JSONObject().put("request_id", requestId).put("status", "completed")

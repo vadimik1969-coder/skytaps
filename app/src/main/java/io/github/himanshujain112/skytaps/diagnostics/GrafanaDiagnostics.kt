@@ -24,6 +24,7 @@ import java.nio.ByteOrder
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.time.Instant
+import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -113,10 +114,12 @@ internal object GrafanaOtlpExporter {
             val version = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty().take(40)
             }.getOrDefault("unknown")
+            // Keep every action transition; compact only adjacent duplicate speech callbacks.
+            val uploadEvents = DiagnosticEventCompactor.compact(events)
             val traceId = randomBytes(16)
-            val spanIds = events.map { randomBytes(8) }
-            val logs = logsPayload(events, version, traceId, spanIds)
-            val traces = tracesPayload(events, version, traceId, spanIds)
+            val spanIds = uploadEvents.map { randomBytes(8) }
+            val logs = logsPayload(uploadEvents, version, traceId, spanIds)
+            val traces = tracesPayload(uploadEvents, version, traceId, spanIds)
             val logsStatus = post("/v1/logs", logs, token)
             val tracesStatus = post("/v1/traces", traces, token)
             if (logsStatus !in 200..299 || tracesStatus !in 200..299) {
@@ -128,11 +131,17 @@ internal object GrafanaOtlpExporter {
     private fun readToken(context: Context): String? = GrafanaConfig.readEncryptedToken(context)
 
     private fun post(path: String, payload: ByteArray, token: String): Int {
+        // OTLP/HTTP supports gzip. Compress on-device before the upload; the receiver
+        // transparently expands the protobuf while preserving all individual records.
+        val compressed = ByteArrayOutputStream().also { output ->
+            GZIPOutputStream(output).use { gzip -> gzip.write(payload) }
+        }.toByteArray()
         val request = Request.Builder()
             .url(GrafanaConfig.OTLP_ENDPOINT.trimEnd('/') + path)
             .header("Authorization", Credentials.basic(GrafanaConfig.INSTANCE_ID, token))
             .header("User-Agent", "SkyTaps-Diagnostics/1")
-            .post(payload.toRequestBody(protobufType))
+            .header("Content-Encoding", "gzip")
+            .post(compressed.toRequestBody(protobufType))
             .build()
         client.newCall(request).execute().use { response ->
             // Do not include response bodies: they may contain provider or account details.
@@ -154,6 +163,7 @@ internal object GrafanaOtlpExporter {
                 bytesField(6, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(6, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(6, keyValueBool("verified", it))) }.orEmpty(),
+                *(if (event.repeatCount > 1) arrayOf(bytesField(6, keyValueInt("repeat_count", event.repeatCount.toLong()))) else emptyArray()),
                 *event.attributes(6),
                 bytesField(9, traceId),
                 bytesField(10, spanIds[index])
@@ -187,6 +197,7 @@ internal object GrafanaOtlpExporter {
                 bytesField(9, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(9, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty(),
+                *(if (event.repeatCount > 1) arrayOf(bytesField(9, keyValueInt("repeat_count", event.repeatCount.toLong()))) else emptyArray()),
                 *event.attributes(9)
             )
         }
