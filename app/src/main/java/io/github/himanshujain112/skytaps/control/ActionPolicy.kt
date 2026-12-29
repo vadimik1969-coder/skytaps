@@ -74,9 +74,63 @@ internal fun isRoutineControl(item: Item): Boolean {
         id in setOf("close button", "close btn", "close icon", "cancel button", "cancel btn", "dismiss button")
 }
 
-/** A live model sometimes flags every tap in a sequence. Only relax that flag on known navigation. */
-internal fun liveDecision(step: Step, screen: Screen, geminiLive: Boolean): Decision {
+private val explicitDestructiveCommand = terms(
+    "удали(?:ть|те)?", "удаление", "очисти(?:ть|те)?", "очистка", "стереть", "сотри",
+    "delete", "remove", "clear", "erase"
+)
+private val destructiveControl = terms(
+    "удал(?:ить|ение)?", "delete", "remove", "clear", "очист(?:ить|ка)", "trash", "erase"
+)
+
+private fun Item.destructiveControlText(): String =
+    words("$label ${viewId.substringAfterLast('/').replace(camelCase, " ")} ${actions.joinToString(" ")}")
+
+/**
+ * A direct voice command may authorize one matching delete/clear control in the active Gemini
+ * session. It never overrides credential, permission, account, payment, or security safeguards.
+ */
+private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, command: String): Boolean {
+    if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || command.isBlank()) return false
+    if (!explicitDestructiveCommand.containsMatchIn(words(command))) return false
+
+    val item = screen.items.getOrNull(step.target) ?: return false
+    val targetAction = words(item.destructiveControlText() + " " + step.text)
+    if (!destructiveControl.containsMatchIn(targetAction)) return false
+
+    // Keep all hard safety rules. This exception only lifts a model-supplied REVIEW flag.
+    if (decide(step, screen, modelSensitive = false) != Decision.RUN) return false
+    val context = screen.items.asSequence()
+        .filter { !it.clickable || it.editable }
+        .joinToString(" | ") { it.evidence() }
+    if (blocked.containsMatchIn(targetAction) || blocked.containsMatchIn(context) ||
+        permissionTerms.containsMatchIn(targetAction) || permissionTerms.containsMatchIn(context) ||
+        riskyContext.containsMatchIn(words(screen.app) + " | " + targetAction + " | " + context) ||
+        consequential.containsMatchIn(targetAction + " | " + context)) return false
+
+    // Row deletion must identify the exact requested record, not merely a nearby delete icon.
+    if (screen.isRowDeleteControl(step.target))
+        return screen.matchesRequestedRecord(step.target, command)
+
+    // A non-row delete/clear action is eligible only when there is one unambiguous matching
+    // destructive control on the current screen.
+    val candidates = screen.items.indices.filter { index ->
+        destructiveControl.containsMatchIn(screen.items[index].destructiveControlText())
+    }
+    return candidates.size == 1 && candidates.single() == step.target
+}
+
+/** A live model sometimes flags every tap in a sequence. Only relax that flag on explicit, matched user intent. */
+internal fun liveDecision(
+    step: Step,
+    screen: Screen,
+    geminiLive: Boolean,
+    voiceCommand: String? = null
+): Decision {
     val normal = decide(step, screen)
+    if (!geminiLive || normal != Decision.REVIEW ||
+        decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
+    if (!voiceCommand.isNullOrBlank() &&
+        explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand)) return Decision.RUN
     if (!geminiLive || !step.sensitive || normal != Decision.REVIEW ||
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     return when (step.kind) {
