@@ -1989,6 +1989,11 @@ class PhoneService : AccessibilityService() {
             })
             else -> false
         }
+        DiagnosticRecorder.actionResult(
+            DiagnosticCode.ACTION_DISPATCHED,
+            accepted = result,
+            reason = if (result) "accessibility_action_accepted" else "accessibility_action_rejected"
+        )
         if (!result) throw UserNotice("The app declined this action.")
     }
 
