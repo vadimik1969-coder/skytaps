@@ -84,8 +84,8 @@ jobs:
             const seenEntries = new Set();
 
             const readWindow = async (windowStart, windowEnd, depth = 0) => {
-              if (lokiWindowCount >= 512) {
-                failures.push('Loki pagination safety cap reached (512 requests)');
+              if (lokiWindowCount >= 2048) {
+                failures.push('Loki pagination safety cap reached (2048 requests)');
                 return;
               }
               lokiWindowCount += 1;
@@ -97,7 +97,7 @@ jobs:
                     query: logQuery,
                     start: windowStart.toString(),
                     end: windowEnd.toString(),
-                    limit: 500
+                    limit: 1000
                   }
                 });
                 if (result.isError) throw new Error('MCP tool returned an error');
@@ -116,7 +116,7 @@ jobs:
               const entryCount = streams.reduce((sum, stream) =>
                 sum + (Array.isArray(stream.values) ? stream.values.length : 0), 0);
 
-              if (entryCount >= 500) {
+              if (entryCount >= 1000) {
                 const width = windowEnd - windowStart;
                 if (width <= 1n || depth >= 64) {
                   saturatedWindows.push({ start_ns: windowStart.toString(), end_ns: windowEnd.toString(), entries: entryCount });
@@ -156,7 +156,7 @@ jobs:
               data: { resultType: 'streams', result: mergedStreams },
               pagination: {
                 window_minutes: 1440,
-                request_limit: 500,
+                request_limit: 1000,
                 windows_queried: lokiWindowCount,
                 total_entries: seenEntries.size,
                 saturated_windows: saturatedWindows,
