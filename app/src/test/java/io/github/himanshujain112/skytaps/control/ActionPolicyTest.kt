@@ -115,6 +115,10 @@ class ActionPolicyTest {
         // Closing an account is not the same as closing an app or dialog.
         assertEquals(Decision.REVIEW,
             liveDecision(flagged, screen(button("Закрыть аккаунт")), true))
+        assertEquals(Decision.REVIEW,
+            liveDecision(flagged, screen(button("Закрыть"), caption("Account settings")), true))
+        assertEquals(Decision.REVIEW,
+            liveDecision(flagged, screen(button("Отмена"), caption("Enter password")), true))
     }
 
     @Test fun routineControlRebindingRequiresOneExactTargetInTheSameWindow() {
