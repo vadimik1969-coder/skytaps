@@ -173,10 +173,9 @@ internal class AndroidVoice(private val context: Context, private val languageTa
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            languageTag?.let {
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, it)
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, it)
-            }
+            // SkyTaps currently uses Russian speech recognition consistently.
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
             try {
                 engine.startListening(intent)
             } catch (e: RuntimeException) {
