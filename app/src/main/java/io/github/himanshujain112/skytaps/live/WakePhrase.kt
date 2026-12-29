@@ -34,24 +34,44 @@ internal object WakePhrase {
     internal fun pendingPrefix(text: String): String =
         tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "хай") }.orEmpty()
 
+    /** True only when a hypothesis contains a token that could belong to the configured wake phrase. */
+    internal fun isWakeCandidate(text: String): Boolean =
+        tokens(text).any { it in setOf("hi", "high", "хай", "bubble", "бабл") }
+
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
         runCatching { matches(JSONObject(result).optString("text")) }.getOrDefault(false)
 }
 
 /** The caller owns microphone lifetime and must release it before starting the live provider. */
-internal suspend fun awaitWakePhrase(modelFolder: File, pcm: Flow<ByteArray>) {
+internal suspend fun awaitWakePhrase(
+    modelFolder: File,
+    pcm: Flow<ByteArray>,
+    onCandidate: (text: String, final: Boolean, matched: Boolean, pendingPrefix: String) -> Unit = { _, _, _, _ -> }
+) {
     LibVosk.vosk_set_log_level(-2)
     Model(modelFolder.path).use { model ->
         Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
             decoder.setEndpointerDelays(5f, 0.36f, 18f)
             var pendingPrefix = ""
+            var lastPartialCandidate = ""
             pcm.first { block ->
-                if (!decoder.acceptWaveForm(block, block.size)) false
-                else {
+                if (!decoder.acceptWaveForm(block, block.size)) {
+                    val partial = runCatching { JSONObject(decoder.partialResult).optString("partial") }
+                        .getOrDefault("")
+                    if (WakePhrase.isWakeCandidate(partial) && partial != lastPartialCandidate) {
+                        lastPartialCandidate = partial
+                        onCandidate(partial, false, false, pendingPrefix)
+                    } else if (!WakePhrase.isWakeCandidate(partial)) {
+                        lastPartialCandidate = ""
+                    }
+                    false
+                } else {
                     val text = runCatching { JSONObject(decoder.result).optString("text") }.getOrDefault("")
                     val matched = WakePhrase.matches(text) || WakePhrase.matchesSegments(pendingPrefix, text)
+                    if (WakePhrase.isWakeCandidate(text)) onCandidate(text, true, matched, pendingPrefix)
                     pendingPrefix = if (matched) "" else WakePhrase.pendingPrefix(text)
+                    lastPartialCandidate = ""
                     matched
                 }
             }
