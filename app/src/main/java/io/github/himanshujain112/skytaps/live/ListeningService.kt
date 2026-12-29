@@ -693,6 +693,8 @@ class ListeningService : Service() {
                     service.answer(text)
                 }
                 override fun playback(pcm: ByteArray) {
+                    // Never play a success claim while a committed action still lacks a fresh verification observation.
+                    if (service.suppressGeminiAudio) return
                     // Hands-free: speak replies, results and approval questions; stay quiet only while acting.
                     if (provider != Provider.GEMINI || app.planner.geminiSpeak.value && !service.speechMuted)
                         playback.submit(pcm)
