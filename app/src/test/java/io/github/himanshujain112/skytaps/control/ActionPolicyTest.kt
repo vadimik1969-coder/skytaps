@@ -136,6 +136,51 @@ class ActionPolicyTest {
         val otherApp = Screen("another.app", 1, moved.items)
         assertEquals(null, before.rebindRoutineTarget(otherApp, tap))
     }
+    @Test fun explicitVoiceDeleteRunsOnlyForTheMatchingCurrentControl() {
+        val flagged = tap.copy(sensitive = true)
+        assertEquals(Decision.RUN, liveDecision(
+            flagged, screen(button("Delete")), true, "удали запись"
+        ))
+        assertEquals(Decision.RUN, liveDecision(
+            flagged, screen(button("Clear history")), true, "очисти историю"
+        ))
+        assertEquals(Decision.RUN, liveDecision(
+            flagged, screen(button("Remove")), true, "remove this item"
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged, screen(button("Delete")), true, null
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged, screen(button("Delete")), true, "открой меню"
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged, screen(button("Delete"), button("Delete")), true, "удали запись"
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged, screen(button("Delete account")), true, "удали аккаунт"
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged, screen(button("Delete"), caption("Account settings")), true, "удали запись"
+        ))
+        assertEquals(Decision.BLOCK, liveDecision(
+            flagged, screen(button("Delete", "app:id/password")), true, "удали запись"
+        ))
+    }
+
+    @Test fun rowDeleteRequiresTheRequestedRecordToMatch() {
+        val flagged = tap.copy(sensitive = true)
+        val matching = screen(
+            button("Удалить").copy(row = 1),
+            caption("Сахар 38").copy(row = 1)
+        )
+        val otherRow = screen(
+            button("Удалить").copy(row = 1),
+            caption("Кофе 52").copy(row = 1)
+        )
+        assertEquals(Decision.RUN, liveDecision(flagged, matching, true, "удали сахар 38"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, otherRow, true, "удали сахар 38"))
+    }
+
     @Test fun pageTabDialogAndPanelClosingStayHandsFreeWhenTheModelOverFlagsRisk() {
         val flagged = tap.copy(sensitive = true)
         for (label in listOf("Закрыть страницу", "Закрой страницу", "Закрыть вкладку",
