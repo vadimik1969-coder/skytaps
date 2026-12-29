@@ -6,7 +6,7 @@ import { z } from "zod";
 
 // Label diagnostics are collected by the read workflow after this deployment is live.
 const PORT = Number(process.env.PORT || 3000);
-const BRIDGE_VERSION = "1.1.0";
+const BRIDGE_VERSION = "1.2.0";
 const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
 const GRAFANA_URL = (process.env.GRAFANA_URL || "").replace(/\/+$/, "");
 const GRAFANA_TOKEN = process.env.GRAFANA_SERVICE_ACCOUNT_TOKEN || "";
