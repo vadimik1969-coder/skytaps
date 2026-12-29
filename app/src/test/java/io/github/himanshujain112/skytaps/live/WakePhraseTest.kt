@@ -36,6 +36,25 @@ class WakePhraseTest {
         assertFalse(WakePhrase.isWakeCandidate("volta"))
     }
 
+    @Test fun keepsExactlyTheNewest500MillisecondsOfPcm() {
+        val preRoll = WakePreRoll(maxBytes = 8)
+        preRoll.add(byteArrayOf(1, 2, 3, 4))
+        preRoll.add(byteArrayOf(5, 6, 7, 8))
+        preRoll.add(byteArrayOf(9, 10, 11, 12))
+        assertEquals(8, preRoll.sizeBytes())
+        assertArrayEquals(byteArrayOf(5, 6, 7, 8, 9, 10, 11, 12),
+            preRoll.snapshot().fold(ByteArray(0)) { acc, frame -> acc + frame })
+        preRoll.clear()
+        assertEquals(0, preRoll.sizeBytes())
+    }
+
+    @Test fun calculatesRawPcmRmsAndPeak() {
+        val level = wakeAudioLevel(byteArrayOf(0, 0, 0xE8.toByte(), 0x03))
+        assertEquals(707, level.rms)
+        assertEquals(1000, level.peak)
+        assertEquals(0, wakeAudioLevel(byteArrayOf()).rms)
+    }
+
     @Test fun acceptsOnlyFinalVoskResultWithExactPhrase() {
         assertTrue(WakePhrase.matchesResult("""{"text":"hi bubble"}"""))
         assertFalse(WakePhrase.matchesResult("""{"text":"hi bubble open clock"}"""))
