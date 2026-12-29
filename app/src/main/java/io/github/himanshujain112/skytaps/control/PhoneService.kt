@@ -1199,8 +1199,6 @@ class PhoneService : AccessibilityService() {
                     val requestWords = canonical(launchSpeech).split(' ')
                     val deleteIntent = requestWords.any { it.startsWith("удал") || it == "стереть" ||
                         it == "delete" || it == "remove" }
-                    if (action == "tap_point" && deleteIntent)
-                        throw UserNotice("For record deletion I need a labelled control tied to the exact row. I won't delete by screen coordinates.")
                     turn.consumePoint(arguments, screen, epoch)
                     if (!planner.images.value)
                         throw UserNotice("Turn on Share screen images to point at a visible button.")
@@ -1214,6 +1212,10 @@ class PhoneService : AccessibilityService() {
                     val (x, y) = pointOnScreen(arguments, "x", "y", frame.viewport)
                     val hold = action == "long_press_point"
                     val target = screen.itemAt(x, y) { if (hold) true else it.clickable || it.editable }
+                    if (deleteIntent && action == "tap_point" &&
+                        (target == null || !screen.isRowDeleteControl(target) || !screen.matchesRequestedRecord(target, launchSpeech))) {
+                        throw UserNotice("I can delete only when this fresh point identifies the delete control for the exact requested row.")
+                    }
                     val after = if (target != null) {
                         val step = Step(if (hold) Kind.LONG_PRESS else Kind.TAP, target,
                             if (hold) "$x $y" else "", arguments.optBoolean("sensitive"))
@@ -1252,24 +1254,9 @@ class PhoneService : AccessibilityService() {
                 val targetLabel = targetItem?.label.orEmpty()
                 val normalizedTarget = canonical(targetLabel)
                 val targetId = targetItem?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
-                val targetBox = targetItem?.box()
-                val rightEdge = screen.items.mapNotNull { it.box()?.right }.maxOrNull() ?: 0
-                val sameRightColumn = targetBox != null && targetItem?.clickable == true &&
-                    targetLabel.isBlank() && targetId.isBlank() && rightEdge > 0 &&
-                    targetBox.right >= (rightEdge * 0.92).toInt() &&
-                    targetBox.width <= 120 && targetBox.height <= 120 &&
-                    screen.items.count { other ->
-                        val box = other.box()
-                        other.clickable && box != null && box.width <= 120 && box.height <= 120 &&
-                            kotlin.math.abs(((box.left + box.right) / 2) - ((targetBox.left + targetBox.right) / 2)) <= 16 &&
-                            kotlin.math.abs(((box.top + box.bottom) / 2) - ((targetBox.top + targetBox.bottom) / 2)) >= 80
-                    } >= 2
                 val deleteControl = (step.kind == Kind.CUSTOM_ACTION &&
                     canonical(step.text).let { it.contains("удал") || it.contains("delete") || it.contains("remove") }) ||
-                    (step.kind == Kind.TAP && (
-                        targetId.contains("delete") || targetId.contains("remove") || targetId.contains("trash") ||
-                        listOf("удалить", "delete", "remove").any(normalizedTarget::contains) || sameRightColumn
-                    ))
+                    (step.kind == Kind.TAP && screen.isRowDeleteControl(step.target))
                 val requestWords = canonical(launchSpeech).split(' ')
                 val deleteIntent = requestWords.any { it.startsWith("удал") || it == "стереть" ||
                     it == "delete" || it == "remove" }
@@ -1284,7 +1271,9 @@ class PhoneService : AccessibilityService() {
                     !screen.matchesRequestedRecord(step.target, launchSpeech)) {
                     throw UserNotice("I can't safely match this delete control to the requested record. Nothing was deleted.")
                 }
-                val commitAction = turn.isCommitAction(screen, step)
+                val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP && deleteControl &&
+                    screen.matchesRequestedRecord(step.target, launchSpeech)
+                val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
                 traceStep("validated", screen, step)
                 val diagnosticTarget = screen.items.getOrNull(step.target)
                 DiagnosticRecorder.actionRequested(
@@ -1829,10 +1818,14 @@ class PhoneService : AccessibilityService() {
         }
         // Reserve final actions only after all approval and target checks have passed,
         // immediately before dispatch. A pending voice approval must not consume the guard.
-        if (!turn.allowAction(before, step)) {
+        val deleteWords = canonical(launchSpeech).split(' ')
+        val deleteIntent = deleteWords.any { it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove" }
+        val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP &&
+            before.isRowDeleteControl(step.target) && before.matchesRequestedRecord(step.target, launchSpeech)
+        if (!turn.allowAction(before, step, rowDeleteCommit)) {
             throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
         }
-        val commitAction = turn.isCommitAction(before, step)
+        val commitAction = turn.isCommitAction(before, step, rowDeleteCommit)
         var commitJournalId: String? = null
         if (commitAction) {
             val item = before.items.getOrNull(step.target)
