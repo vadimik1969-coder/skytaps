@@ -1986,7 +1986,15 @@ class PhoneService : AccessibilityService() {
         // unchanged screen lets Gemini recognize the boundary instead of treating it as a
         // failed action and retrying against an invalidated snapshot.
         val visualCoordinateAction = step.target == -1 && step.kind in setOf(Kind.TAP, Kind.DRAG)
-        if (after == current.view && !isUnchangedScroll(step, current.view, after) && !visualCoordinateAction)
+        // A dispatched final action must reach the outcome-checking path even if the
+        // accessibility tree has not changed yet. Its persistent reservation already
+        // prevents a second dispatch; throwing here loses the observation and leaves
+        // the journal in its pre-dispatch state.
+        if (after == current.view && commitAction) {
+            DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
+                accepted = true, reason = "final_action_screen_unchanged", verified = false)
+        }
+        if (after == current.view && !commitAction && !isUnchangedScroll(step, current.view, after) && !visualCoordinateAction)
             throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
         if (after == current.view && visualCoordinateAction) {
             DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
