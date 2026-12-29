@@ -244,6 +244,10 @@ class ListeningService : Service() {
     }
 
     /** Local standby. The foreground service remains alive while the screen is off; only AudioRecord pauses. */
+    private fun wakeModelFolder(app: Skytaps) =
+        app.speech.russianModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
+            ?: app.speech.englishModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
+
     private fun startWakeStandby() {
         val app = application as Skytaps
         if (running != null && running !== this) return
@@ -251,8 +255,8 @@ class ListeningService : Service() {
             Toast.makeText(this, "Для голосового пробуждения выберите Gemini.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
-        if (!app.speech.englishModelFolder.resolve("am/final.mdl").isFile) {
-            Toast.makeText(this, "Сначала загрузите модель для фразы «Hi Bubble».", Toast.LENGTH_LONG).show()
+        if (wakeModelFolder(app) == null) {
+            Toast.makeText(this, "Сначала загрузите офлайн-модель русского или английского распознавания.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -312,15 +316,17 @@ class ListeningService : Service() {
         if (!getSystemService(PowerManager::class.java).isInteractive ||
             getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         val app = application as Skytaps
-        if (!app.speech.englishModelFolder.resolve("am/final.mdl").isFile ||
+        val wakeModel = wakeModelFolder(app)
+        if (wakeModel == null ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            finishSession("Не найдена модель «Hi Bubble» или нет разрешения на микрофон.")
+            finishSession("Не найдена офлайн-модель распознавания или нет разрешения на микрофон.")
             return
         }
-        voiceTrace("wake standby listening resumed")
+        val wakeLanguage = if (wakeModel == app.speech.russianModelFolder) "ru-RU" else "en-US"
+        voiceTrace("wake standby listening resumed language=$wakeLanguage")
         wakeJob = scope.launch {
             try {
-                awaitWakePhrase(app.speech.englishModelFolder, microphone())
+                awaitWakePhrase(wakeModel, microphone())
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
