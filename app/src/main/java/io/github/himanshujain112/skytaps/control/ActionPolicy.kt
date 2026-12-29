@@ -96,13 +96,14 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
     val targetAction = words(item.destructiveControlText() + " " + step.text)
     if (!hasDestructiveWord(targetAction)) return false
 
-    // Keep all hard safety rules. This exception only lifts a model-supplied REVIEW flag.
-    if (decide(step, screen, modelSensitive = false) != Decision.RUN) return false
+    // Explicit voice intent may lift only the model's generic REVIEW flag.
+    // Keep every independent hard safety gate here, without reapplying that model flag.
     val context = screen.items.asSequence()
         .filter { !it.clickable || it.editable }
         .joinToString(" | ") { it.evidence() }
     if (blocked.containsMatchIn(targetAction) || blocked.containsMatchIn(context) ||
         permissionTerms.containsMatchIn(targetAction) || permissionTerms.containsMatchIn(context) ||
+        sensitiveField.containsMatchIn(targetAction) || sensitiveField.containsMatchIn(context) ||
         riskyContext.containsMatchIn(words(screen.app) + " | " + targetAction + " | " + context) ||
         consequential.containsMatchIn(targetAction + " | " + context)) return false
 
