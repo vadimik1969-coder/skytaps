@@ -3,6 +3,8 @@ services:
     name: skytaps-grafana-readonly-mcp
     runtime: node
     plan: free
+    branch: grafana-read-bridge
+    autoDeployTrigger: commit
     rootDir: grafana-mcp-bridge
     buildCommand: npm install --omit=dev
     startCommand: npm start
