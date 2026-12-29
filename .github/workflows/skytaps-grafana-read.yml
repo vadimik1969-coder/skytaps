@@ -156,7 +156,13 @@ jobs:
               }
             };
             await save('skytaps-logs.json', logsData);
-            const logs = { isError: failures.length > 0, data: logsData };
+            if (saturatedWindows.length) {
+              failures.push('Loki pagination reached a saturated sub-nanosecond window; some events may be missing');
+            }
+            const logs = {
+              isError: failures.length > 0,
+              content: [{ type: 'text', text: JSON.stringify(logsData) }]
+            };
 
             const traces = await call(
               client, 'search_skytaps_traces',
