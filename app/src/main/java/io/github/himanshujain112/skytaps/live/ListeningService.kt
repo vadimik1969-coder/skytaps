@@ -327,7 +327,7 @@ class ListeningService : Service() {
             return
         }
         val wakeLanguage = if (wakeModel == app.speech.russianModelFolder) "ru-RU" else "en-US"
-        voiceTrace("wake standby listening resumed language=$wakeLanguage model=\${wakeModel.name} en_us_preferred=true")
+        voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} en_us_preferred=true")
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(
@@ -949,7 +949,7 @@ class ListeningService : Service() {
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
                 else -> "VOICE_RECOGNITION"
             }
-            voiceTrace("mic started at $rate source=$sourceName bufferBytes=$bufferBytes preRollMs=\${if (wakeStandby) 500 else 0}" +
+            voiceTrace("mic started at $rate source=$sourceName bufferBytes=$bufferBytes preRollMs=${if (wakeStandby) 500 else 0}" +
                 " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
