@@ -26,6 +26,16 @@ class WakePhraseTest {
         assertEquals("", WakePhrase.pendingPrefix("open clock"))
     }
 
+    @Test fun recordsOnlyHypothesesThatCouldBelongToTheWakePhrase() {
+        assertTrue(WakePhrase.isWakeCandidate("hi"))
+        assertTrue(WakePhrase.isWakeCandidate("high"))
+        assertTrue(WakePhrase.isWakeCandidate("хай"))
+        assertTrue(WakePhrase.isWakeCandidate("bubble"))
+        assertTrue(WakePhrase.isWakeCandidate("бабл"))
+        assertFalse(WakePhrase.isWakeCandidate("open notes"))
+        assertFalse(WakePhrase.isWakeCandidate("volta"))
+    }
+
     @Test fun acceptsOnlyFinalVoskResultWithExactPhrase() {
         assertTrue(WakePhrase.matchesResult("""{"text":"hi bubble"}"""))
         assertFalse(WakePhrase.matchesResult("""{"text":"hi bubble open clock"}"""))
