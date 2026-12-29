@@ -13,6 +13,8 @@ import android.widget.*
 import androidx.core.view.isEmpty
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.live.ListeningService
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.VisualSourceActivity
 import io.github.himanshujain112.skytaps.ui.NimbusView
 import io.github.himanshujain112.skytaps.ui.NimbusView.Mood
@@ -119,8 +121,10 @@ internal class FloatingControls(
 
     /** Hide Nimbus after the goodbye while keeping local wake standby alive. */
     fun hideAfterDisconnect() {
+        DiagnosticRecorder.record(DiagnosticCode.NIMBUS_HIDE_REQUESTED)
         hiddenUntilReactivated = true
         hide()
+        DiagnosticRecorder.record(DiagnosticCode.NIMBUS_HIDDEN, verified = row.parent == null)
     }
 
     fun reactivate() {
