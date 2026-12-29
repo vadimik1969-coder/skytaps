@@ -65,6 +65,31 @@ jobs:
           ./gradlew --no-daemon --stacktrace \
             "-PversionName=$version" "-PversionCode=$((GITHUB_RUN_NUMBER + 1))" \
             :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Sign debug APK with the persistent debug key
+        shell: bash
+        env:
+          SKYTAPS_DEBUG_KEYSTORE_BASE64: ${{ secrets.SKYTAPS_DEBUG_KEYSTORE_BASE64 }}
+          SKYTAPS_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.SKYTAPS_DEBUG_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${SKYTAPS_DEBUG_KEYSTORE_BASE64:?Missing SKYTAPS_DEBUG_KEYSTORE_BASE64 secret}"
+          : "${SKYTAPS_DEBUG_KEYSTORE_PASSWORD:?Missing SKYTAPS_DEBUG_KEYSTORE_PASSWORD secret}"
+          store="$RUNNER_TEMP/skytaps-debug-keystore.p12"
+          signed="$RUNNER_TEMP/app-debug-signed.apk"
+          trap 'rm -f "$store" "$signed"' EXIT
+          printf '%s' "$SKYTAPS_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$store"
+          unset SKYTAPS_DEBUG_KEYSTORE_BASE64
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$store" --ks-type PKCS12 \
+            --ks-key-alias skytaps-debug \
+            --ks-pass env:SKYTAPS_DEBUG_KEYSTORE_PASSWORD \
+            --out "$signed" app/build/outputs/apk/debug/app-debug.apk
+          "$signer" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/debug-signature.txt"
+          grep -Fx 'Number of signers: 1' "$RUNNER_TEMP/debug-signature.txt"
+          grep -F 'certificate SHA-256 digest: 772b71c585a956b5e024467c4e955ca6b00fde4a00a8ad8400192c90dc680d41' "$RUNNER_TEMP/debug-signature.txt"
+          mv "$signed" app/build/outputs/apk/debug/app-debug.apk
+          rm -f "$RUNNER_TEMP/debug-signature.txt"
       - name: Save test and lint results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
