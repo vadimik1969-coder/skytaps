@@ -1021,7 +1021,7 @@ class PhoneService : AccessibilityService() {
     }
 
     fun answer(text: String) {
-        if (!live || touched || awaitingAction || text.isBlank()) return
+        if (!live || touched || text.isBlank()) return
         val spoken = text.trim().takeLast(500)
         if (commitVerificationPending && !commitVerificationObserved &&
             successClaim.containsMatchIn(spoken) && !negativeOutcome.containsMatchIn(spoken)) {
@@ -1034,7 +1034,7 @@ class PhoneService : AccessibilityService() {
             }
             return
         }
-        listening(spoken)
+        if (!awaitingAction) listening(spoken)
     }
 
     /** Diagnostic snapshots intentionally omit visible text and typed values. */
