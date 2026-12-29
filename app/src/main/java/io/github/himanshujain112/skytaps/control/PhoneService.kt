@@ -172,7 +172,7 @@ class PhoneService : AccessibilityService() {
     @Volatile private var verificationWarningSent = false
     internal val suppressGeminiAudio get() = suppressUnverifiedAudio
     private val successClaim = Regex(
-        """(?i)(?<!\p{L})(?:успешно|готово|добав\p{L}*|создан\p{L}*|сохран\p{L}*|удал\p{L}*|измен\p{L}*|отправ\p{L}*|внес\p{L}*|выполн\p{L}*|added|created|saved|deleted|updated|sent|completed|success(?:fully)?)(?!\p{L})"""
+        """(?i)(?<!\p{L})(?:успешно|готово|добав(?:лен|лена|лено|лены)|создан(?:о|а|ы)?|сохран(?:ен|ена|ено|ены|ён|ёна|ёно|ёны)|удал(?:ен|ена|ено|ены|ён|ёна|ёно|ёны)|измен(?:ен|ена|ено|ены)|отправлен(?:а|о|ы)?|внесен(?:а|о|ы)?|выполнен(?:а|о|ы)?|added|created|saved|deleted|updated|sent|completed|done|success(?:fully)?)(?!\p{L})"""
     )
     private val negativeOutcome = Regex(
         """(?i)(?:не\s+(?:удал\p{L}*|добав\p{L}*|сохран\p{L}*|отправ\p{L}*)|не\s+удалось|не\s+могу\s+подтвердить|не\s+подтвержден\p{L}*|cannot|can't|could\s+not|not\s+verified|failed|unable)"""
