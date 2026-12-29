@@ -27,7 +27,7 @@ internal fun Context.voiceTrace(event: String) {
 }
 
 
-private fun redactDiagnosticText(value: String): String {
+internal fun redactDiagnosticText(value: String): String {
     var safe = value.take(320)
     safe = safe.replace(
         Regex("(?i)\\b(password|пароль|passcode|код подтверждения|код доступа|pin|пин)\\b\\s*(?:is|:|=)?\\s*[\\p{L}\\p{N}._-]+"),
@@ -41,6 +41,14 @@ private fun redactDiagnosticText(value: String): String {
 internal fun Context.voiceTraceTranscript(text: String) {
     if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
     voiceTrace("user transcript final: \"" + redactDiagnosticText(text) + "\"")
+}
+
+/** Target control and policy outcome; text is bounded and sensitive tokens are redacted. */
+internal fun Context.voiceTraceActionPolicy(targetText: String, policyResult: String) {
+    if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+    val safeTarget = redactDiagnosticText(targetText).replace(Regex("[\\r\\n\\t]"), " ").take(120)
+    val safeDecision = policyResult.takeIf { it in setOf("RUN", "REVIEW", "BLOCK") } ?: "UNKNOWN"
+    voiceTrace("action_policy target_text=\\"$safeTarget\\" policy_result=$safeDecision")
 }
 
 /** Log the structured phone-tool request with sensitive fields masked. */
