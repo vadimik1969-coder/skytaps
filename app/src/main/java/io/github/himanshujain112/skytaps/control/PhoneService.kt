@@ -936,6 +936,10 @@ class PhoneService : AccessibilityService() {
     private fun muteMedia() = getSystemService(android.media.AudioManager::class.java).adjustStreamVolume(
         android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
 
+    private fun coordinateFallbackBlocked(goal: String): Boolean =
+        Regex("""(удал|очист|стер|сотр|добав|сохран|запис|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|submit|purchase|transfer|pay)\\w*""",
+            RegexOption.IGNORE_CASE).containsMatchIn(goal)
+
     private suspend fun visualTask(
         goal: String, choice: GeminiVision, guard: () -> Unit, budget: Int = STEP_BUDGET, plan: TaskPlan? = null
     ): String? {
@@ -1059,6 +1063,7 @@ class PhoneService : AccessibilityService() {
         }
         val epoch = turn.epoch
         return toolLock.withLock {
+            var attemptedStep: Step? = null
             try {
                 action?.let(turn::finishedResult)?.let { completed ->
                     voiceTrace("late tool ignored")
@@ -1256,6 +1261,7 @@ class PhoneService : AccessibilityService() {
                     }
                     turn.consume(arguments, screen)
                 }
+                attemptedStep = step
                 val targetItem = screen.items.getOrNull(step.target)
                 val targetLabel = targetItem?.label.orEmpty()
                 val normalizedTarget = canonical(targetLabel)
@@ -1281,14 +1287,6 @@ class PhoneService : AccessibilityService() {
                     screen.matchesRequestedRecord(step.target, launchSpeech)
                 val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
                 traceStep("validated", screen, step)
-                val diagnosticTarget = screen.items.getOrNull(step.target)
-                DiagnosticRecorder.actionRequested(
-                    screen.app, step.kind.name,
-                    listOf(diagnosticTarget?.viewId.orEmpty(), diagnosticTarget?.role.orEmpty(),
-                        diagnosticTarget?.row?.toString().orEmpty(), diagnosticTarget?.label.orEmpty())
-                        .joinToString("|"),
-                    screen.items.size
-                )
                 var after = try {
                     withTimeoutOrNull(75_000) {
                         act(screen, step) { turn.check(epoch) }
@@ -1410,10 +1408,42 @@ class PhoneService : AccessibilityService() {
             } catch (notice: UserNotice) {
                 val reason = notice.message ?: "Couldn't safely perform that action."
                 if (epoch == turn.epoch && turn.active) {
+                    // If Accessibility cannot perform a non-destructive tap or scroll, switch
+                    // immediately to Gemini Computer Use when screen images are enabled.
+                    val failedStep = attemptedStep
+                    val isVisualRecoveryCandidate = planner.images.value &&
+                        failedStep?.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
+                        reason in setOf("action_failed", "accessibility_rejected") &&
+                        (failedStep.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
+                    if (isVisualRecoveryCandidate) {
+                        val choice = planner.visualModel()
+                        if (choice.model != null) {
+                            val visualGoal = launchSpeech +
+                                "\nAccessibility ${failedStep?.kind} failed (${reason}). Inspect a fresh screenshot. First determine whether the requested result already happened; do not repeat a possibly completed action."
+                            try {
+                                visualTask(visualGoal, choice, { turn.check(epoch) }, budget = 2)
+                            } catch (fallbackError: CancellationException) {
+                                throw fallbackError
+                            } catch (fallbackError: Exception) {
+                                voiceTrace("visual fallback ended type=${fallbackError.javaClass.simpleName}")
+                            }
+                            val fresh = runCatching { readScreen().view }.getOrNull()
+                            if (fresh != null && epoch == turn.epoch) {
+                                handled = true
+                                overlay.clearPointer()
+                                val observation = JSONObject(turn.observe(fresh, epoch, conversation.history(fresh.app)))
+                                    .put("completed", false)
+                                    .put("taskStatus", "attempted_unverified")
+                                    .put("actionStatus", "visual_fallback_attempted")
+                                    .put("result", "Accessibility failed; Gemini Computer Use inspected the fresh screen and may have dispatched a visual action.")
+                                    .put("next", "Inspect this fresh screen and verify the user's requested result. Never repeat an action that may already have been dispatched.")
+                                result("Перешла к анализу экрана. Проверяю результат.")
+                                return@withLock observation.toString()
+                            }
+                        }
+                    }
                     // A rejected/stale tool call must not destroy the whole Gemini turn.
-                    // The model needs one chance to observe the current screen and recover.
-                    // This is especially important when an action was dispatched but its
-                    // post-action screen could not yet be verified.
+                    // If visual recovery is unavailable, let Gemini observe the fresh controls.
                     handled = true
                     overlay.clearPointer()
                     voiceTrace("tool recoverable failure type=${notice.javaClass.simpleName} epoch=$epoch active=${turn.active}")
@@ -1719,10 +1749,18 @@ class PhoneService : AccessibilityService() {
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         before.validate(step)
         chatApproval.observe(before)
+        if (step.target == -1 && step.kind == Kind.TAP &&
+            (step.sensitive || coordinateFallbackBlocked(launchSpeech)))
+            throw UserNotice("A visual coordinate cannot be used for a destructive or commit action without a labelled control.")
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
         if (step.kind == Kind.SEARCH) return submitSearch(before, step, checkTurn)
-        if (step.kind == Kind.SCROLL_TO) return scrollUntil(before, step.text, checkTurn)
+        if (step.kind == Kind.SCROLL_TO) {
+            DiagnosticRecorder.actionRequested(before.app, step.kind.name, step.text, before.items.size,
+                "scroll target: ${step.text}".take(120))
+            DiagnosticRecorder.policyDecision(before.app, step.kind.name, step.text, "RUN", before.items.size)
+            return scrollUntil(before, step.text, checkTurn)
+        }
         if (step.kind == Kind.NEW_TAB) return newTab(checkTurn)
         if (step.kind == Kind.WAIT) {
             delay(430)
@@ -1731,10 +1769,25 @@ class PhoneService : AccessibilityService() {
         }
         val bounds = before.items.getOrNull(step.target)?.bounds
         val geminiLive = live && planner.mode.value == Mode.GEMINI_LIVE && !visualPlanning
-        val decision = liveDecision(
-            step, before, geminiLive,
-            voiceCommand = launchSpeech.takeIf { live && launchSpeechTrusted }
+        val targetForDiagnostic = before.items.getOrNull(step.target)
+        val diagnosticTargetText = targetForDiagnostic?.label?.takeIf { it.isNotBlank() }
+            ?: if (step.target == -1) "unlabelled visual coordinate" else step.text.take(120)
+        DiagnosticRecorder.actionRequested(
+            before.app, step.kind.name,
+            listOf(targetForDiagnostic?.viewId.orEmpty(), targetForDiagnostic?.role.orEmpty(),
+                targetForDiagnostic?.row?.toString().orEmpty(), targetForDiagnostic?.label.orEmpty())
+                .joinToString("|"),
+            before.items.size, diagnosticTargetText
         )
+        val decision = when {
+            step.target == -1 && step.kind in setOf(Kind.TAP, Kind.DRAG) && !step.sensitive -> Decision.RUN
+            else -> liveDecision(
+                step, before, geminiLive,
+                voiceCommand = launchSpeech.takeIf { live && launchSpeechTrusted }
+            )
+        }
+        DiagnosticRecorder.policyDecision(before.app, step.kind.name, diagnosticTargetText,
+            decision.name, before.items.size)
         val message = if (decision == Decision.REVIEW && geminiLive) chatApproval.action(before, step) else null
         val preapproved = message != null && chatApproval.canSkip(message)
         when (decision) {
@@ -1867,10 +1920,24 @@ class PhoneService : AccessibilityService() {
         // Our own gestures produce click and scroll events; don't mistake them for the user taking over.
         FrameHub.markInput()
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + if (step.kind == Kind.DRAG || step.kind == Kind.LONG_PRESS) 2_800 else 760
-        when (step.kind) {
-            Kind.HOME, Kind.BACK, Kind.RECENTS -> navigate(step.kind)
-            Kind.OPEN -> if (openApp(step.text, spoken = live) { checkTurn(); checkScreen(before) } == null)
+        when {
+            step.kind == Kind.HOME || step.kind == Kind.BACK || step.kind == Kind.RECENTS -> navigate(step.kind)
+            step.kind == Kind.OPEN -> if (openApp(step.text, spoken = live) { checkTurn(); checkScreen(before) } == null)
                 throw UserNotice("No unique app named ${step.text}.")
+            step.kind == Kind.TAP && step.target == -1 -> {
+                val point = step.points()?.takeIf { it.size == 2 }
+                    ?: throw UserNotice("The visual target coordinates are invalid.")
+                pointGesture(point[0], point[1], false)
+                DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_DISPATCHED, accepted = true,
+                    reason = "visual_coordinate_gesture")
+            }
+            step.kind == Kind.DRAG && step.target == -1 -> {
+                val points = step.points()?.takeIf { it.size == 4 }
+                    ?: throw UserNotice("The visual swipe coordinates are invalid.")
+                swipeAt(points[0], points[1], points[2], points[3])
+                DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_DISPATCHED, accepted = true,
+                    reason = "visual_coordinate_swipe")
+            }
             else -> perform(current.controls[resolved], step)
         }
         if (step.kind == Kind.TYPE) dismissInputMethodAfterTyping(checkTurn)
