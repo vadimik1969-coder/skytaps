@@ -2,21 +2,17 @@ package io.github.himanshujain112.skytaps.diagnostics
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.UUID
 
-/** Typed, allowlisted diagnostics. Events never accept transcripts, prompts, UI text or arbitrary payloads. */
+/** Typed, allowlisted diagnostics. Never stores speech, prompts, visible labels or screen trees. */
 internal enum class DiagnosticCategory(val wireValue: String) {
-    SESSION("session"),
-    AUDIO_TIMING("audio_timing"),
-    TOOL("tool"),
-    ACCESSIBILITY("accessibility"),
-    ERROR("error")
+    SESSION("session"), AUDIO_TIMING("audio_timing"), TOOL("tool"),
+    ACCESSIBILITY("accessibility"), ERROR("error")
 }
 
-internal enum class DiagnosticCode(
-    val category: DiagnosticCategory,
-    val wireValue: String
-) {
+internal enum class DiagnosticCode(val category: DiagnosticCategory, val wireValue: String) {
     SESSION_STARTED(DiagnosticCategory.SESSION, "SESSION_STARTED"),
     SESSION_PAUSED(DiagnosticCategory.SESSION, "SESSION_PAUSED"),
     SESSION_ENDED(DiagnosticCategory.SESSION, "SESSION_ENDED"),
@@ -25,6 +21,7 @@ internal enum class DiagnosticCode(
     ACTION_REQUESTED(DiagnosticCategory.TOOL, "ACTION_REQUESTED"),
     ACTION_VERIFIED(DiagnosticCategory.TOOL, "ACTION_VERIFIED"),
     ACTION_UNVERIFIED(DiagnosticCategory.TOOL, "ACTION_UNVERIFIED"),
+    ACTION_OBSERVATION_REFRESHED(DiagnosticCategory.ACCESSIBILITY, "ACTION_OBSERVATION_REFRESHED"),
     NAVIGATION_BLOCKED(DiagnosticCategory.TOOL, "NAVIGATION_BLOCKED"),
     UNEXPECTED_NAVIGATION(DiagnosticCategory.ERROR, "UNEXPECTED_NAVIGATION"),
     SERVICE_CONNECTED(DiagnosticCategory.ACCESSIBILITY, "SERVICE_CONNECTED"),
@@ -44,69 +41,49 @@ internal data class DiagnosticEvent(
     val code: DiagnosticCode,
     val timestamp: Instant = Instant.now(),
     val durationMs: Long? = null,
-    val verified: Boolean? = null
+    val verified: Boolean? = null,
+    val sessionId: String? = null,
+    val turnId: String? = null,
+    val app: String? = null,
+    val action: String? = null,
+    val targetHash: String? = null,
+    val beforeControls: Int? = null,
+    val afterControls: Int? = null,
+    val dispatchAccepted: Boolean? = null,
+    val reasonCode: String? = null
 ) {
     init {
-        require(durationMs == null || durationMs in 0L..3_600_000L) {
-            "durationMs is outside the protocol limit"
-        }
+        require(durationMs == null || durationMs in 0L..3_600_000L)
+        require(beforeControls == null || beforeControls in 0..1200)
+        require(afterControls == null || afterControls in 0..1200)
     }
 }
 
-/** Thread-safe in-memory ring buffer. Oldest entries are discarded at capacity. */
-internal class DiagnosticStore(
-    private val capacity: Int = MAX_EVENTS
-) {
+internal class DiagnosticStore(private val capacity: Int = MAX_EVENTS) {
     private val events = ArrayDeque<DiagnosticEvent>(capacity)
-
-    init {
-        require(capacity in 1..MAX_EVENTS)
-    }
-
-    @Synchronized
-    fun record(event: DiagnosticEvent) {
+    init { require(capacity in 1..MAX_EVENTS) }
+    @Synchronized fun record(event: DiagnosticEvent) {
         if (events.size == capacity) events.removeFirst()
         events.addLast(event)
     }
-
-    @Synchronized
-    fun snapshot(): List<DiagnosticEvent> = events.toList()
-
-    @Synchronized
-    fun clear() {
-        events.clear()
-    }
-
-    /** Remove only the exact prefix that was uploaded; keep events recorded during the request. */
-    @Synchronized
-    fun removeUploaded(uploaded: List<DiagnosticEvent>) {
+    @Synchronized fun snapshot(): List<DiagnosticEvent> = events.toList()
+    @Synchronized fun clear() = events.clear()
+    @Synchronized fun removeUploaded(uploaded: List<DiagnosticEvent>) {
         uploaded.forEach { event ->
-            if (events.firstOrNull() == event) events.removeFirst()
-            else events.remove(event)
+            if (events.firstOrNull() == event) events.removeFirst() else events.remove(event)
         }
     }
-
-    @Synchronized
-    fun size(): Int = events.size
-
-    companion object {
-        const val MAX_EVENTS = 2000
-    }
+    @Synchronized fun size(): Int = events.size
+    companion object { const val MAX_EVENTS = 2000 }
 }
 
 internal object DiagnosticReportBuilder {
     private val requestIdPattern = Regex("^[a-zA-Z0-9_-]{8,80}$")
-
-    fun build(
-        requestId: String,
-        appVersion: String,
-        events: List<DiagnosticEvent>,
-        createdAt: Instant = Instant.now()
-    ): String {
-        require(requestIdPattern.matches(requestId)) { "Invalid request id" }
-        require(appVersion.length <= 40) { "App version is too long" }
-        require(events.size <= DiagnosticStore.MAX_EVENTS) { "Too many events" }
-
+    fun build(requestId: String, appVersion: String, events: List<DiagnosticEvent>,
+              createdAt: Instant = Instant.now()): String {
+        require(requestIdPattern.matches(requestId))
+        require(appVersion.length <= 40)
+        require(events.size <= DiagnosticStore.MAX_EVENTS)
         val eventArray = JSONArray()
         events.forEach { event ->
             val item = JSONObject()
@@ -115,39 +92,88 @@ internal object DiagnosticReportBuilder {
                 .put("code", event.code.wireValue)
             event.durationMs?.let { item.put("duration_ms", it) }
             event.verified?.let { item.put("verified", it) }
+            event.sessionId?.let { item.put("session_id", it) }
+            event.turnId?.let { item.put("turn_id", it) }
+            event.app?.let { item.put("app", it) }
+            event.action?.let { item.put("action", it) }
+            event.targetHash?.let { item.put("target_hash", it) }
+            event.beforeControls?.let { item.put("before_controls", it) }
+            event.afterControls?.let { item.put("after_controls", it) }
+            event.dispatchAccepted?.let { item.put("dispatch_accepted", it) }
+            event.reasonCode?.let { item.put("reason_code", it) }
             eventArray.put(item)
         }
-
-        return JSONObject()
-            .put("request_id", requestId)
-            .put("status", "completed")
-            .put("created_at", createdAt.toString())
-            .put("app_version", appVersion)
+        return JSONObject().put("request_id", requestId).put("status", "completed")
+            .put("created_at", createdAt.toString()).put("app_version", appVersion)
             .put("events", eventArray)
-            .put(
-                "redaction_summary",
-                "Typed allowlisted events only; no speech, prompts, responses, screen or app content."
-            )
+            .put("redaction_summary", "Allowlisted metadata and SHA-256 target fingerprints only; no speech, visible labels, field values, screen trees or images.")
             .toString()
     }
 }
 
-
-/** Process-local entry point used by approved SkyTaps lifecycle call sites. */
+/** Process-local entry point. Context is correlation metadata, never user content. */
 internal object DiagnosticRecorder {
     private val store = DiagnosticStore()
     @Volatile var onEvent: (() -> Unit)? = null
+    @Volatile private var sessionId: String? = null
+    @Volatile private var turnId: String? = null
+    @Volatile private var app: String? = null
+    @Volatile private var action: String? = null
+    @Volatile private var targetHash: String? = null
+    @Volatile private var beforeControls: Int? = null
+    @Volatile private var afterControls: Int? = null
+    @Volatile private var dispatchAccepted: Boolean? = null
+    @Volatile private var reasonCode: String? = null
 
-    fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
-        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified))
+    @Synchronized fun beginSession() {
+        sessionId = UUID.randomUUID().toString()
+        turnId = null
+        clearActionContext()
+    }
+    @Synchronized fun endSession() {
+        sessionId = null
+        turnId = null
+        clearActionContext()
+    }
+    @Synchronized fun beginTurn() {
+        turnId = UUID.randomUUID().toString()
+        clearActionContext()
+    }
+    @Synchronized private fun clearActionContext() {
+        app = null; action = null; targetHash = null
+        beforeControls = null; afterControls = null
+        dispatchAccepted = null; reasonCode = null
+    }
+    @Synchronized fun actionRequested(appPackage: String, actionKind: String, targetDescriptor: String, controls: Int) {
+        app = appPackage.take(180)
+        action = actionKind.take(32)
+        targetHash = sha256(targetDescriptor)
+        beforeControls = controls.coerceIn(0, 1200)
+        afterControls = null
+        dispatchAccepted = null
+        reasonCode = null
+        record(DiagnosticCode.ACTION_REQUESTED)
+    }
+    @Synchronized fun actionResult(code: DiagnosticCode, after: Int? = null,
+                                   accepted: Boolean? = null, reason: String? = null,
+                                   verified: Boolean? = null) {
+        afterControls = after?.coerceIn(0, 1200) ?: afterControls
+        dispatchAccepted = accepted ?: dispatchAccepted
+        reasonCode = reason?.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) }
+        record(code, verified = verified)
+    }
+    @Synchronized fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null) {
+        store.record(DiagnosticEvent(code, durationMs = durationMs, verified = verified,
+            sessionId = sessionId, turnId = turnId, app = app, action = action,
+            targetHash = targetHash, beforeControls = beforeControls, afterControls = afterControls,
+            dispatchAccepted = dispatchAccepted, reasonCode = reasonCode))
         runCatching { onEvent?.invoke() }
     }
-
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
-
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
-
     fun clear() = store.clear()
-
     fun size(): Int = store.size()
+
+    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
