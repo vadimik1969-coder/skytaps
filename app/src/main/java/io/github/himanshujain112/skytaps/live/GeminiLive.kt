@@ -465,11 +465,8 @@ internal class GeminiLive(
             put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
             put("sessionResumption", JSONObject().apply { if (handle != null) put("handle", handle) })
             put("inputAudioTranscription", JSONObject().apply {
-                // Bias Gemini Live's ASR toward the selected language. AUTO intentionally
-                // leaves the list empty so the model can detect multilingual speech.
-                config.languageCode?.takeIf { it.isNotBlank() }?.let {
-                    put("languageCodes", JSONArray().put(it))
-                }
+                // Request Russian input transcription for this personal assistant.
+                put("languageCodes", JSONArray().put("ru-RU"))
             })
             put("outputAudioTranscription", JSONObject())
             val instructions = JSONObject().put("text", config.instructions)
