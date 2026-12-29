@@ -214,6 +214,12 @@ internal object GrafanaOtlpExporter {
             reasonCode?.let { add(keyValue("reason.code", it)) }
             speechText?.let { add(keyValue("speech.text", it)) }
             speechRole?.let { add(keyValue("speech.role", it)) }
+            // Keep the exact target and policy outcome in Loki/Tempo, not only in the local event JSON.
+            targetText?.let { add(keyValue("target_text", it)) }
+            policyResult?.let {
+                add(keyValue("policy_result", it))
+                add(keyValue("policy_decision", it))
+            }
         }
         return values.map { bytesField(field, it) }.toTypedArray()
     }
