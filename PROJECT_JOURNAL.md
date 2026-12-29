@@ -498,3 +498,10 @@
 - Source commits in this work: 5507a714, 36efd7a4, c2c8cf25, 512d11d4, 54f9dbb4, 95589d88, c95eeaf4, ee3aa682. Latest code HEAD before this journal update: ee3aa682cab550c49daf7f91aaee95d35616f50b.
 - CI for this exact code HEAD has not yet completed. Do not offer the APK until unit tests, lint and debug build pass. PR #13 remains draft/open; main is untouched; no signed/release APK is being produced.
 - Device acceptance still required on Redmi Note 9 / Android 12: test two sequential deletions in a delete-all request, verify a second unrelated commit remains blocked, verify Notebook launch actually opens, and check that Nimbus disappears after Отключись. After that test, collect another fresh Grafana artifact through the same bridge and inspect the new correlated fields.
+
+## 2026-12-29 — CI #600 завершён для текущей рабочей ветки
+
+- Ранее отмеченный Android workflow [#576](https://github.com/vadimik1969-coder/skytaps/actions/runs/52411126504) для PR #14 завершился `success`. Job `Test, lint and build` прошёл; job подписания релиза пропущен. Опубликованы артефакты `skytaps-debug` (ID `18097849276`), `skytaps-unsigned` (ID `18098027829`) и `reports` (ID `18099795246`). Запуск проверял HEAD `a1e9ed7f4ccc93367c73d2b497bbc58a6d9eadf0` ветки `restore-full-telemetry-20261229`, а не базовую рабочую ветку.
+- Android workflow [#600](https://github.com/vadimik1969-coder/skytaps/actions/runs/52428138044) для точного HEAD `d4873a26ba668856208c1272dca600f98ec975ef` ветки `reboot-accessibility-diagnostics` завершился `success` 2026-12-29. Job `Test, lint and build` прошёл; job подписания релиза пропущен. Опубликованы `skytaps-debug` (ID `18105457346`), `skytaps-unsigned` (ID `18106230836`) и `reports` (ID `18103894779`).
+- Успешный CI подтверждает выполнение настроенных проверок и сборку артефактов; установка и пользовательская проверка этого APK на Redmi Note 9 отдельно не подтверждены. PR #14 остаётся отдельной открытой веткой; его изменения не считать слитыми в `reboot-accessibility-diagnostics`.
+- Исходный код в рамках этой записи не изменялся.
