@@ -29,6 +29,20 @@ class DiagnosticStoreTest {
         assertFalse(report.contains("private field value"))
     }
 
+    @Test fun reportIncludesUserApprovedVoiceTextAndItsRole() {
+        val event = DiagnosticEvent(
+            code = DiagnosticCode.VOICE_COMMAND_RECEIVED,
+            sessionId = "session-voice",
+            turnId = "turn-voice",
+            speechText = "Открой Блокнот",
+            speechRole = "phone_executor_command"
+        )
+        val report = DiagnosticReportBuilder.build("voice_123456", "0.1.0-dev", listOf(event))
+        assertTrue(report.contains("\\\"speech_text\\\":\\\"Открой Блокнот\\\""))
+        assertTrue(report.contains("\\\"speech_role\\\":\\\"phone_executor_command\\\""))
+        assertTrue(report.contains("no raw audio"))
+    }
+
     @Test fun recorderUsesDistinctTurnIdsAndClearsContextAtSessionEnd() {
         DiagnosticRecorder.clear()
         DiagnosticRecorder.beginSession()
