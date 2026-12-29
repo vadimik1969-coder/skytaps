@@ -75,6 +75,30 @@ internal fun Screen.hasAnchor(name: String) = items.any {
 internal fun Screen.scrollFingerprint() = items.filter { !it.editable && it.label.isNotBlank() }
     .map { it.label to it.bounds }
 
+private suspend fun PhoneService.scrollWithGesture(view: Screen, direction: Kind, guard: () -> Unit): Screen {
+    val display = resources.displayMetrics
+    val width = display.widthPixels
+    val height = display.heightPixels
+    if (width < 200 || height < 400) throw UserNotice("The screen is too small for a safe scroll gesture.")
+    val startY = (height * 0.76f).toInt()
+    val endY = (height * 0.34f).toInt()
+    val candidates = listOf(0.50f, 0.42f, 0.58f, 0.32f, 0.68f).map { (width * it).toInt() }
+    val smallControls = view.items.filter { it.clickable || it.editable || it.longClickable }
+        .mapNotNull { it.box() }
+        .filter { it.area < width.toLong() * height / 7L }
+    val x = candidates.firstOrNull { candidate ->
+        listOf(startY, endY).none { y -> smallControls.any { it.contains(candidate, y) } }
+    } ?: throw UserNotice("There is no safe clear area for a scroll gesture.")
+    val (fromY, toY) = if (direction == Kind.DOWN) startY to endY else endY to startY
+    swipeAt(x, fromY, x, toY)
+    delay(260)
+    guard()
+    val refreshed = readScreen().view
+    if (refreshed.app != view.app || refreshed.window != view.window)
+        throw UserNotice("The window changed during the scroll gesture.")
+    return refreshed
+}
+
 internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guard: () -> Unit): Screen {
     val anchor = canonical(name)
     if (anchor.isBlank() || anchor.length > 72) throw UserNotice("Which part of the page should I find?")
@@ -89,7 +113,10 @@ internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guar
         val target = view.verticalTarget(direction)
         if (target == null) {
             if (edge && view.items.any { it.scrollable && direction.opposite() in it.directions }) return view
-            throw UserNotice("I can’t scroll farther here.")
+            // A Custom View may render a list but expose no scrollable Accessibility node.
+            // Send one safe vertical gesture, then let the visual planner inspect the new frame.
+            view = scrollWithGesture(view, direction, guard)
+            return@repeat
         }
         val item = view.items[target]
         val mark = view.scrollFingerprint()
@@ -116,6 +143,11 @@ internal suspend fun PhoneService.scrollUntil(before: Screen, name: String, guar
             delay(140)
             guard()
             view = changed.screen
+            return@repeat
+        } catch (rejected: UserNotice) {
+            if (!rejected.message.orEmpty().contains("declined this action", ignoreCase = true)) throw rejected
+            // Accessibility reported a scroll node but rejected its action; try a real swipe.
+            view = scrollWithGesture(view, direction, guard)
             return@repeat
         }
         if (next.app != before.app || next.window != before.window)
