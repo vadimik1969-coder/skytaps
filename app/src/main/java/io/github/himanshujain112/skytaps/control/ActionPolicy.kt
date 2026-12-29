@@ -108,7 +108,7 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
         consequential.containsMatchIn(targetAction + " | " + context)) return false
 
     // Row deletion must identify the exact requested record, not merely a nearby delete icon.
-    if (screen.isRowDeleteControl(step.target))
+    if (screen.isRowDeleteControl(step.target) && item.row != null)
         return screen.matchesRequestedRecord(step.target, command)
 
     // A non-row delete/clear action is eligible only when there is one unambiguous matching
