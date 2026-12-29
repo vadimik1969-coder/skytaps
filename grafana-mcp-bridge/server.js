@@ -104,11 +104,29 @@ function makeServer() {
     {
       query: z.string().min(1).max(1000).default('{service_name="skytaps"}'),
       since_minutes: z.number().int().min(1).max(1440).default(60),
-      limit: z.number().int().min(1).max(500).default(100)
+      // Optional exact Loki nanosecond bounds allow the workflow to split dense periods.
+      start: z.string().regex(/^\\d{1,24}$/).optional(),
+      end: z.string().regex(/^\\d{1,24}$/).optional(),
+      limit: z.number().int().min(1).max(500).default(500)
     },
-    async ({ query, since_minutes, limit }) => {
-      const end = Math.floor(Date.now() / 1000);
-      const start = end - since_minutes * 60;
+    async ({ query, since_minutes, start: requestedStart, end: requestedEnd, limit }) => {
+      let start;
+      let end;
+      if (requestedStart !== undefined || requestedEnd !== undefined) {
+        if (requestedStart === undefined || requestedEnd === undefined)
+          throw new Error("Both start and end nanosecond bounds are required");
+        const startNs = BigInt(requestedStart);
+        const endNs = BigInt(requestedEnd);
+        const maxWindowNs = BigInt(1440 * 60) * 1_000_000_000n;
+        if (startNs <= 0n || endNs <= startNs || endNs - startNs > maxWindowNs)
+          throw new Error("Invalid Loki time bounds: expected a positive window up to 24 hours");
+        start = requestedStart;
+        end = requestedEnd;
+      } else {
+        const endSeconds = Math.floor(Date.now() / 1000);
+        end = endSeconds;
+        start = endSeconds - since_minutes * 60;
+      }
       const data = await grafanaGet(
         { uid: LOKI_UID, endpoint: "loki/api/v1/query_range" },
         { query, start, end, limit, direction: "backward" }
