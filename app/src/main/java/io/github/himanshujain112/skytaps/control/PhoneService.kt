@@ -1904,7 +1904,7 @@ class PhoneService : AccessibilityService() {
             val columnAfter = sameColumnCount(after)
             val beforeRows = before.items.mapNotNull { it.row }.distinct().size
             val afterRows = after.items.mapNotNull { it.row }.distinct().size
-            val rowTarget = target?.row != null && beforeRows > 1 || columnBefore > 1
+            val rowTarget = rowDeleteCommit || target?.row != null && beforeRows >= 1 || columnBefore > 1
             val labelledDeleteTarget = listOf("удал", "delete", "remove", "trash")
                 .any { targetId.contains(it) || targetLabel.contains(it) }
             val deletionControlsBefore = before.items.count { item ->
@@ -1921,7 +1921,8 @@ class PhoneService : AccessibilityService() {
                 (beforeRows > 0 && afterRows < beforeRows ||
                     beforeRows == 0 && (
                         deletionControlsBefore > 1 && deletionControlsAfter < deletionControlsBefore ||
-                            columnBefore > 1 && columnAfter < columnBefore
+                            columnBefore > 1 && columnAfter < columnBefore ||
+                            rowDeleteCommit && after.items.size < before.items.size
                         ))
             val verifiedSequentialDelete = deleteAllIntent && step.kind == Kind.TAP &&
                 (rowTarget || labelledDeleteTarget) && rowCountReduced
