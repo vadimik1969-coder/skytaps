@@ -16,7 +16,8 @@ private fun Item.evidence(): String {
     return words("$label $id $state")
 }
 
-private fun terms(vararg patterns: String) = Regex("\\b(?:${patterns.joinToString("|")})\\b")
+private fun terms(vararg patterns: String) =
+    Regex("(?<![\\p{L}\\p{N}])(?:${patterns.joinToString("|")})(?![\\p{L}\\p{N}])")
 
 private val blocked = terms(
     "pass ?(?:word|code|key|phrase)s?", "m?pin", "otp", "one time (?:password|code|pin)",
