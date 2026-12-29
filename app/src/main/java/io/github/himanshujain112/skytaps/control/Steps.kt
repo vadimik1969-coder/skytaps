@@ -360,7 +360,8 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
 
     val requested = canonical(request).split(' ').filter { token ->
         token.isNotBlank() && token !in recordActionWords &&
-            token !in setOf("одну", "один", "одно", "из", "них", "дубликат", "дубликаты", "повтор", "повторную") &&
+            token !in setOf("одну", "один", "одно", "из", "них", "все", "всё", "всех", "е", "го", "му",
+                "дубликат", "дубликаты", "повтор", "повторную") &&
             (token.any(Char::isLetter) || token.all(Char::isDigit))
     }
     val rowTokens = canonical(related.joinToString(" ") { it.label }).split(' ').toSet()
