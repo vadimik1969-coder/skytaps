@@ -71,7 +71,7 @@ internal fun computerStep(response: JSONObject, screen: Screen, viewport: Box): 
         }
     } else false
     fun pixel(field: String, start: Int, size: Int): Int {
-        val value = args.index(field)?.takeIf { it < 1000 } ?: unsupported()
+        val value = args.index(field)?.takeIf { it in 1 until 1000 } ?: unsupported()
         return start + (value.toLong() * size / 1000).toInt()
     }
     // Nested controls can overlap. Pick the smallest one under the point, never an ambiguous tie.
