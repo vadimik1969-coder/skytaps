@@ -1911,11 +1911,19 @@ class PhoneService : AccessibilityService() {
             val target = before.items.getOrNull(step.target)
             val targetId = target?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
             val targetLabel = canonical(target?.label.orEmpty() + " " + step.text)
-            val rowTarget = target?.row != null && before.items.mapNotNull { it.row }.distinct().size > 1
-            val labelledDeleteTarget = listOf("удал", "delete", "remove", "trash")
-                .any { targetId.contains(it) || targetLabel.contains(it) }
+            val targetCenterX = target?.box()?.centerX()
+            fun sameColumnCount(screen: Screen): Int = targetCenterX?.let { centerX ->
+                screen.items.count { item ->
+                    item.clickable && item.box()?.let { kotlin.math.abs(it.centerX() - centerX) < 80 } == true
+                }
+            } ?: 0
+            val columnBefore = sameColumnCount(before)
+            val columnAfter = sameColumnCount(after)
             val beforeRows = before.items.mapNotNull { it.row }.distinct().size
             val afterRows = after.items.mapNotNull { it.row }.distinct().size
+            val rowTarget = target?.row != null && beforeRows > 1 || columnBefore > 1
+            val labelledDeleteTarget = listOf("удал", "delete", "remove", "trash")
+                .any { targetId.contains(it) || targetLabel.contains(it) }
             val deletionControlsBefore = before.items.count { item ->
                 val idPart = item.viewId.substringAfterLast('/').lowercase()
                 val labelPart = canonical(item.label)
@@ -1928,7 +1936,10 @@ class PhoneService : AccessibilityService() {
             }
             val rowCountReduced = before.app == after.app && before.window == after.window &&
                 (beforeRows > 0 && afterRows < beforeRows ||
-                    beforeRows == 0 && deletionControlsBefore > 1 && deletionControlsAfter < deletionControlsBefore)
+                    beforeRows == 0 && (
+                        deletionControlsBefore > 1 && deletionControlsAfter < deletionControlsBefore ||
+                            columnBefore > 1 && columnAfter < columnBefore
+                        ))
             val verifiedSequentialDelete = deleteAllIntent && step.kind == Kind.TAP &&
                 (rowTarget || labelledDeleteTarget) && rowCountReduced
             memory.markCommitActionUncertain(id)
