@@ -100,9 +100,9 @@ internal fun computerStep(response: JSONObject, screen: Screen, viewport: Box): 
                     hits.size == 1 -> Step(Kind.TAP, hits.single())
                     hits.size > 1 -> unsupported()
                     else -> {
-                        // Custom Views can draw a visible target without exposing a clickable node.
-                        // Raw coordinate taps are accepted only for non-sensitive, non-commit goals later.
-                        if (confirmation) unsupported()
+                        // Custom Views can draw a visible non-clickable target without exposing
+                        // ACTION_CLICK. Require a live accessibility item under the exact point.
+                        if (confirmation || screen.items.none { it.box()?.contains(x, y) == true }) unsupported()
                         Step(Kind.TAP, -1, "$x $y")
                     }
                 }
