@@ -16,6 +16,16 @@ class WakePhraseTest {
         assertFalse(WakePhrase.matches("hey, bubbles"))
     }
 
+    @Test fun recognizesPhraseWhenVoskSplitsItAtASilenceBoundary() {
+        assertTrue(WakePhrase.matchesSegments("hi", "bubble"))
+        assertTrue(WakePhrase.matchesSegments("high", "bubble"))
+        assertTrue(WakePhrase.matchesSegments("хай", "бабл"))
+        assertFalse(WakePhrase.matchesSegments("open", "bubble"))
+        assertFalse(WakePhrase.matchesSegments("hi", "open bubble"))
+        assertEquals("хай", WakePhrase.pendingPrefix("noise, хай"))
+        assertEquals("", WakePhrase.pendingPrefix("open clock"))
+    }
+
     @Test fun acceptsOnlyFinalVoskResultWithExactPhrase() {
         assertTrue(WakePhrase.matchesResult("""{"text":"hi bubble"}"""))
         assertFalse(WakePhrase.matchesResult("""{"text":"hi bubble open clock"}"""))
