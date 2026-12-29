@@ -150,6 +150,9 @@ class ActionPolicyTest {
         assertEquals(Decision.RUN, liveDecision(
             flagged, screen(button("Стереть")), true, "сотри запись"
         ))
+        assertEquals(Decision.RUN, liveDecision(
+            flagged, screen(button("Удалить"), button("Отмена")), true, "удали заметку"
+        ))
         assertEquals(Decision.REVIEW, liveDecision(
             flagged, screen(button("Delete")), true, null
         ))
