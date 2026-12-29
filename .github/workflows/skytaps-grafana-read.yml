@@ -71,7 +71,9 @@ jobs:
             } catch (error) {
               renderHealthError = error instanceof Error ? error.message : String(error);
             }
-            renderHealth = { ok: false, checked_attempt: attempt, error: renderHealthError };
+            // Preserve the actual HTTP status, bridge version and feature flags in failed checks.
+            // Do not replace the response body with a generic error; that hides deployment state.
+            renderHealth = { ...(renderHealth ?? {}), ok: false, checked_attempt: attempt, error: renderHealthError };
             await save('render-health.json', renderHealth);
             if (attempt < 20) await new Promise((resolve) => setTimeout(resolve, 15000));
           }
