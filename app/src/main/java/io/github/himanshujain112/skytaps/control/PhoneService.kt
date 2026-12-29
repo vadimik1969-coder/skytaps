@@ -647,25 +647,6 @@ class PhoneService : AccessibilityService() {
         }
     }
 
-    private fun isIndependentPhoneRequest(text: String): Boolean {
-        val normalized = canonical(text)
-        val explicit = listOf(
-            "добавь", "добавить", "внеси", "запиши", "удали", "удалить",
-            "открой", "открыть", "запусти", "запустить", "перейди", "покажи", "найди",
-            "создай", "сделай", "закрой", "включи", "выключи", "сохрани", "сохранить",
-            "отправь", "отправить", "опубликуй", "опубликовать", "подтверди", "подтвердить",
-            "оплати", "оплатить", "закажи", "заказать", "переведи", "перевести",
-            "open", "launch", "add", "delete", "remove", "show", "find", "close",
-            "save", "submit", "send", "post", "publish", "confirm", "pay", "purchase", "transfer"
-        ).any { Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(normalized) }
-        val clarification = listOf(
-            "кнопка", "надо нажать", "нужно нажать", "красный крестик", "крестик справа",
-            "в таблицу", "клавиатуру", "проверь", "проверить", "не добавил", "не добавила",
-            "не сохрани", "не получилось", "не работает"
-        ).any(normalized::contains)
-        return explicit && !clarification
-    }
-
     fun spoken(text: String, final: Boolean) {
         if (!live || text.isBlank() || confirmingPhoto) return
         if (nextUtterance) {
@@ -1059,6 +1040,11 @@ class PhoneService : AccessibilityService() {
     suspend fun tool(arguments: JSONObject): String {
         val action = arguments.optString("action").takeIf { it in PhoneTool.actions }
         voiceTrace("tool received action=${action ?: "unknown"} active=${turn.active} epoch=${turn.epoch} revision=${arguments.opt("revision") ?: "none"}")
+        if (action != null) {
+            val received = launchSpeech.ifBlank { action }
+            DiagnosticRecorder.speech(DiagnosticCode.VOICE_COMMAND_RECEIVED, received,
+                if (launchSpeech.isBlank()) "phone_tool_action" else "phone_tool_request")
+        }
         // A fast tool call can arrive just before the corresponding input transcript.
         // It must still have a spoken turn before receiving any controls.
         if ((!turn.active || !nextUtterance) && !touched && action in setOf("observe", "launch", "back", "home",
@@ -1983,8 +1969,30 @@ class PhoneService : AccessibilityService() {
     }
 
     private suspend fun perform(node: AccessibilityNodeInfo, step: Step) {
+        var dispatchReason = "accessibility_action_accepted"
         val result = when (step.kind) {
-            Kind.TAP -> node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Kind.TAP -> {
+                val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (clicked) {
+                    dispatchReason = "accessibility_click_accepted"
+                    true
+                } else {
+                    // Some Android views expose a visible, enabled click target but reject ACTION_CLICK.
+                    // Retry once with a real touch gesture at the center of the same live node.
+                    val bounds = Rect().also(node::getBoundsInScreen)
+                    val display = resources.displayMetrics
+                    val onScreen = bounds.intersect(0, 0, display.widthPixels, display.heightPixels)
+                    if (node.isVisibleToUser && node.isEnabled && node.isClickable && onScreen &&
+                        bounds.width() >= 2 && bounds.height() >= 2) {
+                        val tapped = tapAt(bounds.exactCenterX(), bounds.exactCenterY())
+                        dispatchReason = if (tapped) "gesture_fallback_dispatched" else "gesture_fallback_rejected"
+                        tapped
+                    } else {
+                        dispatchReason = "accessibility_click_rejected_no_safe_target"
+                        false
+                    }
+                }
+            }
             Kind.LONG_PRESS -> {
                 val point = step.points()?.takeIf { it.size == 2 }
                 if (point == null && node.isLongClickable) node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
@@ -2007,7 +2015,7 @@ class PhoneService : AccessibilityService() {
         DiagnosticRecorder.actionResult(
             DiagnosticCode.ACTION_DISPATCHED,
             accepted = result,
-            reason = if (result) "accessibility_action_accepted" else "accessibility_action_rejected"
+            reason = if (result) dispatchReason else if (dispatchReason == "accessibility_action_accepted") "accessibility_action_rejected" else dispatchReason
         )
         if (!result) throw UserNotice("The app declined this action.")
     }
