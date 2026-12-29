@@ -75,13 +75,11 @@ internal fun isRoutineControl(item: Item): Boolean {
         id in setOf("close button", "close btn", "close icon", "cancel button", "cancel btn", "dismiss button")
 }
 
-private val explicitDestructiveCommand = terms(
-    "удали(?:ть|те)?", "удаление", "очисти(?:ть|те)?", "очистка", "стереть", "сотри",
-    "delete", "remove", "clear", "erase"
-)
-private val destructiveControl = terms(
-    "удал(?:ить|и|ите|ение)?", "delete", "remove", "clear", "очист(?:ить|и|ите|ка)", "стереть", "сотри", "trash", "erase"
-)
+private fun hasDestructiveWord(value: String): Boolean =
+    words(value).split(' ').any { token ->
+        token.startsWith("удал") || token.startsWith("очист") || token.startsWith("стер") ||
+            token.startsWith("сотр") || token in setOf("delete", "remove", "clear", "erase", "trash")
+    }
 
 private fun Item.destructiveControlText(): String =
     words("$label ${viewId.substringAfterLast('/').replace(camelCase, " ")} ${actions.joinToString(" ")}")
@@ -92,11 +90,11 @@ private fun Item.destructiveControlText(): String =
  */
 private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, command: String): Boolean {
     if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || command.isBlank()) return false
-    if (!explicitDestructiveCommand.containsMatchIn(words(command))) return false
+    if (!hasDestructiveWord(command)) return false
 
     val item = screen.items.getOrNull(step.target) ?: return false
     val targetAction = words(item.destructiveControlText() + " " + step.text)
-    if (!destructiveControl.containsMatchIn(targetAction)) return false
+    if (!hasDestructiveWord(targetAction)) return false
 
     // Keep all hard safety rules. This exception only lifts a model-supplied REVIEW flag.
     if (decide(step, screen, modelSensitive = false) != Decision.RUN) return false
@@ -115,7 +113,7 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
     // A non-row delete/clear action is eligible only when there is one unambiguous matching
     // destructive control on the current screen.
     val candidates = screen.items.indices.filter { index ->
-        destructiveControl.containsMatchIn(screen.items[index].destructiveControlText())
+        hasDestructiveWord(screen.items[index].destructiveControlText())
     }
     return candidates.size == 1 && candidates.single() == step.target
 }
