@@ -1430,7 +1430,9 @@ class PhoneService : AccessibilityService() {
                         reason.contains("declined this action", ignoreCase = true) ||
                         reason.contains("couldn't verify a change", ignoreCase = true) ||
                         reason.contains("couldn't find", ignoreCase = true) ||
-                        reason.contains("could not find", ignoreCase = true)
+                        reason.contains("could not find", ignoreCase = true) ||
+                        reason.contains("control is unavailable", ignoreCase = true) ||
+                        reason.contains("no safe clear area", ignoreCase = true)
                     val supportedVisualKind = failedStep == null ||
                         failedStep.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN)
                     val isVisualRecoveryCandidate = planner.images.value && visualFailure && supportedVisualKind &&
