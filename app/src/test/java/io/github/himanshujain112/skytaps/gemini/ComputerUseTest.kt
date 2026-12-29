@@ -41,6 +41,9 @@ class ComputerUseTest {
         assertThrows(UserNotice::class.java) {
             computerStep(call("""{"x":500,"y":500}"""), page.copy(items = listOf(button, button)), viewport)
         }
+        val customView = page.copy(items = listOf(button.copy(clickable = false)))
+        assertEquals(Step(Kind.TAP, -1, "510 1020"),
+            computerStep(call("""{"x":500,"y":500}"""), customView, viewport))
         // Permission prompts are no longer blocked: they are asked and answered by voice.
         val permission = page.copy(items = listOf(button.copy(label = "Allow permission")))
         assertEquals(Decision.REVIEW, decide(computerStep(call("""{"x":500,"y":500}"""), permission, viewport), permission))
