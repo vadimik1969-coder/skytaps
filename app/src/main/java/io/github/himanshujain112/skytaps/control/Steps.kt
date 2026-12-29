@@ -240,6 +240,31 @@ internal fun Screen.sameTarget(now: Screen, step: Step): Boolean {
         decide(step, this) == Decision.RUN && decide(step, now) == Decision.RUN
 }
 
+/**
+ * A routine close/cancel control may move to another index while the same app window is settling.
+ * Rebind only a unique, enabled control with the same stable resource id or exact label and role.
+ * Never carry this exception across apps/windows or onto a consequential target.
+ */
+internal fun Screen.rebindRoutineTarget(now: Screen, step: Step): Int? {
+    if (step.kind != Kind.TAP || app != now.app || window != now.window) return null
+    val old = items.getOrNull(step.target) ?: return null
+    if (!isRoutineControl(old)) return null
+    val oldId = old.viewId.substringAfterLast('/').takeIf { it.isNotBlank() }
+    val oldLabel = canonical(old.label)
+    val matches = now.items.indices.filter { index ->
+        val candidate = now.items[index]
+        if (!candidate.clickable || !candidate.enabled || !isRoutineControl(candidate)) return@filter false
+        val candidateId = candidate.viewId.substringAfterLast('/')
+        val sameId = oldId != null && candidateId == oldId &&
+            (oldLabel.isBlank() || canonical(candidate.label).isBlank() || canonical(candidate.label) == oldLabel)
+        val sameLabel = oldId == null && oldLabel.isNotBlank() &&
+            canonical(candidate.label) == oldLabel && candidate.role == old.role
+        (sameId || sameLabel) &&
+            liveDecision(step.copy(target = index), now, geminiLive = true) == Decision.RUN
+    }
+    return matches.singleOrNull()
+}
+
 internal fun List<Step>.isBrowserTask(): Boolean =
     map { it.kind } in listOf(listOf(Kind.NEW_TAB), listOf(Kind.NEW_TAB, Kind.SEARCH),
         listOf(Kind.NEW_TAB, Kind.SEARCH, Kind.OPEN_RESULT), listOf(Kind.SEARCH, Kind.OPEN_RESULT))
@@ -297,7 +322,8 @@ private val recordActionWords = setOf(
     "удали", "удалить", "удаление", "стереть", "delete", "remove", "record", "transaction",
     "expense", "income", "запись", "записи", "трату", "трата", "траты", "расход", "расхода",
     "приход", "доход", "операцию", "операция", "платеж", "платежа", "эту", "этот", "мне",
-    "на", "за", "по", "от", "в", "из", "руб", "рубль", "рубля", "рублей", "грн", "гривна", "гривны", "гривен"
+    "на", "за", "по", "от", "в", "из", "число", "числа", "числе", "дата", "день", "месяц",
+    "руб", "рубль", "рубля", "рублей", "грн", "гривна", "гривны", "гривен"
 )
 
 /** A delete control is actionable only when its label/row identifies the requested record. */
@@ -306,10 +332,25 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     val targetBox = item.box()
     val row = item.row
     val related = if (row != null) items.filter { it.row == row }
-        else if (targetBox != null) items.filter {
-            val box = it.box()
-            box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - ((targetBox.top + targetBox.bottom) / 2)) <=
-                maxOf(20, targetBox.height / 2)
+        else if (targetBox != null) {
+            val centerY = (targetBox.top + targetBox.bottom) / 2
+            val centerX = (targetBox.left + targetBox.right) / 2
+            // On WebView-backed lists Android often omits collection row metadata. Estimate
+            // the row band from neighbouring small controls in the same column so the text,
+            // amount and delete icon are grouped without swallowing the adjacent record.
+            val nearestRowGap = items.asSequence().filter { candidate ->
+                val box = candidate.box() ?: return@filter false
+                candidate != item && candidate.clickable && box.width <= 120 && box.height <= 120 &&
+                    kotlin.math.abs(((box.left + box.right) / 2) - centerX) <= maxOf(24, targetBox.width)
+            }.mapNotNull { candidate ->
+                candidate.box()?.let { kotlin.math.abs(((it.top + it.bottom) / 2) - centerY) }
+            }.filter { it > 0 }.minOrNull()
+            val baseBand = maxOf(64, targetBox.height * 2)
+            val band = nearestRowGap?.let { minOf(baseBand, (it / 2 - 6).coerceAtLeast(20)) } ?: baseBand
+            items.filter { candidate ->
+                val box = candidate.box()
+                box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - centerY) <= band
+            }
         } else listOf(item)
     val label = canonical(item.label)
     val id = item.viewId.substringAfterLast('/').lowercase()
