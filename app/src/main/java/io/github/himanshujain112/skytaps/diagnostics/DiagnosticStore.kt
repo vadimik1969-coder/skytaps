@@ -22,6 +22,7 @@ internal enum class DiagnosticCode(val category: DiagnosticCategory, val wireVal
     VOICE_COMMAND_RECEIVED(DiagnosticCategory.VOICE, "VOICE_COMMAND_RECEIVED"),
     ASSISTANT_RESPONSE(DiagnosticCategory.VOICE, "ASSISTANT_RESPONSE"),
     ACTION_REQUESTED(DiagnosticCategory.TOOL, "ACTION_REQUESTED"),
+    ACTION_POLICY_EVALUATED(DiagnosticCategory.TOOL, "ACTION_POLICY_EVALUATED"),
     ACTION_DISPATCHED(DiagnosticCategory.TOOL, "ACTION_DISPATCHED"),
     ACTION_VERIFIED(DiagnosticCategory.TOOL, "ACTION_VERIFIED"),
     ACTION_UNVERIFIED(DiagnosticCategory.TOOL, "ACTION_UNVERIFIED"),
@@ -58,7 +59,9 @@ internal data class DiagnosticEvent(
     val dispatchAccepted: Boolean? = null,
     val reasonCode: String? = null,
     val speechText: String? = null,
-    val speechRole: String? = null
+    val speechRole: String? = null,
+    val targetText: String? = null,
+    val policyResult: String? = null
 ) {
     init {
         require(durationMs == null || durationMs in 0L..3_600_000L)
@@ -111,6 +114,8 @@ internal object DiagnosticReportBuilder {
             event.reasonCode?.let { item.put("reason_code", it) }
             event.speechText?.let { item.put("speech_text", it) }
             event.speechRole?.let { item.put("speech_role", it) }
+            event.targetText?.let { item.put("target_text", it) }
+            event.policyResult?.let { item.put("policy_result", it) }
             eventArray.put(item)
         }
         return JSONObject().put("request_id", requestId).put("status", "completed")
@@ -134,6 +139,8 @@ internal object DiagnosticRecorder {
     @Volatile private var afterControls: Int? = null
     @Volatile private var dispatchAccepted: Boolean? = null
     @Volatile private var reasonCode: String? = null
+    @Volatile private var targetText: String? = null
+    @Volatile private var policyResult: String? = null
 
     @Synchronized fun beginSession() {
         sessionId = UUID.randomUUID().toString()
@@ -152,17 +159,32 @@ internal object DiagnosticRecorder {
     @Synchronized private fun clearActionContext() {
         app = null; action = null; targetHash = null
         beforeControls = null; afterControls = null
-        dispatchAccepted = null; reasonCode = null
+        dispatchAccepted = null; reasonCode = null; targetText = null; policyResult = null
     }
-    @Synchronized fun actionRequested(appPackage: String, actionKind: String, targetDescriptor: String, controls: Int) {
+    @Synchronized fun actionRequested(
+        appPackage: String, actionKind: String, targetDescriptor: String, controls: Int,
+        targetText: String? = null
+    ) {
         app = appPackage.take(180)
         action = actionKind.take(32)
         targetHash = sha256(targetDescriptor)
+        this.targetText = targetText?.take(120)
+        policyResult = null
         beforeControls = controls.coerceIn(0, 1200)
         afterControls = null
         dispatchAccepted = null
         reasonCode = null
         record(DiagnosticCode.ACTION_REQUESTED)
+    }
+    @Synchronized fun policyDecision(
+        appPackage: String, actionKind: String, targetLabel: String, decision: String, controls: Int
+    ) {
+        app = appPackage.take(180)
+        action = actionKind.take(32)
+        targetText = targetLabel.take(120)
+        policyResult = decision.takeIf { it in setOf("RUN", "REVIEW", "BLOCK") }
+        beforeControls = controls.coerceIn(0, 1200)
+        record(DiagnosticCode.ACTION_POLICY_EVALUATED)
     }
     @Synchronized fun actionResult(code: DiagnosticCode, after: Int? = null,
                                    accepted: Boolean? = null, reason: String? = null,
@@ -183,7 +205,8 @@ internal object DiagnosticRecorder {
             sessionId = sessionId, turnId = turnId, app = app, action = action,
             targetHash = targetHash, beforeControls = beforeControls, afterControls = afterControls,
             dispatchAccepted = dispatchAccepted, reasonCode = reasonCode,
-            speechText = speechText, speechRole = speechRole))
+            speechText = speechText, speechRole = speechRole,
+            targetText = targetText, policyResult = policyResult))
         runCatching { onEvent?.invoke() }
     }
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
