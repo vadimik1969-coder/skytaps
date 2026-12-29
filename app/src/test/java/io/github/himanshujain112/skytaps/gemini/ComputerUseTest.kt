@@ -49,8 +49,8 @@ class ComputerUseTest {
         assertEquals(Step(Kind.TAP, -1, "510 1020"),
             computerStep(call("""{"x":500,"y":500}"""), emptyCustomView, viewport))
         assertEquals(Step(Kind.DRAG, -1, "510 1420 510 620"),
-            computerStep(call("""{"start_x":500,"start_y":700,"end_x":500,"end_y":300}"""),
-                emptyCustomView, viewport, "drag_and_drop"))
+            computerStep(call("""{"start_x":500,"start_y":700,"end_x":500,"end_y":300}""", "drag_and_drop"),
+                emptyCustomView, viewport))
         assertThrows(UserNotice::class.java) {
             computerStep(call("""{"x":500,"y":500,"safety_decision":{"decision":"require_confirmation"}}"""),
                 emptyCustomView, viewport)
