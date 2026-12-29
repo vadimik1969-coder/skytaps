@@ -459,11 +459,9 @@ internal class GeminiLive(
             .build()
         internal fun setup(handle: String?, config: LiveConfig = LiveConfig()) = JSONObject().put("setup", JSONObject().apply {
             put("model", config.model.trim().let { if (it.startsWith("models/")) it else "models/$it" })
-            put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")).apply {
-                config.languageCode?.takeIf { it.isNotBlank() }?.let {
-                    put("speechConfig", JSONObject().put("languageCode", it))
-                }
-            })
+            // Native-audio Live models choose their spoken output language automatically.
+            // The explicit language hint is applied to input transcription below instead.
+            put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
             put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
             put("sessionResumption", JSONObject().apply { if (handle != null) put("handle", handle) })
             put("inputAudioTranscription", JSONObject().apply {
