@@ -940,6 +940,10 @@ class PhoneService : AccessibilityService() {
         Regex("""(удал|очист|стер|сотр|добав|сохран|запис|отправ|посл|оплат|куп|заказ|перев|плат[её]ж|подпис|publish|send|delete|remove|clear|save|add|submit|purchase|transfer|pay)\w*""",
             RegexOption.IGNORE_CASE).containsMatchIn(goal)
 
+    private fun coordinateScrollGoal(goal: String): Boolean =
+        Regex("""(прокрут|пролист|листа|листай|scroll|swipe|трек|песн|playlist|плейлист|song)""",
+            RegexOption.IGNORE_CASE).containsMatchIn(goal)
+
     private suspend fun visualTask(
         goal: String, choice: GeminiVision, guard: () -> Unit, budget: Int = STEP_BUDGET, plan: TaskPlan? = null
     ): String? {
@@ -1412,7 +1416,7 @@ class PhoneService : AccessibilityService() {
                     // immediately to Gemini Computer Use when screen images are enabled.
                     val failedStep = attemptedStep
                     val isVisualRecoveryCandidate = planner.images.value &&
-                        failedStep?.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
+                        failedStep != null && failedStep.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
                         reason in setOf("action_failed", "accessibility_rejected") &&
                         (failedStep.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
                     if (isVisualRecoveryCandidate) {
@@ -1437,7 +1441,7 @@ class PhoneService : AccessibilityService() {
                                     .put("actionStatus", "visual_fallback_attempted")
                                     .put("result", "Accessibility failed; Gemini Computer Use inspected the fresh screen and may have dispatched a visual action.")
                                     .put("next", "Inspect this fresh screen and verify the user's requested result. Never repeat an action that may already have been dispatched.")
-                                result("Перешла к анализу экрана. Проверяю результат.")
+                                result("Переключаю анализ на изображение экрана. Проверяю результат.")
                                 return@withLock observation.toString()
                             }
                         }
@@ -1752,6 +1756,9 @@ class PhoneService : AccessibilityService() {
         if (step.target == -1 && step.kind == Kind.TAP &&
             (step.sensitive || coordinateFallbackBlocked(launchSpeech)))
             throw UserNotice("A visual coordinate cannot be used for a destructive or commit action without a labelled control.")
+        if (step.target == -1 && step.kind == Kind.DRAG &&
+            (step.sensitive || coordinateFallbackBlocked(launchSpeech) || !coordinateScrollGoal(launchSpeech)))
+            throw UserNotice("A coordinate-only drag is allowed only for a non-commit scroll request.")
         if (step.sensitive && step.kind in setOf(Kind.WAIT, Kind.SCROLL_TO, Kind.NEW_TAB))
             throw UserNotice("Please handle that sensitive step yourself.")
         if (step.kind == Kind.SEARCH) return submitSearch(before, step, checkTurn)
