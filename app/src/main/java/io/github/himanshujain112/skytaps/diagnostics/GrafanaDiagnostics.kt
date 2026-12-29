@@ -154,6 +154,7 @@ internal object GrafanaOtlpExporter {
                 bytesField(6, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(6, keyValueInt("duration_ms", it))) }.orEmpty(),
                 *event.verified?.let { arrayOf(bytesField(6, keyValueBool("verified", it))) }.orEmpty(),
+                *event.attributes(6),
                 bytesField(9, traceId),
                 bytesField(10, spanIds[index])
             )
@@ -185,7 +186,8 @@ internal object GrafanaOtlpExporter {
                 bytesField(9, keyValue("event.category", event.code.category.wireValue)),
                 bytesField(9, keyValue("event.code", event.code.wireValue)),
                 *event.durationMs?.let { arrayOf(bytesField(9, keyValueInt("duration_ms", it))) }.orEmpty(),
-                *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty()
+                *event.verified?.let { arrayOf(bytesField(9, keyValueBool("verified", it))) }.orEmpty(),
+                *event.attributes(9)
             )
         }
         val scopeSpans = message(
@@ -197,6 +199,21 @@ internal object GrafanaOtlpExporter {
             bytesField(2, scopeSpans)
         )
         return message(bytesField(1, resourceSpans))
+    }
+
+    private fun DiagnosticEvent.attributes(field: Int): Array<ByteArray> {
+        val values = buildList<ByteArray> {
+            sessionId?.let { add(keyValue("session_id", it)) }
+            turnId?.let { add(keyValue("turn_id", it)) }
+            app?.let { add(keyValue("app.package", it)) }
+            action?.let { add(keyValue("action.kind", it)) }
+            targetHash?.let { add(keyValue("target.sha256", it)) }
+            beforeControls?.let { add(keyValueInt("before.controls", it.toLong())) }
+            afterControls?.let { add(keyValueInt("after.controls", it.toLong())) }
+            dispatchAccepted?.let { add(keyValueBool("dispatch.accepted", it)) }
+            reasonCode?.let { add(keyValue("reason.code", it)) }
+        }
+        return values.map { bytesField(field, it) }.toTypedArray()
     }
 
     private fun resource(version: String): ByteArray = message(
