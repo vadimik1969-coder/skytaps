@@ -33,7 +33,7 @@ class ComputerUseTest {
         }
     }
 
-    @Test fun normalizedCoordinatesRequireOneVisibleSafeControl() {
+    @Test fun normalizedCoordinatesResolveControlsAndSupportEmptyCustomViews() {
         assertEquals(Step(Kind.TAP, 0), computerStep(call("""{"x":500,"y":500}"""), page, viewport))
         for (args in listOf("""{"x":1000,"y":500}""", """{"x":500,"y":500.5}""",
             """{"x":0,"y":0}""", """{"x":500,"y":500,"safety_decision":{"decision":"blocked"}}"""))
