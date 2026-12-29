@@ -81,8 +81,16 @@ internal fun liveDecision(step: Step, screen: Screen, geminiLive: Boolean): Deci
         Kind.HOME, Kind.BACK, Kind.RECENTS, Kind.DOWN, Kind.UP -> Decision.RUN
         Kind.TYPE, Kind.TAP -> {
             val target = screen.items.getOrNull(step.target) ?: return Decision.BLOCK
-            if (isSearchField(target) || step.kind == Kind.TAP && isRoutineControl(target) &&
-                target.state !in setOf("checked", "unchecked") && !riskyContext.containsMatchIn(target.evidence()))
+            val context = screen.items.asSequence()
+                .filter { !it.clickable || it.editable }
+                .joinToString(" | ") { it.evidence() }
+            val routineIsSafe = isRoutineControl(target) &&
+                target.state !in setOf("checked", "unchecked") &&
+                !blocked.containsMatchIn(context) &&
+                !permissionTerms.containsMatchIn(context) &&
+                !riskyContext.containsMatchIn(words(screen.app) + " | " + target.evidence() + " | " + context) &&
+                !consequential.containsMatchIn(target.evidence() + " | " + context)
+            if (isSearchField(target) || step.kind == Kind.TAP && routineIsSafe)
                 Decision.RUN else normal
         }
         else -> normal
