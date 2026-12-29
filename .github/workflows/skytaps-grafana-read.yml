@@ -73,11 +73,91 @@ jobs:
 
             await call(client, 'check_grafana_permissions', {}, 'grafana-permissions.json');
             await call(client, 'inspect_loki_labels', { since_minutes: 1440 }, 'loki-labels.json');
-            const logs = await call(
-              client, 'search_skytaps_logs',
-              { query: '{service_name="skytaps"}', since_minutes: 1440, limit: 500 },
-              'skytaps-logs.json'
-            );
+            // Loki's query_range limit is per request. Split saturated windows recursively
+            // so the archive contains the complete 24-hour interval, not just the newest 500 events.
+            const logQuery = '{service_name="skytaps"}';
+            const endNs = BigInt(Date.now()) * 1_000_000n;
+            const startNs = endNs - 86_400_000_000_000n;
+            let lokiWindowCount = 0;
+            const saturatedWindows = [];
+            const allStreams = new Map();
+            const seenEntries = new Set();
+
+            const readWindow = async (windowStart, windowEnd, depth = 0) => {
+              lokiWindowCount += 1;
+              let payload;
+              try {
+                const result = await client.callTool({
+                  name: 'search_skytaps_logs',
+                  arguments: {
+                    query: logQuery,
+                    start: windowStart.toString(),
+                    end: windowEnd.toString(),
+                    limit: 500
+                  }
+                });
+                if (result.isError) throw new Error('MCP tool returned an error');
+                payload = readText(result);
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                failures.push('Loki window ' + windowStart + '..' + windowEnd + ': ' + message);
+                return;
+              }
+
+              const streams = payload?.data?.result || [];
+              const entryCount = streams.reduce((sum, stream) =>
+                sum + (Array.isArray(stream.values) ? stream.values.length : 0), 0);
+
+              if (entryCount >= 500) {
+                const width = windowEnd - windowStart;
+                if (width <= 1n || depth >= 64) {
+                  saturatedWindows.push({ start_ns: windowStart.toString(), end_ns: windowEnd.toString(), entries: entryCount });
+                  return;
+                }
+                const middle = windowStart + width / 2n;
+                await readWindow(windowStart, middle, depth + 1);
+                await readWindow(middle + 1n, windowEnd, depth + 1);
+                return;
+              }
+
+              for (const stream of streams) {
+                const labels = JSON.stringify(stream.stream || {});
+                if (!allStreams.has(labels)) allStreams.set(labels, { stream: stream.stream || {}, values: [] });
+                const target = allStreams.get(labels);
+                for (const value of (stream.values || [])) {
+                  const key = labels + '\\n' + JSON.stringify(value);
+                  if (!seenEntries.has(key)) {
+                    seenEntries.add(key);
+                    target.values.push(value);
+                  }
+                }
+              }
+            };
+
+            await readWindow(startNs, endNs);
+            const mergedStreams = [...allStreams.values()];
+            for (const stream of mergedStreams) {
+              stream.values.sort((a, b) => {
+                const left = BigInt(a[0]);
+                const right = BigInt(b[0]);
+                return left < right ? -1 : left > right ? 1 : 0;
+              });
+            }
+            const logsData = {
+              status: 'success',
+              data: { resultType: 'streams', result: mergedStreams },
+              pagination: {
+                window_minutes: 1440,
+                request_limit: 500,
+                windows_queried: lokiWindowCount,
+                total_entries: seenEntries.size,
+                saturated_windows: saturatedWindows,
+                complete: saturatedWindows.length === 0 && failures.length === 0
+              }
+            };
+            await save('skytaps-logs.json', logsData);
+            const logs = { isError: failures.length > 0, data: logsData };
+
             const traces = await call(
               client, 'search_skytaps_traces',
               { since_minutes: 1440, limit: 50, tags: '{resource.service.name="skytaps"}' },
@@ -101,6 +181,10 @@ jobs:
               tool_count: names.length,
               loki_query_completed: Boolean(logs && !logs.isError),
               loki_stream_count: streams.length,
+              loki_entry_count: logsData.pagination.total_entries,
+              loki_windows_queried: logsData.pagination.windows_queried,
+              loki_saturated_windows: logsData.pagination.saturated_windows,
+              loki_complete: logsData.pagination.complete,
               service_versions: versions,
               tempo_search_completed: tempoOk,
               tempo_search_result_count: Array.isArray(traceData?.traces) ? traceData.traces.length :
