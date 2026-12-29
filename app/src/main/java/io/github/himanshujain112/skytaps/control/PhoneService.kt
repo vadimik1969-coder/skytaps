@@ -1415,10 +1415,11 @@ class PhoneService : AccessibilityService() {
                     // If Accessibility cannot perform a non-destructive tap or scroll, switch
                     // immediately to Gemini Computer Use when screen images are enabled.
                     val failedStep = attemptedStep
-                    val isVisualRecoveryCandidate = planner.images.value &&
-                        failedStep != null && failedStep.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
-                        reason in setOf("action_failed", "accessibility_rejected") &&
-                        (failedStep.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
+                    val isVisualRecoveryCandidate = planner.images.value && failedStep?.let { failed ->
+                        failed.kind in setOf(Kind.TAP, Kind.SCROLL_TO, Kind.UP, Kind.DOWN) &&
+                            reason in setOf("action_failed", "accessibility_rejected") &&
+                            (failed.kind != Kind.TAP || !coordinateFallbackBlocked(launchSpeech))
+                    } == true
                     if (isVisualRecoveryCandidate) {
                         val choice = planner.visualModel()
                         if (choice.model != null) {
