@@ -1976,7 +1976,7 @@ class PhoneService : AccessibilityService() {
                     val bounds = Rect().also(node::getBoundsInScreen)
                     val display = resources.displayMetrics
                     val onScreen = bounds.intersect(0, 0, display.widthPixels, display.heightPixels)
-                    if (node.isVisibleToUser && node.isEnabled && node.isClickable && onScreen &&
+                    if (node.isVisibleToUser && node.isEnabled && node.supportsClickAction() && onScreen &&
                         bounds.width() >= 2 && bounds.height() >= 2) {
                         val tapped = tapAt(bounds.exactCenterX(), bounds.exactCenterY())
                         dispatchReason = if (tapped) "gesture_fallback_dispatched" else "gesture_fallback_rejected"
