@@ -125,3 +125,8 @@ internal fun hasInputMethodWindow(windowTypes: Iterable<Int>): Boolean =
 
 internal fun PhoneService.isInputMethodVisible(): Boolean =
     hasInputMethodWindow(windows.map { it.type })
+
+
+/** Some Android views expose ACTION_CLICK even when isClickable is false. */
+internal fun AccessibilityNodeInfo.supportsClickAction(): Boolean =
+    isClickable || actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
