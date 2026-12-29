@@ -131,7 +131,11 @@ function makeServer() {
         { uid: LOKI_UID, endpoint: "loki/api/v1/query_range" },
         { query, start, end, limit, direction: "backward" }
       );
-      return { content: [{ type: "text", text: JSON.stringify(data).slice(0, 1_400_000) }] };
+      const response = {
+        ...data,
+        _bridge_query: { start: String(start), end: String(end), limit }
+      };
+      return { content: [{ type: "text", text: JSON.stringify(response).slice(0, 1_400_000) }] };
     }
   );
 
