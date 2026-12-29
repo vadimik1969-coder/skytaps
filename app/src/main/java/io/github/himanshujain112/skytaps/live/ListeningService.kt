@@ -10,6 +10,7 @@ import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
@@ -19,6 +20,7 @@ import android.net.NetworkCapabilities
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.os.Bundle
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.widget.Toast
@@ -246,8 +248,9 @@ class ListeningService : Service() {
 
     /** Local standby. The foreground service remains alive while the screen is off; only AudioRecord pauses. */
     private fun wakeModelFolder(app: Skytaps) =
-        app.speech.russianModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
-            ?: app.speech.englishModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
+        // The wake phrase is English; prefer the fixed en-US model instead of following UI language.
+        app.speech.englishModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
+            ?: app.speech.russianModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
 
     private fun startWakeStandby() {
         val app = application as Skytaps
@@ -324,19 +327,23 @@ class ListeningService : Service() {
             return
         }
         val wakeLanguage = if (wakeModel == app.speech.russianModelFolder) "ru-RU" else "en-US"
-        voiceTrace("wake standby listening resumed language=$wakeLanguage")
+        voiceTrace("wake standby listening resumed language=$wakeLanguage model=\${wakeModel.name} en_us_preferred=true")
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(
-                    wakeModel,
-                    microphone(onAudioLevel = { rms, peak ->
+                    modelFolder = wakeModel,
+                    pcm = microphone(wakeStandby = true, onAudioLevel = { rms, peak ->
                         voiceTrace("wake mic level rms=$rms peak=$peak")
-                    })
-                ) { text, final, matched, pendingPrefix ->
-                    val safe = redactDiagnosticText(text).replace(Regex("[\\r\\n\\t]"), " ").take(100)
-                    val stage = if (final) "final" else "partial"
-                    voiceTrace("wake asr $stage language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
-                }
+                    }),
+                    onCandidate = { text, final, matched, pendingPrefix ->
+                        val safe = redactDiagnosticText(text).replace(Regex("[\\r\\n\\t]"), " ").take(100)
+                        val stage = if (final) "final" else "partial"
+                        voiceTrace("wake asr $stage language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
+                    },
+                    onMiss = { rms, peak, pendingPrefix ->
+                        voiceTrace("WAKE_WORD_MISSED reason=audio_detected_but_not_recognized text=\"audio detected but not recognized\" language=$wakeLanguage rms=$rms peak=$peak pending_prefix=$pendingPrefix")
+                    }
+                )
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
@@ -905,6 +912,7 @@ class ListeningService : Service() {
     private fun microphone(
         rate: Int = SAMPLE_RATE,
         duplex: Boolean = false,
+        wakeStandby: Boolean = false,
         onAudioLevel: ((rms: Int, peak: Int) -> Unit)? = null
     ): Flow<ByteArray> = flow {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -913,8 +921,16 @@ class ListeningService : Service() {
         val encoding = AudioFormat.ENCODING_PCM_16BIT
         val minimum = AudioRecord.getMinBufferSize(rate, channel, encoding)
         if (minimum <= 0) throw UserNotice("The microphone is unavailable.")
-        val source = if (duplex) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
-        val recorder = AudioRecord(source, rate, channel, encoding, maxOf(minimum * 2, rate))
+        val audioManager = getSystemService(AudioManager::class.java)
+        val unprocessedSupported = wakeStandby && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        val source = when {
+            duplex -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            unprocessedSupported -> MediaRecorder.AudioSource.UNPROCESSED
+            else -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        }
+        val bufferBytes = maxOf(minimum * 2, if (wakeStandby) rate * 2 else rate)
+        val recorder = AudioRecord(source, rate, channel, encoding, bufferBytes)
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
         try {
@@ -928,7 +944,12 @@ class ListeningService : Service() {
             }
             val echoEnabled = runCatching { echo?.enabled == true }.getOrDefault(false)
             recorder.startRecording()
-            voiceTrace("mic started at $rate source=" + (if (duplex) "VOICE_COMMUNICATION" else "VOICE_RECOGNITION") +
+            val sourceName = when (source) {
+                MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+                else -> "VOICE_RECOGNITION"
+            }
+            voiceTrace("mic started at $rate source=$sourceName bufferBytes=$bufferBytes preRollMs=\${if (wakeStandby) 500 else 0}" +
                 " aecAvailable=$echoAvailable aecEnabled=$echoEnabled")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
