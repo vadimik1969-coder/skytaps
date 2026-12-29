@@ -227,3 +227,29 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
 /** Gemini Live is already the single decision-maker and tool caller; never run a second transcript executor. */
 internal fun shouldRunTranscriptExecutor(mode: Mode): Boolean = mode.provider != io.github.himanshujain112.skytaps.Provider.GEMINI
+
+
+/** Recognizes a fresh, explicit phone-control request so the previous turn's final-action lock cannot block it. */
+internal fun isIndependentPhoneRequest(text: String): Boolean {
+    val normalized = canonical(text)
+    val explicit = listOf(
+        "добавь", "добавить", "внеси", "запиши", "удали", "удалить",
+        "открой", "открыть", "запусти", "запустить", "перейди", "покажи", "найди",
+        "создай", "сделай", "закрой", "закрыть", "закрывай", "закройте", "сверни",
+        "выйди", "вернись", "отмени", "назад", "нажми", "нажать", "тапни", "кликни", "выбери",
+        "включи", "выключи", "сохрани", "сохранить", "отправь", "отправить",
+        "опубликуй", "опубликовать", "подтверди", "подтвердить", "оплати", "оплатить",
+        "закажи", "заказать", "переведи", "перевести",
+        "open", "launch", "add", "delete", "remove", "show", "find", "close", "dismiss",
+        "back", "go back", "tap", "click", "press", "select", "save", "submit", "send",
+        "post", "publish", "confirm", "pay", "purchase", "transfer", "cancel"
+    ).any { phrase ->
+        Regex("(^| )" + Regex.escape(phrase) + "( |$)").containsMatchIn(normalized)
+    }
+    val clarification = listOf(
+        "надо нажать", "нужно нажать", "красный крестик", "крестик справа",
+        "в таблицу", "клавиатуру", "проверь", "проверить", "не добавил", "не добавила",
+        "не сохрани", "не получилось", "не работает"
+    ).any(normalized::contains)
+    return explicit && !clarification
+}
