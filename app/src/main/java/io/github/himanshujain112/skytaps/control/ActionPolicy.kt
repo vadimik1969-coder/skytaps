@@ -79,7 +79,7 @@ private val explicitDestructiveCommand = terms(
     "delete", "remove", "clear", "erase"
 )
 private val destructiveControl = terms(
-    "удал(?:ить|ение)?", "delete", "remove", "clear", "очист(?:ить|ка)", "trash", "erase"
+    "удал(?:ить|и|ите|ение)?", "delete", "remove", "clear", "очист(?:ить|и|ите|ка)", "стереть", "сотри", "trash", "erase"
 )
 
 private fun Item.destructiveControlText(): String =
