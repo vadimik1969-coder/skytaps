@@ -173,7 +173,7 @@ jobs:
             } else {
               lokiWindowCount = 1;
               const result = await call(client, 'search_skytaps_logs',
-                { query: logQuery, since_minutes: 1440, limit: 500 }, 'skytaps-logs-raw.json');
+                { query: logQuery, since_minutes: 15, limit: 500 }, 'skytaps-logs-raw.json');
               const payload = result ? readText(result) : null;
               const streams = payload?.data?.result || [];
               const entryCount = streams.reduce((sum, stream) =>
@@ -182,7 +182,7 @@ jobs:
               logsData = {
                 ...(payload && typeof payload === 'object' ? payload : { data: { result: streams } }),
                 pagination: {
-                  mode: 'legacy_capped_24h', window_minutes: 1440, request_limit: 500,
+                  mode: 'legacy_short_15m', window_minutes: 15, request_limit: 500,
                   windows_queried: 1, total_entries: entryCount,
                   saturated_windows: saturatedWindows,
                   complete: Boolean(result && !result.isError && entryCount < 500)
