@@ -463,3 +463,25 @@ internal fun decodeStep(text: String, screen: Screen): Step {
     if (json.has("sensitive") && json.opt("sensitive") !is Boolean) throw UserNotice("Invalid approval flag.")
     return Step(kind, target, value, json.optBoolean("sensitive")).also(screen::validate)
 }
+
+/** Recognizes a row delete affordance without relying on its current screen coordinates. */
+internal fun Screen.isRowDeleteControl(target: Int): Boolean {
+    val item = items.getOrNull(target) ?: return false
+    if (!item.clickable) return false
+    val id = item.viewId.substringAfterLast('/').lowercase()
+    val label = canonical(item.label)
+    if (listOf("удал", "delete", "remove", "trash").any { label.contains(it) || id.contains(it) }) return true
+    val box = item.box() ?: return false
+    if (item.label.isNotBlank() || id.isNotBlank() || box.width > 120 || box.height > 120) return false
+    val rightEdge = items.mapNotNull { it.box()?.right }.maxOrNull() ?: return false
+    if (box.right < (rightEdge * 0.92).toInt()) return false
+    val centerX = (box.left + box.right) / 2
+    val centerY = (box.top + box.bottom) / 2
+    return items.count { other ->
+        val otherBox = other.box()
+        other !== item && other.clickable && otherBox != null &&
+            otherBox.width <= 120 && otherBox.height <= 120 &&
+            kotlin.math.abs(((otherBox.left + otherBox.right) / 2) - centerX) <= 16 &&
+            kotlin.math.abs(((otherBox.top + otherBox.bottom) / 2) - centerY) >= 80
+    } >= 2
+}
