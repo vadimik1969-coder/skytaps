@@ -10,14 +10,29 @@ import java.io.File
 
 /** Local wake phrase only; never sends standby audio to a provider. */
 internal object WakePhrase {
+    private fun tokens(text: String) = text.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+        .replace(Regex("[^a-zа-я0-9 ]"), " ")
+        .trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+
     fun matches(text: String): Boolean {
-        val words = text.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
-            .replace(Regex("[^a-zа-я0-9 ]"), " ")
-            .trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = tokens(text)
         return words == listOf("hi", "bubble") ||
             words == listOf("high", "bubble") ||
             words == listOf("хай", "бабл")
     }
+
+    /** Vosk may split a short wake phrase into two finalized utterances separated by silence. */
+    internal fun matchesSegments(previous: String, current: String): Boolean {
+        if (matches(current)) return true
+        val before = tokens(previous).lastOrNull()
+        val now = tokens(current)
+        return before in setOf("hi", "high", "хай") && now == listOf("bubble") ||
+            before == "хай" && now == listOf("бабл")
+    }
+
+    /** Keep only a possible first word; unrelated speech cannot accumulate into a wake phrase. */
+    internal fun pendingPrefix(text: String): String =
+        tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "хай") }.orEmpty()
 
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
@@ -30,8 +45,15 @@ internal suspend fun awaitWakePhrase(modelFolder: File, pcm: Flow<ByteArray>) {
     Model(modelFolder.path).use { model ->
         Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
             decoder.setEndpointerDelays(5f, 0.36f, 18f)
+            var pendingPrefix = ""
             pcm.first { block ->
-                decoder.acceptWaveForm(block, block.size) && WakePhrase.matchesResult(decoder.result)
+                if (!decoder.acceptWaveForm(block, block.size)) false
+                else {
+                    val text = runCatching { JSONObject(decoder.result).optString("text") }.getOrDefault("")
+                    val matched = WakePhrase.matches(text) || WakePhrase.matchesSegments(pendingPrefix, text)
+                    pendingPrefix = if (matched) "" else WakePhrase.pendingPrefix(text)
+                    matched
+                }
             }
         }
     }
