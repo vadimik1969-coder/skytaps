@@ -171,12 +171,6 @@ class PhoneService : AccessibilityService() {
     @Volatile private var suppressUnverifiedAudio = false
     @Volatile private var verificationWarningSent = false
     internal val suppressGeminiAudio get() = suppressUnverifiedAudio
-    private val successClaim = Regex(
-        """(?i)(?<!\p{L})(?:успешно|готово|добав(?:лен|лена|лено|лены)|создан(?:о|а|ы)?|сохран(?:ен|ена|ено|ены|ён|ёна|ёно|ёны)|удал(?:ен|ена|ено|ены|ён|ёна|ёно|ёны)|измен(?:ен|ена|ено|ены)|отправлен(?:а|о|ы)?|внесен(?:а|о|ы)?|выполнен(?:а|о|ы)?|added|created|saved|deleted|updated|sent|completed|done|success(?:fully)?)(?!\p{L})"""
-    )
-    private val negativeOutcome = Regex(
-        """(?i)(?:не\s+(?:удал\p{L}*|добав\p{L}*|сохран\p{L}*|отправ\p{L}*)|не\s+удалось|не\s+могу\s+подтвердить|не\s+подтвержден\p{L}*|cannot|can't|could\s+not|not\s+verified|failed|unable)"""
-    )
 
     internal fun overlayBusy(text: String) = overlay.busy(text, ::stop)
 
@@ -1022,19 +1016,18 @@ class PhoneService : AccessibilityService() {
 
     fun answer(text: String) {
         if (!live || touched || text.isBlank()) return
-        val spoken = text.trim().takeLast(500)
-        if (commitVerificationPending && !commitVerificationObserved &&
-            successClaim.containsMatchIn(spoken) && !negativeOutcome.containsMatchIn(spoken)) {
+        if (commitVerificationPending && !commitVerificationObserved) {
+            // Keep Gemini audio muted until it has independently observed the post-commit screen.
             suppressUnverifiedAudio = true
-            listening("Результат ещё не подтверждён.")
             if (!verificationWarningSent) {
                 verificationWarningSent = true
-                voiceTrace("unverified success claim suppressed")
-                speaker?.invoke("Я пока не могу подтвердить результат.")
+                voiceTrace("assistant output held until commit verification observation")
+                listening("Проверяю результат.")
+                speaker?.invoke("Проверяю результат.")
             }
             return
         }
-        if (!awaitingAction) listening(spoken)
+        if (!awaitingAction) listening(text.trim().takeLast(500))
     }
 
     /** Diagnostic snapshots intentionally omit visible text and typed values. */
@@ -1324,7 +1317,7 @@ class PhoneService : AccessibilityService() {
                 if (commitAction) {
                     commitVerificationPending = true
                     commitVerificationObserved = false
-                    suppressUnverifiedAudio = false
+                    suppressUnverifiedAudio = true
                     verificationWarningSent = false
                     DiagnosticRecorder.record(DiagnosticCode.ACTION_UNVERIFIED, verified = false)
                 }
