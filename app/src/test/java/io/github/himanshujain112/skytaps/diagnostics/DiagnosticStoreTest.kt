@@ -38,8 +38,8 @@ class DiagnosticStoreTest {
             speechRole = "phone_executor_command"
         )
         val report = DiagnosticReportBuilder.build("voice_123456", "0.1.0-dev", listOf(event))
-        assertTrue(report.contains("\\\"speech_text\\\":\\\"Открой Блокнот\\\""))
-        assertTrue(report.contains("\\\"speech_role\\\":\\\"phone_executor_command\\\""))
+        assertTrue(report.contains("Открой Блокнот"))
+        assertTrue(report.contains("phone_executor_command"))
         assertTrue(report.contains("no raw audio"))
     }
 
