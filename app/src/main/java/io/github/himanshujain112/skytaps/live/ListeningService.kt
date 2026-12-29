@@ -33,6 +33,7 @@ import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
 import io.github.himanshujain112.skytaps.voiceTrace
+import io.github.himanshujain112.skytaps.redactDiagnosticText
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
 import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
 import io.github.himanshujain112.skytaps.voiceTraceTranscript
@@ -326,7 +327,15 @@ class ListeningService : Service() {
         voiceTrace("wake standby listening resumed language=$wakeLanguage")
         wakeJob = scope.launch {
             try {
-                awaitWakePhrase(wakeModel, microphone())
+                awaitWakePhrase(
+                    wakeModel,
+                    microphone(onAudioLevel = { rms, peak ->
+                        voiceTrace("wake mic level rms=$rms peak=$peak")
+                    })
+                ) { text, final, matched, pendingPrefix ->
+                    val safe = redactDiagnosticText(text).replace(Regex("[\\r\\n\\t]"), " ").take(100)
+                    voiceTrace("wake asr \${if (final) "final" else "partial"} language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
+                }
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
@@ -892,7 +901,11 @@ class ListeningService : Service() {
         }
     }
 
-    private fun microphone(rate: Int = SAMPLE_RATE, duplex: Boolean = false): Flow<ByteArray> = flow {
+    private fun microphone(
+        rate: Int = SAMPLE_RATE,
+        duplex: Boolean = false,
+        onAudioLevel: ((rms: Int, peak: Int) -> Unit)? = null
+    ): Flow<ByteArray> = flow {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw UserNotice("Allow microphone access in Skytaps.")
         val channel = AudioFormat.CHANNEL_IN_MONO
@@ -919,9 +932,26 @@ class ListeningService : Service() {
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
+            var lastAudioLevelAt = 0L
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(data, 0, data.size)
                 if (n <= 0) throw UserNotice("Microphone disconnected.")
+                val now = System.nanoTime() / 1_000_000L
+                if (onAudioLevel != null && now - lastAudioLevelAt >= 2_000L) {
+                    var sumSquares = 0.0
+                    var peak = 0
+                    var samples = 0
+                    for (i in 0 until n - 1 step 2) {
+                        val sample = ((data[i + 1].toInt() shl 8) or (data[i].toInt() and 0xff)).toShort().toInt()
+                        val magnitude = kotlin.math.abs(sample)
+                        peak = maxOf(peak, magnitude)
+                        sumSquares += sample.toDouble() * sample.toDouble()
+                        samples++
+                    }
+                    val rms = if (samples == 0) 0 else kotlin.math.sqrt(sumSquares / samples).toInt()
+                    onAudioLevel(rms, peak)
+                    lastAudioLevelAt = now
+                }
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
                 emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
