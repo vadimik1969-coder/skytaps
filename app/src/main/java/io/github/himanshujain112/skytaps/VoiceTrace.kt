@@ -48,7 +48,7 @@ internal fun Context.voiceTraceActionPolicy(targetText: String, policyResult: St
     if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
     val safeTarget = redactDiagnosticText(targetText).replace(Regex("[\\r\\n\\t]"), " ").take(120)
     val safeDecision = policyResult.takeIf { it in setOf("RUN", "REVIEW", "BLOCK") } ?: "UNKNOWN"
-    voiceTrace("action_policy target_text=\\"$safeTarget\\" policy_result=$safeDecision")
+    voiceTrace("action_policy target_text=\"$safeTarget\" policy_result=$safeDecision")
 }
 
 /** Log the structured phone-tool request with sensitive fields masked. */
