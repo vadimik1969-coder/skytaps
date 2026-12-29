@@ -57,8 +57,20 @@ private val ambiguous = setOf(
     "accept", "agree", "i agree", "finish", "update", "enable", "disable", "confirm", "verify", "submit"
 )
 private val search = terms("search", "query", "find")
-private val routineControls = setOf("play", "play video", "pause", "pause video", "search", "back", "home",
-    "previous", "new tab", "chats", "inbox", "messages", "close", "expand", "next video", "full screen")
+private val routineControls = setOf(
+    "play", "play video", "pause", "pause video", "search", "back", "home",
+    "previous", "new tab", "chats", "inbox", "messages", "close", "close app", "close application",
+    "cancel", "dismiss", "expand", "next video", "full screen",
+    "закрыть", "закрой", "закрыть приложение", "закрой приложение", "закрыть окно", "закрой окно",
+    "отмена", "отменить", "отмени", "свернуть", "сверни", "назад", "домой"
+)
+
+internal fun isRoutineControl(item: Item): Boolean {
+    val label = words(item.label)
+    val id = words(item.viewId.substringAfterLast('/').replace(camelCase, " "))
+    return label in routineControls || id in routineControls ||
+        id in setOf("close button", "close btn", "close icon", "cancel button", "cancel btn", "dismiss button")
+}
 
 /** A live model sometimes flags every tap in a sequence. Only relax that flag on known navigation. */
 internal fun liveDecision(step: Step, screen: Screen, geminiLive: Boolean): Decision {
@@ -69,7 +81,7 @@ internal fun liveDecision(step: Step, screen: Screen, geminiLive: Boolean): Deci
         Kind.HOME, Kind.BACK, Kind.RECENTS, Kind.DOWN, Kind.UP -> Decision.RUN
         Kind.TYPE, Kind.TAP -> {
             val target = screen.items.getOrNull(step.target) ?: return Decision.BLOCK
-            if (isSearchField(target) || step.kind == Kind.TAP && words(target.label) in routineControls &&
+            if (isSearchField(target) || step.kind == Kind.TAP && isRoutineControl(target) &&
                 target.state !in setOf("checked", "unchecked") && !riskyContext.containsMatchIn(target.evidence()))
                 Decision.RUN else normal
         }
