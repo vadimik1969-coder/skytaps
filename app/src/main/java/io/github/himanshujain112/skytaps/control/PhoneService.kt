@@ -149,6 +149,8 @@ class PhoneService : AccessibilityService() {
     private var directTask: Deferred<JSONObject?>? = null
     private var remainingSteps: List<Step> = emptyList()
     private var launchSpeech = ""
+    /** True only for a finalized user utterance received by the active live voice session. */
+    private var launchSpeechTrusted = false
     private var actionRequest = false
     private var directKind: Kind? = null
     private var handled = false
@@ -575,6 +577,7 @@ class PhoneService : AccessibilityService() {
         }
         if (!live) conversation.forgetTargets()
         launchSpeech = command.take(600)
+        launchSpeechTrusted = false
         DiagnosticRecorder.beginTurn()
         DiagnosticRecorder.speech(DiagnosticCode.VOICE_COMMAND_RECEIVED, launchSpeech, "phone_executor_command")
         if (isIndependentPhoneRequest(command)) turn.resetActionGuard()
@@ -622,6 +625,7 @@ class PhoneService : AccessibilityService() {
         directTask?.cancel()
         directTask = null
         launchSpeech = ""
+        launchSpeechTrusted = false
         turn.end()
         nextUtterance = true
         review?.complete(false)
@@ -658,6 +662,7 @@ class PhoneService : AccessibilityService() {
             directTask?.cancel()
             directTask = null
             launchSpeech = ""
+            launchSpeechTrusted = false
             voiceTrace("speech detected")
             val root = rootInActiveWindow
             turn.begin(root?.packageName?.toString(), root?.windowId)
@@ -722,6 +727,7 @@ class PhoneService : AccessibilityService() {
         actionRequest = first != null || isActionRequest(text)
         // Keep the complete spoken request for intent matching; the persistent journal stores only its hash.
         launchSpeech = text.take(600)
+        launchSpeechTrusted = true
         if (actionRequest) DiagnosticRecorder.speech(DiagnosticCode.VOICE_COMMAND_RECEIVED, launchSpeech, "gemini_phone_request")
         // Gemini Live already owns the spoken conversation and phone-tool loop.
         // Starting visualTask here creates a second, independent executor that can
@@ -1725,7 +1731,10 @@ class PhoneService : AccessibilityService() {
         }
         val bounds = before.items.getOrNull(step.target)?.bounds
         val geminiLive = live && planner.mode.value == Mode.GEMINI_LIVE && !visualPlanning
-        val decision = liveDecision(step, before, geminiLive)
+        val decision = liveDecision(
+            step, before, geminiLive,
+            voiceCommand = launchSpeech.takeIf { live && launchSpeechTrusted }
+        )
         val message = if (decision == Decision.REVIEW && geminiLive) chatApproval.action(before, step) else null
         val preapproved = message != null && chatApproval.canSkip(message)
         when (decision) {
