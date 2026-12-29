@@ -44,6 +44,14 @@ class ComputerUseTest {
         val customView = page.copy(items = listOf(button.copy(clickable = false)))
         assertEquals(Step(Kind.TAP, -1, "510 1020"),
             computerStep(call("""{"x":500,"y":500}"""), customView, viewport))
+        // AIMP-like Custom Views can expose no Accessibility items at all.
+        val emptyCustomView = Screen("AIMP", 18, emptyList())
+        assertEquals(Step(Kind.TAP, -1, "510 1020"),
+            computerStep(call("""{"x":500,"y":500}"""), emptyCustomView, viewport))
+        assertThrows(UserNotice::class.java) {
+            computerStep(call("""{"x":500,"y":500,"safety_decision":{"decision":"require_confirmation"}}"""),
+                emptyCustomView, viewport)
+        }
         // Permission prompts are no longer blocked: they are asked and answered by voice.
         val permission = page.copy(items = listOf(button.copy(label = "Allow permission")))
         assertEquals(Decision.REVIEW, decide(computerStep(call("""{"x":500,"y":500}"""), permission, viewport), permission))
