@@ -635,7 +635,8 @@ class ListeningService : Service() {
                     onFailureCode = { code -> voiceTrace("Gemini connection closed ${code ?: "transport"}") },
                     config = LiveConfig(
                         model = app.planner.liveModel.value.ifBlank { GeminiLive.DEFAULT_MODEL },
-                        languageCode = app.planner.speechLanguage.value.resolve(),
+                        languageCode = app.planner.speechLanguage.value.resolve()
+                            ?: if (app.planner.localSpeechIsRussian()) "ru-RU" else null,
                         instructions = sessionInstructions(app, memoryOn),
                         memory = memoryOn,
                         // Continue the same Gemini conversation after a pause or a short stop.
