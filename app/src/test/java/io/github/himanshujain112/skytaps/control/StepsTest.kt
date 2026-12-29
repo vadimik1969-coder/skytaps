@@ -51,6 +51,21 @@ class StepsTest {
         assertEquals(Kind.UP, decodeStep("""{"action":"up","target":2}""", screen).kind)
     }
 
+    @Test fun visualCoordinatesAreAcceptedOnlyWhenCompleteAndNonNegative() {
+        val customView = Screen("com.aimp.player", 1, emptyList())
+        customView.validate(Step(Kind.TAP, -1, "540 920"))
+        customView.validate(Step(Kind.DRAG, -1, "540 1700 540 760"))
+        assertThrows(UserNotice::class.java) {
+            customView.validate(Step(Kind.TAP, -1, "540"))
+        }
+        assertThrows(UserNotice::class.java) {
+            customView.validate(Step(Kind.TAP, -1, "-1 920"))
+        }
+        assertThrows(UserNotice::class.java) {
+            customView.validate(Step(Kind.DRAG, -1, "540 1700 540"))
+        }
+    }
+
     @Test fun rejectsUnsupportedOrMalformedActions() {
         listOf(
             """{"action":"back"}{"action":"home"}""",
