@@ -330,7 +330,7 @@ private val recordActionWords = setOf(
 private val recordStopWords = recordActionWords + setOf(
     "обе", "оба", "обоих", "обеих", "две", "два", "все", "всё", "всех", "all", "both", "every", "each",
     "первую", "первый", "первая", "первое", "первого", "вторую", "второй", "вторая", "второе", "второго",
-    "first", "second", "попробуй", "пожалуйста", "еще", "ещё", "именно", "запись", "записи"
+    "first", "second", "попробуй", "пожалуйста", "еще", "ещё", "именно", "запись", "записи", "е", "го", "му"
 )
 
 /** Normalize spoken Russian ordinal dates such as "двадцать четвёртое число" to the visible "24". */
