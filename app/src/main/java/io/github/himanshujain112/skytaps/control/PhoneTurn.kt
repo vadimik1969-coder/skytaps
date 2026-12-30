@@ -20,6 +20,11 @@ internal class PhoneTurn(private val clock: () -> Long) {
     // and provider/tool interruptions. Only a new independent spoken request resets it.
     private var committedAction: String? = null
     private var commitActionLocked = false
+    // A delete menu item may only open the app's own confirmation dialog. Permit one
+    // matching confirmation tap from that exact fresh dialog, then lock again.
+    private var deleteConfirmationPending = false
+    private var deleteConfirmationUsed = false
+    private var deleteConfirmationScreen: Screen? = null
     val active get() = expires > clock()
     val hasActed get() = count > 0
     var epoch = 0
@@ -97,6 +102,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
     fun resetActionGuard() {
         committedAction = null
         commitActionLocked = false
+        deleteConfirmationPending = false
+        deleteConfirmationUsed = false
+        deleteConfirmationScreen = null
     }
 
     /** Final/irreversible controls are recognized from their accessible label or resource ID,
@@ -126,11 +134,68 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return strongCommit || addCommit
     }
 
-    /** Once a final action is dispatched, permit only observation and scrolling until a new
-     * independent user request. This applies uniformly to every app and survives interruptions. */
+    private fun isDeleteTarget(screen: Screen, step: Step): Boolean {
+        if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION)) return false
+        val item = screen.items.getOrNull(step.target) ?: return false
+        val evidence = canonical(item.label + " " + item.viewId.substringAfterLast('/') + " " + step.text)
+        return listOf("удал", "delete", "remove", "trash", "erase").any(evidence::contains)
+    }
+
+    private fun isDeleteConfirmationTarget(screen: Screen, step: Step): Boolean {
+        if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || screen != deleteConfirmationScreen) return false
+        val prompt = screen.items.any { item ->
+            !item.clickable && listOf("вы уверены", "удалить", "delete", "permanently", "заметк", "запис")
+                .any(canonical(item.label)::contains)
+        }
+        val candidates = screen.items.indices.filter { index ->
+            val item = screen.items[index]
+            if (!item.clickable) return@filter false
+            val label = canonical(item.label + " " + item.viewId.substringAfterLast('/'))
+            val destructive = listOf("удал", "delete", "remove", "trash", "erase").any(label::contains)
+            val affirmative = prompt && label in setOf("ok", "okay", "да", "yes", "confirm", "подтвердить", "подтверждаю")
+            destructive || affirmative
+        }
+        return candidates.size == 1 && candidates.single() == step.target
+    }
+
+    /** Arm one follow-up only when a delete tap opened an actual confirmation surface. */
+    fun armDeleteConfirmation(before: Screen, step: Step, after: Screen): Boolean {
+        if (!commitActionLocked || deleteConfirmationUsed || !isDeleteTarget(before, step) ||
+            after.app != before.app || after == before) return false
+        val prompt = after.items.any { item ->
+            !item.clickable && listOf("вы уверены", "удалить", "delete", "permanently", "заметк", "запис")
+                .any(canonical(item.label)::contains)
+        }
+        val cancel = after.items.any { item ->
+            item.clickable && canonical(item.label) in setOf("отмена", "cancel", "нет", "no")
+        }
+        val candidates = after.items.indices.filter { index ->
+            val item = after.items[index]
+            if (!item.clickable) return@filter false
+            val label = canonical(item.label + " " + item.viewId.substringAfterLast('/'))
+            val destructive = listOf("удал", "delete", "remove", "trash", "erase").any(label::contains)
+            val affirmative = prompt && label in setOf("ok", "okay", "да", "yes", "confirm", "подтвердить", "подтверждаю")
+            destructive || affirmative
+        }
+        if (candidates.size != 1 || !(prompt || after.window != before.window && cancel)) return false
+        deleteConfirmationPending = true
+        deleteConfirmationScreen = after
+        return true
+    }
+
+    fun deleteConfirmationPending(screen: Screen): Boolean =
+        deleteConfirmationPending && screen == deleteConfirmationScreen
+
+    /** Once a final action is dispatched, permit only observation and scrolling, except for
+     * one app-owned confirmation tap that follows a fresh, explicit delete dialog. */
     fun allowAction(screen: Screen, step: Step, forceCommit: Boolean = false): Boolean {
         val observational = step.kind in setOf(Kind.UP, Kind.DOWN, Kind.SCROLL_TO, Kind.WAIT)
-        if (commitActionLocked && !observational) return false
+        if (commitActionLocked && !observational) {
+            if (!deleteConfirmationPending || !isDeleteConfirmationTarget(screen, step)) return false
+            deleteConfirmationPending = false
+            deleteConfirmationUsed = true
+            deleteConfirmationScreen = null
+        }
         if (isCommitAction(screen, step, forceCommit)) {
             commitActionLocked = true
             val item = screen.items.getOrNull(step.target)
