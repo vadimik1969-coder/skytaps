@@ -327,49 +327,115 @@ private val recordActionWords = setOf(
     "на", "за", "по", "от", "в", "из", "число", "числа", "числе", "дата", "день", "месяц",
     "руб", "рубль", "рубля", "рублей", "грн", "гривна", "гривны", "гривен"
 )
+private val recordStopWords = recordActionWords + setOf(
+    "обе", "оба", "обоих", "обеих", "две", "два", "все", "всё", "всех", "all", "both", "every", "each",
+    "первую", "первый", "первая", "первое", "первого", "вторую", "второй", "вторая", "второе", "второго",
+    "first", "second", "попробуй", "пожалуйста", "еще", "ещё", "именно", "запись", "записи"
+)
+
+/** Normalize spoken Russian ordinal dates such as "двадцать четвёртое число" to the visible "24". */
+private fun recordTokens(value: String): Set<String> {
+    val tokens = canonical(value).replace('ё', 'е').split(' ').filter { it.isNotBlank() }.toMutableList()
+    val units = mapOf(
+        "первое" to 1, "первый" to 1, "первого" to 1,
+        "второе" to 2, "второй" to 2, "второго" to 2,
+        "третье" to 3, "третий" to 3, "третьего" to 3,
+        "четвертое" to 4, "четвертый" to 4, "четвертого" to 4,
+        "пятое" to 5, "пятый" to 5, "пятого" to 5,
+        "шестое" to 6, "шестой" to 6, "шестого" to 6,
+        "седьмое" to 7, "седьмой" to 7, "седьмого" to 7,
+        "восьмое" to 8, "восьмой" to 8, "восьмого" to 8,
+        "девятое" to 9, "девятый" to 9, "девятого" to 9,
+        "десятое" to 10, "десятый" to 10, "десятого" to 10
+    )
+    val twenty = tokens.indexOf("двадцать")
+    if (twenty >= 0 && twenty + 1 < tokens.size) {
+        val unit = units[tokens[twenty + 1]]
+        if (unit != null) {
+            tokens[twenty] = (20 + unit).toString()
+            tokens.removeAt(twenty + 1)
+        }
+    }
+    return tokens.filter { it !in recordStopWords }.toSet()
+}
+
+private fun requestedRecordOrdinal(request: String): Int? {
+    val tokens = canonical(request).replace('ё', 'е').split(' ')
+    return when {
+        tokens.any { it in setOf("вторую", "второй", "вторая", "второе", "второго", "second") } -> 1
+        tokens.any { it in setOf("первую", "первый", "первая", "первое", "первого", "first") } -> 0
+        else -> null
+    }
+}
+
+private fun Screen.relatedRowIndices(target: Int): List<Int> {
+    val item = items.getOrNull(target) ?: return emptyList()
+    item.row?.let { row -> return items.indices.filter { items[it].row == row } }
+    val targetBox = item.box() ?: return listOf(target)
+    val centerY = (targetBox.top + targetBox.bottom) / 2
+    val centerX = (targetBox.left + targetBox.right) / 2
+    // WebView lists often omit collection row metadata. Infer the row from the nearest
+    // repeated small control in the same column, then include only labels in that row band.
+    val nearestRowGap = items.indices.asSequence().filter { index ->
+        val candidate = items[index]
+        val box = candidate.box() ?: return@filter false
+        index != target && candidate.clickable && box.width <= 120 && box.height <= 120 &&
+            kotlin.math.abs(((box.left + box.right) / 2) - centerX) <= maxOf(24, targetBox.width)
+    }.mapNotNull { index ->
+        items[index].box()?.let { kotlin.math.abs(((it.top + it.bottom) / 2) - centerY) }
+    }.filter { it > 0 }.minOrNull()
+    val baseBand = maxOf(64, targetBox.height * 2)
+    val band = nearestRowGap?.let { minOf(baseBand, (it / 2 - 6).coerceAtLeast(20)) } ?: baseBand
+    return items.indices.filter { index ->
+        val box = items[index].box()
+        box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - centerY) <= band
+    }
+}
+
+private fun Screen.deleteRowGroups(): List<List<Int>> {
+    val groups = linkedMapOf<Int, MutableSet<Int>>()
+    items.indices.filter { isRowDeleteControl(it) }.forEach { target ->
+        val box = items[target].box()
+        val key = items[target].row ?: box?.let { -((it.top + it.bottom) / 2 + 1) } ?: -(target + 1)
+        groups.getOrPut(key) { linkedSetOf() }.addAll(relatedRowIndices(target))
+    }
+    return groups.values.map { it.toList() }.sortedBy { group ->
+        group.mapNotNull { items[it].box()?.let { box -> ((box.top + box.bottom) / 2).toDouble() } }.average()
+    }
+}
 
 /** A delete control is actionable only when its label/row identifies the requested record. */
 internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolean {
     val item = items.getOrNull(target) ?: return false
     val targetBox = item.box()
-    val row = item.row
-    val related = if (row != null) items.filter { it.row == row }
-        else if (targetBox != null) {
-            val centerY = (targetBox.top + targetBox.bottom) / 2
-            val centerX = (targetBox.left + targetBox.right) / 2
-            // On WebView-backed lists Android often omits collection row metadata. Estimate
-            // the row band from neighbouring small controls in the same column so the text,
-            // amount and delete icon are grouped without swallowing the adjacent record.
-            val nearestRowGap = items.asSequence().filter { candidate ->
-                val box = candidate.box() ?: return@filter false
-                candidate != item && candidate.clickable && box.width <= 120 && box.height <= 120 &&
-                    kotlin.math.abs(((box.left + box.right) / 2) - centerX) <= maxOf(24, targetBox.width)
-            }.mapNotNull { candidate ->
-                candidate.box()?.let { kotlin.math.abs(((it.top + it.bottom) / 2) - centerY) }
-            }.filter { it > 0 }.minOrNull()
-            val baseBand = maxOf(64, targetBox.height * 2)
-            val band = nearestRowGap?.let { minOf(baseBand, (it / 2 - 6).coerceAtLeast(20)) } ?: baseBand
-            items.filter { candidate ->
-                val box = candidate.box()
-                box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - centerY) <= band
-            }
-        } else listOf(item)
+    val related = relatedRowIndices(target).map { items[it] }
     val label = canonical(item.label)
     val id = item.viewId.substringAfterLast('/').lowercase()
     val selfDescribing = label.contains("удал") || label.contains("delete") ||
         label.contains("remove") || id.contains("delete") || id.contains("remove") || id.contains("trash")
-    if (row == null && targetBox == null && !selfDescribing) return false
+    if (item.row == null && targetBox == null && !selfDescribing) return false
 
-    val requested = canonical(request).split(' ').filter { token ->
-        token.isNotBlank() && token !in recordActionWords &&
-            token !in setOf("одну", "один", "одно", "из", "них", "все", "всё", "всех", "е", "го", "му",
-                "дубликат", "дубликаты", "повтор", "повторную") &&
-            (token.any(Char::isLetter) || token.all(Char::isDigit))
+    val ordinal = requestedRecordOrdinal(request)
+    if (ordinal != null) {
+        val selected = deleteRowGroups().getOrNull(ordinal) ?: return false
+        return target in selected
     }
-    val rowTokens = canonical(related.joinToString(" ") { it.label }).split(' ').toSet()
-    if (requested.isNotEmpty() && requested.all { it in rowTokens }) return true
 
-    // "Удали одну из двух одинаковых" is safe only when the selected row has an identical peer.
+    val requested = recordTokens(request)
+    val rowTokens = recordTokens(related.joinToString(" ") { it.label })
+    if (requested.isNotEmpty() && requested.all { it in rowTokens }) {
+        val matchingRows = deleteRowGroups().filter { group ->
+            val tokens = recordTokens(group.joinToString(" ") { items[it].label })
+            requested.all { it in tokens }
+        }
+        val requestWords = canonical(request).replace('ё', 'е').split(' ')
+        val asksForBoth = requestWords.any { it in setOf("обе", "оба", "обоих", "обеих", "две", "два", "both") }
+        val asksForAll = requestWords.any { it in setOf("все", "всё", "всех", "all", "every", "each") }
+        return target in relatedRowIndices(target) &&
+            (matchingRows.size == 1 || asksForAll || asksForBoth && matchingRows.size == 2)
+    }
+
+    // "Delete one of the identical duplicates" is safe only when the selected row has an identical peer.
     val normalizedRequest = canonical(request)
     val vagueDuplicateRequest = normalizedRequest.contains("одну из них") ||
         normalizedRequest.contains("один из них") || normalizedRequest.contains("одно из них") ||
@@ -378,32 +444,42 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
     if (!vagueDuplicateRequest || targetBox == null) return false
     val targetText = canonical(related.joinToString(" ") { it.label })
         .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim()
-    if (targetText.isBlank()) return false
-    val centers = items.mapNotNull { it.box()?.let { box -> (box.top + box.bottom) / 2 } }.distinct()
-    return centers.any { center ->
-        kotlin.math.abs(center - ((targetBox.top + targetBox.bottom) / 2)) > maxOf(24, targetBox.height / 2) &&
-            canonical(items.filter { candidate ->
-                val box = candidate.box()
-                box != null && kotlin.math.abs(((box.top + box.bottom) / 2) - center) <= maxOf(20, targetBox.height / 2)
-            }.joinToString(" ") { it.label })
-                .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim() == targetText
+    val groups = deleteRowGroups()
+    return groups.any { group ->
+        group !== related && group.map { items[it] }.joinToString(" ") { it.label }
+            .let { canonical(it).replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim() == targetText }
     }
 }
 
 internal fun Screen.observation(): JSONObject {
     val nodes = JSONArray()
+    val inferredRows = mutableMapOf<Int, Int>()
+    items.indices.filter { isRowDeleteControl(it) }.forEach { target ->
+        val box = items[target].box()
+        val rowId = items[target].row ?: box?.let { -((it.top + it.bottom) / 2 + 1) } ?: return@forEach
+        relatedRowIndices(target).forEach { index ->
+            if (items[index].row == null && inferredRows[index] == null) inferredRows[index] = rowId
+        }
+    }
     items.forEachIndexed { i, item ->
         nodes.put(JSONObject().put("id", i).put("label", item.label)
             .put("tap", item.clickable).put("edit", item.editable)
             .put("scroll", item.scrollable).put("state", item.state)
             .put("enabled", item.enabled).apply {
                 if (item.role.isNotBlank()) put("role", item.role)
-                item.row?.let { put("row", it) }
+                (item.row ?: inferredRows[i])?.let { put("row", it) }
                 if (isSearchField(item)) put("search", true)
                 if (item.link) put("link", true)
                 if (item.longClickable) put("hold", true)
                 if (item.actions.isNotEmpty()) put("actions", JSONArray(item.actions))
                 if (item.directions.isNotEmpty()) put("directions", item.directions)
+                if (isRowDeleteControl(i)) {
+                    put("deleteControl", true)
+                    val summary = relatedRowIndices(i).mapNotNull { index ->
+                        items[index].label.takeIf { it.isNotBlank() && index != i }
+                    }.distinct().joinToString(" · ").take(240)
+                    if (summary.isNotBlank()) put("rowSummary", summary)
+                }
                 item.box()?.let { put("bounds", JSONArray(listOf(it.left, it.top, it.right, it.bottom))) }
             })
     }
