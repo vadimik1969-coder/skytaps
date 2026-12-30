@@ -145,7 +145,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
         if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || screen != deleteConfirmationScreen) return false
         val prompt = screen.items.any { item ->
             !item.clickable && listOf("вы уверены", "удалить", "delete", "permanently", "заметк", "запис")
-                .any(canonical(item.label)::contains)
+                .any { term -> canonical(item.label).contains(term) }
         }
         val candidates = screen.items.indices.filter { index ->
             val item = screen.items[index]
