@@ -73,8 +73,11 @@ internal class VoiceTurns {
 private fun isNaturalEndCommand(command: String): Boolean {
     val words = command.split(' ').filter { it.isNotBlank() }
     val endings = setOf("отключись", "отключайся", "отключи", "выключись", "заверши", "закончи", "прекрати")
+    // Users often repeat or expand a stop request when the first goodbye does not dismiss Nimbus.
+    // Treat these conversational words as harmless wrappers around the explicit disconnect verb.
     val fillers = setOf("ну", "ладно", "хорошо", "давай", "пока", "пожалуйста", "теперь", "всё", "все",
-        "на", "сегодня", "тогда", "ок", "окей", "хватит", "работу", "сеанс", "слушать", "прослушивание")
+        "да", "на", "сегодня", "тогда", "ок", "окей", "хватит", "работу", "сеанс", "слушать",
+        "прослушивание", "еще", "ещё", "раз", "говорю", "повторяю", "я", "же", "тебе", "снова")
     if (words.any { it == "не" || it == "нельзя" }) return false
     return words.count { it in endings } == 1 && words.all { it in endings || it in fillers }
 }
