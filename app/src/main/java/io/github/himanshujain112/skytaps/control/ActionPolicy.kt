@@ -107,9 +107,13 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
         riskyContext.containsMatchIn(words(screen.app) + " | " + targetAction + " | " + context) ||
         consequential.containsMatchIn(targetAction + " | " + context)) return false
 
-    // Row deletion must identify the exact requested record, not merely a nearby delete icon.
-    if (screen.isRowDeleteControl(step.target) && item.row != null)
-        return screen.matchesRequestedRecord(step.target, command)
+    // A row delete may have no Android collection row ID (common in WebView lists).
+    // Use the controller's geometric row matcher before falling back to a unique non-row control.
+    if (screen.isRowDeleteControl(step.target)) {
+        if (screen.matchesRequestedRecord(step.target, command)) return true
+        val visibleDeleteControls = screen.items.indices.count { screen.isRowDeleteControl(it) }
+        if (item.row != null || visibleDeleteControls > 1) return false
+    }
 
     // A non-row delete/clear action is eligible only when there is one unambiguous matching
     // destructive control on the current screen.
