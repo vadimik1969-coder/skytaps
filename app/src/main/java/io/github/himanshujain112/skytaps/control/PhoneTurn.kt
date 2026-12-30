@@ -141,12 +141,18 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return listOf("удал", "delete", "remove", "trash", "erase").any(evidence::contains)
     }
 
+    private fun hasDeleteConfirmationPrompt(screen: Screen): Boolean {
+        val text = canonical(screen.items.filter { !it.clickable }.joinToString(" ") { it.label })
+        val asksToConfirm = text.contains("вы уверены") || text.contains("are you sure") ||
+            text.contains("permanently")
+        val namesDeletedItem = (text.contains("удал") || text.contains("delete") || text.contains("remove")) &&
+            listOf("заметк", "запис", "note", "record", "item").any { text.contains(it) }
+        return asksToConfirm || namesDeletedItem
+    }
+
     private fun isDeleteConfirmationTarget(screen: Screen, step: Step): Boolean {
         if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || screen != deleteConfirmationScreen) return false
-        val prompt = screen.items.any { item ->
-            !item.clickable && listOf("вы уверены", "удалить", "delete", "permanently", "заметк", "запис")
-                .any { term -> canonical(item.label).contains(term) }
-        }
+        val prompt = hasDeleteConfirmationPrompt(screen)
         val candidates = screen.items.indices.filter { index ->
             val item = screen.items[index]
             if (!item.clickable) return@filter false
@@ -162,10 +168,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
     fun armDeleteConfirmation(before: Screen, step: Step, after: Screen): Boolean {
         if (!commitActionLocked || deleteConfirmationUsed || !isDeleteTarget(before, step) ||
             after.app != before.app || after == before) return false
-        val prompt = after.items.any { item ->
-            !item.clickable && listOf("вы уверены", "удалить", "delete", "permanently", "заметк", "запис")
-                .any(canonical(item.label)::contains)
-        }
+        val prompt = hasDeleteConfirmationPrompt(after)
         val cancel = after.items.any { item ->
             item.clickable && canonical(item.label) in setOf("отмена", "cancel", "нет", "no")
         }
