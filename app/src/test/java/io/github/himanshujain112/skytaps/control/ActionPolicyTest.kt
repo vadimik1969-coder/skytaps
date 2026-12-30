@@ -173,6 +173,26 @@ class ActionPolicyTest {
         ))
     }
 
+    @Test fun explicitDeleteCanMatchGeometricWebViewRowsWithoutCollectionIds() {
+        val flagged = tap.copy(sensitive = true)
+        val rows = screen(
+            caption("Сахар 38 24 декабря").copy(bounds = "0 0 220 40"),
+            button("Удалить запись").copy(bounds = "280 5 320 35"),
+            caption("Хлеб 25 24 декабря").copy(bounds = "0 100 220 140"),
+            button("Удалить запись").copy(bounds = "280 105 320 135"),
+            app = "com.webapp.budget"
+        )
+        assertEquals(Decision.RUN, liveDecision(
+            flagged.copy(target = 1), rows, true, "удали сахар 38 за двадцать четвёртое число"
+        ))
+        assertEquals(Decision.REVIEW, liveDecision(
+            flagged.copy(target = 3), rows, true, "удали сахар 38 за двадцать четвёртое число"
+        ))
+        assertEquals(Decision.RUN, liveDecision(
+            flagged.copy(target = 3), rows, true, "попробуй вторую удалить"
+        ))
+    }
+
     @Test fun rowDeleteRequiresTheRequestedRecordToMatch() {
         val flagged = tap.copy(sensitive = true)
         val matching = screen(
