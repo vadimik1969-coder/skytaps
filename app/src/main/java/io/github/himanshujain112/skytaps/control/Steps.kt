@@ -431,7 +431,7 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
         val requestWords = canonical(request).replace('ё', 'е').split(' ')
         val asksForBoth = requestWords.any { it in setOf("обе", "оба", "обоих", "обеих", "две", "два", "both") }
         val asksForAll = requestWords.any { it in setOf("все", "всё", "всех", "all", "every", "each") }
-        return target in relatedRowIndices(target) &&
+        return matchingRows.any { target in it } &&
             (matchingRows.size == 1 || asksForAll || asksForBoth && matchingRows.size == 2)
     }
 
@@ -446,7 +446,8 @@ internal fun Screen.matchesRequestedRecord(target: Int, request: String): Boolea
         .replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim()
     val groups = deleteRowGroups()
     return groups.any { group ->
-        group !== related && group.map { items[it] }.joinToString(" ") { it.label }
+        val peerItems = group.map { items[it] }
+        peerItems != related && peerItems.joinToString(" ") { it.label }
             .let { canonical(it).replace(Regex("\\b(удалить|delete|remove)\\b"), "").trim() == targetText }
     }
 }
