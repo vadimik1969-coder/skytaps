@@ -56,8 +56,11 @@ class Planner(private val app: Skytaps) {
         OpenAiVoice.entries.firstOrNull { it.name == preferences.getString("voice", null) } ?: OpenAiVoice.REALTIME
     )
     val openAiVoice = voice.asStateFlow()
+    // Build #290 used the native Gemini Live transport, not the experimental Duplex path.
+    private val savedGeminiVoice = preferences.getString("gemini-voice", null)
     private val gemini = MutableStateFlow(
-        GeminiVoice.entries.firstOrNull { it.name == preferences.getString("gemini-voice", null) } ?: GeminiVoice.LIVE
+        if (savedGeminiVoice == GeminiVoice.DUPLEX.name) GeminiVoice.LIVE
+        else GeminiVoice.entries.firstOrNull { it.name == savedGeminiVoice } ?: GeminiVoice.LIVE
     )
     val geminiVoice = gemini.asStateFlow()
     private fun initialMode(): Mode {
@@ -106,9 +109,23 @@ class Planner(private val app: Skytaps) {
         subtitles.value = value
     }
 
-    /** Optional model overrides. Blank uses the built-in default. */
-    private val liveModelName = MutableStateFlow(preferences.getString("live-model", "").orEmpty())
+    /** Optional model overrides. Blank uses the build #290 Gemini Live baseline. */
+    private val savedLiveModel = preferences.getString("live-model", "").orEmpty()
+    private val migrateExperimentalLiveModel =
+        savedLiveModel.removePrefix("models/") in setOf("gemini-3.8-live", "gemini-4-live")
+    private val liveModelName = MutableStateFlow(if (migrateExperimentalLiveModel) "" else savedLiveModel)
     val liveModel = liveModelName.asStateFlow()
+
+    // Do not let a persisted experimental choice silently change the voice while the UI says Gemini Live.
+    init {
+        if (savedGeminiVoice == GeminiVoice.DUPLEX.name || migrateExperimentalLiveModel) {
+            preferences.edit {
+                if (savedGeminiVoice == GeminiVoice.DUPLEX.name)
+                    putString("gemini-voice", GeminiVoice.LIVE.name)
+                if (migrateExperimentalLiveModel) putString("live-model", "")
+            }
+        }
+    }
     private val visionModelName = MutableStateFlow(preferences.getString("vision-model", "").orEmpty())
     val visionModel = visionModelName.asStateFlow()
     fun setModels(live: String, vision: String) {
