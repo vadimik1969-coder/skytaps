@@ -93,6 +93,14 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("Ну всё, заверши сеанс", true))
     }
 
+    @Test fun repeatedDisconnectPhrasingEndsOnTheFirstUtterance() {
+        assertSame(VoiceTurns.Event.End, turns.accept("Да, отключись.", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключись, ещё раз говорю.", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Ну, я же говорю, отключись.", true))
+    }
+
     @Test fun negatedOrUnrelatedDisconnectMentionsDoNotEndTheSession() {
         assertTrue(turns.accept("Не отключайся, открой заметки", true) is VoiceTurns.Event.Command)
         turns.speechStarted()
