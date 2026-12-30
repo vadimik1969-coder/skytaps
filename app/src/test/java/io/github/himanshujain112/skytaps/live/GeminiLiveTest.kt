@@ -58,7 +58,7 @@ class GeminiLiveTest {
                 socket.request().url.toString())
             val setup = socket.sent.receive().getJSONObject("setup")
             assertFalse(setup.toString().contains("test-key"))
-            assertEquals("models/gemini-3.8-live", setup.getString("model"))
+            assertEquals("models/gemini-live-1", setup.getString("model"))
             assertEquals("AUDIO", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
             assertTrue(setup.has("inputAudioTranscription") && setup.has("outputAudioTranscription"))
             val liveInstructions = setup.getJSONObject("systemInstruction")
@@ -69,8 +69,10 @@ class GeminiLiveTest {
             assertEquals("phone", tool.getString("name"))
             assertTrue(tool.getJSONObject("parametersJsonSchema").has("properties"))
             assertEquals("BLOCKING", tool.getString("behavior"))
-            // Input transcription is explicitly biased toward Russian.
-            assertFalse(setup.getJSONObject("generationConfig").has("speechConfig"))
+            // Preserve build #290's Russian speech-generation hint as well as
+            // the current explicit Russian input-transcription language.
+            assertEquals("ru-RU", setup.getJSONObject("generationConfig")
+                .getJSONObject("speechConfig").getString("languageCode"))
             assertTrue(setup.getJSONObject("contextWindowCompression").has("slidingWindow"))
             assertFalse(setup.getJSONObject("sessionResumption").has("handle"))
             assertEquals("ru-RU", setup.getJSONObject("inputAudioTranscription")
