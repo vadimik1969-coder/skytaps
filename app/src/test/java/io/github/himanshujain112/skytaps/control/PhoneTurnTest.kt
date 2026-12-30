@@ -245,6 +245,39 @@ class PhoneTurnTest {
         assertTrue(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
     }
 
+    @Test fun explicitDeleteMayConfirmOneFreshAppDialogWithoutAskingTheUserAgain() {
+        val menu = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
+        ))
+        val dialog = Screen("example.notes", 1, listOf(
+            Item("Удалить заметку?", false, false, false, "0 0 200 30", "dialog_title"),
+            Item("Отмена", true, false, false, "0 40 90 80", "cancel"),
+            Item("Удалить", true, false, false, "100 40 200 80", "delete_confirm")
+        ))
+        turn.begin()
+        assertTrue(turn.allowAction(menu, Step(Kind.TAP, 0)))
+        assertTrue(turn.armDeleteConfirmation(menu, Step(Kind.TAP, 0), dialog))
+        assertTrue(turn.deleteConfirmationPending(dialog))
+        assertTrue(turn.allowAction(dialog, Step(Kind.TAP, 2)))
+        assertFalse(turn.deleteConfirmationPending(dialog))
+        assertFalse(turn.allowAction(dialog, Step(Kind.TAP, 2)))
+        assertFalse(turn.allowAction(dialog, Step(Kind.TYPE, 0, "another note")))
+    }
+
+    @Test fun aNormalListDoesNotArmASecondDeleteTap() {
+        val before = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
+        ))
+        val listAfter = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_row"),
+            Item("Заметка 2", false, false, false, "0 50 200 90", "note")
+        ))
+        turn.begin()
+        assertTrue(turn.allowAction(before, Step(Kind.TAP, 0)))
+        assertFalse(turn.armDeleteConfirmation(before, Step(Kind.TAP, 0), listAfter))
+        assertFalse(turn.allowAction(listAfter, Step(Kind.TAP, 0)))
+    }
+
     @Test fun ordinaryNavigationAndFormTypingAreNotFinalActions() {
         val form = Screen("example.form", 1, listOf(
             Item("Title", true, true, false, "0 0 200 40", "title"),
