@@ -131,7 +131,9 @@ internal object PhoneTool {
         A tap, spinner, changed screen or model/tool success message alone is NOT proof. If the
         tool response says taskStatus=attempted_unverified or actionStatus=commit_action_dispatched_once,
         the next phone tool call MUST be observe. Inspect that second fresh observation before
-        speaking. For a record, verify the matching date, description and amount in the resulting list;
+        speaking. Exception: when actionStatus=delete_confirmation_pending or deleteConfirmationPending=true,
+        tap the single matching Delete/Confirm control once as part of the same explicit user request, then observe again.
+        For a record, verify the matching date, description and amount in the resulting list;
         after deletion, verify the exact row is absent and nearby rows remain unchanged. If the result
         is absent or ambiguous, say it could not be confirmed; never claim success. Stop the old
         sequence, observe the current screen and choose a new action only from that state. Never replay queued taps or continue after the requested
