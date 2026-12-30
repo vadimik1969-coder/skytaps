@@ -521,3 +521,12 @@
 - Android workflow [#738](https://github.com/vadimik1969-coder/skytaps/actions/runs/52665082837) для точного HEAD `3aa8c6d76be1746972f706fc01fd8471a86b0b5f` завершился `success` 2026-12-30. Job `Test, lint and build` прошёл; job `Sign and verify release` пропущен.
 - Опубликованы артефакты: `skytaps-debug` (ID `18204444131`), `skytaps-unsigned` (ID `18205801264`) и `reports` (ID `18205491847`). Наличие артефактов подтверждено; установка и проверка APK на устройстве не подтверждены.
 - В рамках этой записи исходный код не изменялся.
+
+## 2026-12-31 — Gemini Live baseline follow-up and CI verification
+
+- После записи о CI #738 в рабочей ветке добавлены изменения для возврата к baseline build #290: сохранённый экспериментальный режим Gemini Duplex мигрируется на Gemini Live; экспериментальные значения live-model очищаются. Коммит `6174cdd07aab0ce252f124b42c011b545e7761d3`.
+- Default Gemini Live model установлен в `models/gemini-live-1` (коммит `cb038da28ac7fecac152821661e22773cc5b34aa`). Затем восстановлена передача `speechConfig.languageCode` в generation config при сохранении явного языка входной транскрипции (коммит `1acf913a6b8cc0103f8b9bfab4621f1f4e542f96`).
+- Для этих последовательных изменений Android workflow #735 завершился `success`; #736 был `cancelled`; #737 завершился `failure` на шаге `Run checks and assemble both APKs`. Причина сбоя по доступной сводке job не устанавливается, поэтому не приписывается конкретной ошибке.
+- Коммит `3aa8c6d76be1746972f706fc01fd8471a86b0b5f` обновил Gemini Live negotiation test под `models/gemini-live-1` и проверку сохранения `ru-RU` в speech generation config. Android workflow #738 для этого точного HEAD завершился `success`; результаты и артефакты #738 записаны выше.
+- Документационный коммит `c49f171536711db11ef4938ea45bcd99578dd7a8` зафиксировал результат #738; Android workflow #739 для точного HEAD завершился `success`. Текущий HEAD рабочей ветки при проверке — `c49f171536711db11ef4938ea45bcd99578dd7a8`.
+- Успешные CI подтверждают настроенные проверки и сборку артефактов, но не установку и проверку APK на устройстве. В рамках этой записи исходный код не изменялся.
