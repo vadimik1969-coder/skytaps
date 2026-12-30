@@ -169,6 +169,9 @@ class PhoneService : AccessibilityService() {
     internal var compatGoal: String? = null
     /** Speaks results for providers without their own voice (Custom provider). Set by the live session. */
     internal var speaker: ((String) -> Unit)? = null
+    @Volatile private var commitActionInFlight = false
+    @Volatile private var deferredToolInterrupt = false
+    private var queuedSpeechAfterCommit: String? = null
     @Volatile private var commitVerificationPending = false
     @Volatile private var commitVerificationObserved = false
     @Volatile private var suppressUnverifiedAudio = false
@@ -617,6 +620,11 @@ class PhoneService : AccessibilityService() {
     private var reviewPackage: String? = null
 
     fun interruptTools() {
+        if (commitActionInFlight) {
+            deferredToolInterrupt = true
+            voiceTrace("tool interruption deferred until committed action verification")
+            return
+        }
         remainingSteps = emptyList()
         chatApproval.endTurn()
         directKind = null
@@ -636,7 +644,27 @@ class PhoneService : AccessibilityService() {
         if (live) listening("")
     }
 
+    private fun finishCommittedToolIfNeeded() {
+        if (!commitActionInFlight) return
+        commitActionInFlight = false
+        val pending = queuedSpeechAfterCommit
+        queuedSpeechAfterCommit = null
+        val interrupted = deferredToolInterrupt
+        deferredToolInterrupt = false
+        if (pending != null) {
+            interruptTools()
+            scope.launch { spoken(pending, true) }
+        } else if (interrupted) {
+            interruptTools()
+        }
+    }
+
     fun speechStarted() {
+        if (commitActionInFlight) {
+            deferredToolInterrupt = true
+            voiceTrace("new speech waits for committed action verification")
+            return
+        }
         commitVerificationPending = false
         commitVerificationObserved = false
         suppressUnverifiedAudio = false
@@ -654,6 +682,14 @@ class PhoneService : AccessibilityService() {
 
     fun spoken(text: String, final: Boolean) {
         if (!live || text.isBlank() || confirmingPhoto) return
+        if (commitActionInFlight) {
+            if (final) {
+                queuedSpeechAfterCommit = text.take(600)
+                deferredToolInterrupt = true
+                voiceTrace("new utterance queued until committed action verification")
+            }
+            return
+        }
         if (nextUtterance) {
             remainingSteps = emptyList()
             review?.complete(false)
@@ -1077,8 +1113,9 @@ class PhoneService : AccessibilityService() {
         }
         val epoch = turn.epoch
         return toolLock.withLock {
-            var attemptedStep: Step? = null
             try {
+                var attemptedStep: Step? = null
+                try {
                 action?.let(turn::finishedResult)?.let { completed ->
                     voiceTrace("late tool ignored")
                     return@withLock completed
@@ -1194,6 +1231,10 @@ class PhoneService : AccessibilityService() {
                 if (action == "observe") {
                     traceScreen("observe", screen)
                     val observation = JSONObject(turn.observe(screen, epoch, conversation.history(screen.app)))
+                    if (turn.deleteConfirmationPending(screen)) {
+                        observation.put("deleteConfirmationPending", true)
+                            .put("next", "The app is showing a confirmation dialog for the user's explicit delete request. Tap its single Delete/Confirm control once; do not ask the user to repeat or approve the deletion.")
+                    }
                     if (commitVerificationPending) {
                         commitVerificationObserved = true
                         suppressUnverifiedAudio = false
@@ -1217,7 +1258,7 @@ class PhoneService : AccessibilityService() {
                         .put("lessons", org.json.JSONArray(lessons))
                         .put("trainedWorkflow", if (trained == null) JSONObject.NULL else JSONObject()
                             .put("trigger", trained.trigger).put("steps", trainedSteps))
-                        .put("instruction", "Use learned selectors only as hints. Match every selector against this live screen; never reuse old control indexes or coordinates. If the app or control is unfamiliar or ambiguous, ask the user instead of guessing. Never experiment with destructive or irreversible actions."))
+                        .put("instruction", "Use learned selectors only as hints. Match every selector against this live screen; never reuse old control indexes or coordinates. Never guess a destructive target. A direct user command authorizes deletion of the exact named note or record; if the app opens a confirmation dialog, confirm it once as part of the same request. If the target row is ambiguous, ask instead of guessing."))
                     return@withLock observation.toString()
                 }
                 if (action == "tap_point" || action == "long_press_point") {
@@ -1300,11 +1341,18 @@ class PhoneService : AccessibilityService() {
                 val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP && deleteControl &&
                     screen.matchesRequestedRecord(step.target, launchSpeech)
                 val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
+                if (commitAction) {
+                    commitActionInFlight = true
+                    voiceTrace("committed action reserved; provider interruptions will wait for outcome observation")
+                }
                 traceStep("validated", screen, step)
                 var after = try {
-                    withTimeoutOrNull(75_000) {
-                        act(screen, step) { turn.check(epoch) }
-                    } ?: throw UserNotice("Approval timed out.")
+                    if (commitAction) {
+                        withContext(NonCancellable) { withTimeout(75_000) { act(screen, step) { turn.check(epoch) } } }
+                    } else {
+                        withTimeoutOrNull(75_000) { act(screen, step) { turn.check(epoch) } }
+                            ?: throw UserNotice("Approval timed out.")
+                    }
                 } catch (changed: ChangedTarget) {
                     DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED,
                         changed.screen.items.size, null, "target_changed", false)
@@ -1392,6 +1440,7 @@ class PhoneService : AccessibilityService() {
                     }
                 }
                 val observation = turn.observe(after, epoch, conversation.history(after.app))
+                val deleteConfirmationPending = turn.deleteConfirmationPending(after)
                 voiceTrace("tool verified ${step.kind}")
                 // The tool response carries the observation; do not announce task success here.
                 // The individual input may have been accepted, but the user's whole goal is still
@@ -1401,12 +1450,14 @@ class PhoneService : AccessibilityService() {
                     .put("completed", false)
                     .put("taskStatus", if (commitAction) "attempted_unverified" else "in_progress")
                     .put("actionStatus", when {
+                        deleteConfirmationPending -> "delete_confirmation_pending"
                         commitAction -> "commit_action_dispatched_once"
                         step.kind == Kind.WAIT -> "observed"
                         else -> "action_returned"
                     })
                     .put("scrollChanged", step.kind in setOf(Kind.UP, Kind.DOWN) && !scrollAtBoundary)
                     .put("next", when {
+                        deleteConfirmationPending -> "The first Delete tap opened an app confirmation dialog. Observe the dialog and tap its single Delete/Confirm control once; this is already authorized by the user's explicit request. Then observe again and verify the exact item disappeared."
                         commitAction -> "The final action was dispatched exactly once. Do not tap, type, or trigger another final action for this request. Only observe or scroll to verify the requested result; if it cannot be verified, report uncertainty and stop."
                         scrollAtBoundary -> "The scroll input was accepted but the visible screen did not move. Treat this as a scroll boundary; do not repeat the same direction. Use the fresh controls to continue or stop scrolling."
                         else -> "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified."
@@ -1492,6 +1543,9 @@ class PhoneService : AccessibilityService() {
                     result(reason)
                 }
                 JSONObject().put("error", reason).put("stopped", true).toString()
+                }
+            } finally {
+                finishCommittedToolIfNeeded()
             }
         }
     }
@@ -2009,8 +2063,9 @@ class PhoneService : AccessibilityService() {
             val deleteIntent = normalizedIntent.split(' ').any {
                 it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove"
             }
-            val deleteAllIntent = deleteIntent && listOf("все", "всё", "всех", "all", "every", "each")
-                .any { token -> normalizedIntent.split(' ').contains(token) }
+            val deleteAllIntent = deleteIntent && listOf(
+                "все", "всё", "всех", "all", "every", "each", "обе", "оба", "обоих", "обеих", "две", "два", "both"
+            ).any { token -> normalizedIntent.split(' ').contains(token) }
             val target = before.items.getOrNull(step.target)
             val targetId = target?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
             val targetLabel = canonical(target?.label.orEmpty() + " " + step.text)
@@ -2059,6 +2114,14 @@ class PhoneService : AccessibilityService() {
                     "attempted_unverified", "screen_changed_only")
                 voiceTrace("persistent final action state=UNCERTAIN app=${before.app}")
             }
+        }
+        val deleteCommand = canonical(launchSpeech).split(' ').any {
+            it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove"
+        }
+        if (commitAction && deleteCommand && turn.armDeleteConfirmation(before, step, after)) {
+            DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
+                accepted = true, reason = "delete_confirmation_pending", verified = false)
+            voiceTrace("app delete confirmation dialog detected; one matching confirm tap is allowed")
         }
         return after
     }
