@@ -513,3 +513,11 @@
 - Android workflow [#717](https://github.com/vadimik1969-coder/skytaps/actions/runs/52633039761) для точного HEAD `418df4ce` завершился `success`: job `Test, lint and build` прошёл, debug APK подписан постоянным debug key и сохранён как артефакт; unsigned APK и reports также сохранены. Артефакты: `skytaps-debug` ID `18191659306`, `skytaps-unsigned` ID `18191328303`, `reports` ID `18191659291`. Job `Sign and verify release` пропущен.
 - Предшествующий Android workflow [#716](https://github.com/vadimik1969-coder/skytaps/actions/runs/52631893342) для `a1a7b65c` завершился `success`; workflow [#712](https://github.com/vadimik1969-coder/skytaps/actions/runs/52609152983) для `ac9321d0` также завершился `success`. Более ранние промежуточные попытки #708 и #700 завершились `failure`; последующие исправленные проверки #707 и #701 завершились `success`. Эти статусы относятся к соответствующим отдельным коммитам, не к единому непрерывному прогону.
 - PR #13 остаётся открытым и не слитым; PR #14 также остаётся отдельной открытой веткой. Успешная CI-сборка подтверждает настроенные проверки и наличие артефактов, но установка и проверка APK на устройстве отдельно не подтверждены. В рамках этой записи исходный код не изменялся.
+
+
+## 2026-12-30 — CI #738 для Gemini Live negotiation test
+
+- После предыдущей записи добавлен коммит `3aa8c6d76be1746972f706fc01fd8471a86b0b5f`: тест Gemini Live обновлён под фактическую конфигурацию `models/gemini-live-1` и проверяет сохранение `ru-RU` в speech generation config.
+- Android workflow [#738](https://github.com/vadimik1969-coder/skytaps/actions/runs/52665082837) для точного HEAD `3aa8c6d76be1746972f706fc01fd8471a86b0b5f` завершился `success` 2026-12-30. Job `Test, lint and build` прошёл; job `Sign and verify release` пропущен.
+- Опубликованы артефакты: `skytaps-debug` (ID `18204444131`), `skytaps-unsigned` (ID `18205801264`) и `reports` (ID `18205491847`). Наличие артефактов подтверждено; установка и проверка APK на устройстве не подтверждены.
+- В рамках этой записи исходный код не изменялся.
