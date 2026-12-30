@@ -107,6 +107,26 @@ class StepsTest {
         assertTrue(selfDescribing.matchesRequestedRecord(0, "удали сахар 85"))
     }
 
+    @Test fun inferredWebViewRowsExposeDeleteTargetsAndMatchSpokenDates() {
+        val webRows = Screen("com.webapp.budget", 1, listOf(
+            Item("24 декабря Сахар 38", false, false, false, "10 100 220 140", "row1"),
+            Item("", true, false, false, "280 105 320 135", ""),
+            Item("24 декабря Сахар 52", false, false, false, "10 190 220 230", "row2"),
+            Item("", true, false, false, "280 195 320 225", "")
+        ))
+        val controls = webRows.observation().getJSONArray("controls")
+        assertTrue(controls.getJSONObject(1).getBoolean("deleteControl"))
+        assertTrue(controls.getJSONObject(3).getBoolean("deleteControl"))
+        assertTrue(controls.getJSONObject(1).getString("rowSummary").contains("Сахар 38"))
+        assertTrue(controls.getJSONObject(3).getString("rowSummary").contains("Сахар 52"))
+        assertNotEquals(controls.getJSONObject(1).getInt("row"), controls.getJSONObject(3).getInt("row"))
+
+        assertTrue(webRows.matchesRequestedRecord(1, "удали записи сахар за двадцать четвёртое число обе"))
+        assertTrue(webRows.matchesRequestedRecord(3, "удали записи сахар за двадцать четвёртое число обе"))
+        assertFalse(webRows.matchesRequestedRecord(1, "попробуй вторую удалить"))
+        assertTrue(webRows.matchesRequestedRecord(3, "попробуй вторую удалить"))
+    }
+
     @Test fun requestUsesPlanContractAndOmitsLocalIdentifiers() {
         val edit = screen.items[1].copy(fieldValue = "private draft")
         val changed = screen.copy(items = listOf(tap, edit, screen.items[2]))
