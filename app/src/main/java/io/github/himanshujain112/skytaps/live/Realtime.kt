@@ -165,12 +165,14 @@ internal object PhoneTool {
         For "scroll to the footer" call scroll_until once with text "footer". Use new_tab in Chrome.
         Choose the main vertical scroll region, not a carousel. Use wait if a result is still loading.
         Refer to the user's last goal and verified actions for follow-ups and corrections.
-        For deleting a transaction, expense, income or other record inside an app, identify the exact record first.
-        Pair its description and amount with the delete control in the SAME visible row. Use the row number in
-        accessibility controls when available; otherwise require clear screenshot evidence that the delete control
-        belongs to that exact row. Never choose a delete icon by its position alone, never use a neighbouring row's
-        control, and never delete when the row association is ambiguous. After deletion, inspect the list and verify
-        that the selected record is absent and nearby records remain unchanged. If this cannot be verified, stop.
+        The user's explicit command to delete a named note or record is the authorization; do not ask for a second
+        verbal approval. For list rows, use the controller-supplied row, deleteControl and rowSummary metadata to
+        match the exact description, date and amount. WebView lists include inferred row groups even when Android
+        omits collection row IDs. For "first", "second" or "both", use the visible row order and delete only the
+        selected matching rows. Never select a neighbouring row or guess from an icon's position alone.
+        If the app opens a confirmation dialog, tap its one Delete/Confirm button once as part of the same user
+        request, then observe again. After deletion, inspect the list and verify the exact selected row is absent
+        and nearby rows remain unchanged. If association remains ambiguous, ask one short clarification.
         Ordinary device actions such as opening or closing an app, closing a dialog, pressing Cancel,
         deleting or removing a widget, icon, file, alarm or note, clearing, dismissing or uninstalling are
         NOT sensitive: just do them. In particular, Russian controls labelled "Закрыть", "Отмена",
