@@ -232,5 +232,8 @@ class ActionPolicyTest {
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "напиши сообщение"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), caption("Account settings")), true, "отправь сообщение"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), button("Send")), true, "отправь сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send money")), true, "отправь сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "не отправляй сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), caption("Payment details")), true, "отправь сообщение"))
     }
 }
