@@ -63,7 +63,6 @@ internal object CameraHub {
         val id = selectCameraId(manager.cameraIdList.toList(), rearFacing) { candidate ->
             when (manager.getCameraCharacteristics(candidate).get(CameraCharacteristics.LENS_FACING)) {
                 CameraCharacteristics.LENS_FACING_BACK -> CameraLensFacing.BACK
-                CameraCharacteristics.LENS_FACING_FRONT -> CameraLensFacing.FRONT
                 else -> null
             }
         } ?: throw UserNotice("The rear camera is unavailable.")
