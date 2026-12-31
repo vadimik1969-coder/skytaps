@@ -138,6 +138,26 @@ class MemoryStore(context: Context) {
         }
     }
 
+    internal suspend fun markCommitActionPendingConfirmation(id: String): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (actionJournalLoadFailed) return@withLock false
+            val current = actionJournal ?: try {
+                ActionJournal.fromJson(actionFile.read()).also { actionJournal = it }
+            } catch (_: Exception) {
+                actionJournalLoadFailed = true
+                return@withLock false
+            }
+            if (!current.markPendingConfirmation(id)) return@withLock false
+            try {
+                actionFile.write(current.toJson())
+            } catch (error: Exception) {
+                actionJournalLoadFailed = true
+                throw IllegalStateException("The pending delete confirmation state could not be persisted.", error)
+            }
+            true
+        }
+    }
+
     internal suspend fun markCommitActionUncertain(id: String): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             if (actionJournalLoadFailed) return@withLock false
