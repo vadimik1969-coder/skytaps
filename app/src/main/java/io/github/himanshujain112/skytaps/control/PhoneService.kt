@@ -148,8 +148,12 @@ class PhoneService : AccessibilityService() {
                 handled = true
                 val unverifiedCommit = commitVerificationPending && !commitOutcomeVerified
                 val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
-                    .put("completed", commitVerificationPending && commitOutcomeVerified)
-                    .put("taskStatus", if (unverifiedCommit) "attempted_unverified" else "in_progress")
+                    .put("completed", commitOutcomeVerified)
+                    .put("taskStatus", when {
+                        unverifiedCommit -> "attempted_unverified"
+                        commitOutcomeVerified -> "completed"
+                        else -> "in_progress"
+                    })
                     .put("actionStatus", when {
                         unverifiedCommit -> "commit_action_dispatched_once"
                         commitOutcomeVerified -> "outcome_verified"
@@ -157,16 +161,17 @@ class PhoneService : AccessibilityService() {
                     })
                     .put("result", if (unverifiedCommit) commitOutcomeReason else summary)
                     .put("error", if (unverifiedCommit) commitOutcomeReason else JSONObject.NULL)
-                    .put("deliveryStatus", if (commitVerificationPending || commitOutcomeVerified)
+                    .put("deliveryStatus", if (current.app == "com.viber.voip" &&
+                        (commitVerificationPending || commitOutcomeVerified))
                         if (commitOutcomeVerified) "verified" else "unverified" else JSONObject.NULL)
                     .put("next", if (unverifiedCommit)
                         "The approved final action was attempted, but the requested outcome is NOT verified. Do not say sent, saved, created, deleted, done or successful. Tell the user in Russian that you could not confirm the result and state this exact reason: " + commitOutcomeReason + ". Do not tap again."
                     else if (commitOutcomeVerified)
-                        "The requested outgoing message is visibly present in the chat and the composer is empty. You may report that it was sent."
+                        "The requested result is visibly verified by the controller. You may report only the outcome supported by this screen."
                     else
                         "The approved action returned. Inspect the fresh screen and verify the user's requested outcome before reporting completion.")
                 result(if (unverifiedCommit) "Не могу подтвердить результат. " + commitOutcomeReason.orEmpty()
-                    else if (commitOutcomeVerified) "Сообщение видно в чате; отправка подтверждена."
+                    else if (commitOutcomeVerified) "Результат проверен."
                     else "Проверяю результат.")
                 observation
             } catch (needed: VoiceApprovalNeeded) {
@@ -177,10 +182,12 @@ class PhoneService : AccessibilityService() {
                 throw cancelled
             } catch (error: Exception) {
                 val reason = (error as? UserNotice)?.message ?: "Couldn’t verify the request. Check the phone."
-                commitVerificationPending = false
-                commitVerificationObserved = false
+                commitVerificationPending = true
+                commitVerificationObserved = true
                 commitOutcomeVerified = false
-                suppressUnverifiedAudio = false
+                commitOutcomeReason = reason
+                suppressUnverifiedAudio = true
+                verificationWarningSent = false
                 interruptResult(reason)
             }
         }
@@ -1682,11 +1689,15 @@ class PhoneService : AccessibilityService() {
                             .put("completed", false)
                             .put("taskStatus", if (attemptedStep == null) "not_attempted" else "action_unverified")
                             .put("actionStatus", failureCode)
-                            .put("stopped", attemptedStep != null)
-                            .put("next", if (attemptedStep != null)
-                                "The attempted action failed for this exact reason: " + reason + ". Do not try another control or repeat the action. Tell the user in Russian that it could not be completed and explain this reason."
-                            else
-                                "These controls and this revision are fresh. Inspect the user's request and continue only if no action has been attempted.")
+                            .put("stopped", attemptedStep != null &&
+                                !reason.contains("кнопка голосового сообщения Viber", ignoreCase = true))
+                            .put("next", when {
+                                reason.contains("кнопка голосового сообщения Viber", ignoreCase = true) ->
+                                    "This is a voice-recording control, not a text composer. No action was dispatched. Use the fresh controls to choose the text input field; do not select the voice-message control."
+                                attemptedStep != null ->
+                                    "The attempted action failed for this exact reason: " + reason + ". Do not try another control or repeat the action. Tell the user in Russian that it could not be completed and explain this reason."
+                                else -> "These controls and this revision are fresh. Inspect the user's request and continue only if no action has been attempted."
+                            })
                         return@withLock observation.toString()
                     }
                     JSONObject().put("error", reason)
@@ -2277,7 +2288,8 @@ class PhoneService : AccessibilityService() {
             DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
                 accepted = true, reason = "final_action_screen_unchanged", verified = false)
         }
-        if (after == current.view && !commitAction && !isUnchangedScroll(step, current.view, after) && !visualCoordinateAction)
+        if (after == current.view && !commitAction && noteTextToVerify == null &&
+            !isUnchangedScroll(step, current.view, after) && !visualCoordinateAction)
             throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
         if (after == current.view && visualCoordinateAction) {
             DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
