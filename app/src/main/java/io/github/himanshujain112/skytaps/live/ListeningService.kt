@@ -47,6 +47,7 @@ import io.github.himanshujain112.skytaps.control.CameraLensFacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.BufferOverflow
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A visible activity enables standby; screen state pauses/resumes only the local hotword listener. */
 class ListeningService : Service() {
@@ -689,6 +690,8 @@ class ListeningService : Service() {
                 else -> error("Expected a speech provider")
             }
             val playback = VoicePlayback(this)
+            val localBargeIn = LocalBargeInDetector()
+            val localBargeInPending = AtomicBoolean(false)
             val events = object : RealtimeEvents {
                 private var answering = false
                 private var lastReply = ""
@@ -724,9 +727,12 @@ class ListeningService : Service() {
                     } else service.responseEnded()
                 }
                 override fun speechStarted() {
-                    // Stop the current audio as soon as Gemini detects new user speech.
-                    // Waiting for serverContent.interrupted can leave several seconds of stale
-                    // speech queued while the user is already trying to interrupt.
+                    // Local VAD may already have flushed playback and cancelled the previous
+                    // task before Gemini's server-side VAD reports the same speech segment.
+                    if (localBargeInPending.compareAndSet(true, false)) {
+                        voiceTrace("Gemini VAD confirmed local barge-in")
+                        return
+                    }
                     playback.interrupt()
                     DiagnosticRecorder.record(DiagnosticCode.USER_SPEECH_STARTED)
                     voiceTrace("user barge-in: assistant playback flushed")
@@ -756,6 +762,7 @@ class ListeningService : Service() {
 
                 override fun heard(text: String, final: Boolean) {
                     if (endingRequested) return
+                    if (final) localBargeInPending.set(false)
                     if (final) {
                         voiceTraceTranscript(text)
                         if (text.isNotBlank()) DiagnosticRecorder.speech(DiagnosticCode.VOICE_INPUT_RECEIVED, text, "recognized_utterance")
@@ -799,7 +806,26 @@ class ListeningService : Service() {
                 // acoustic echo cancellation is ineffective. Keep the stream alive with
                 // silence while TTS playback and its short acoustic tail are active.
                 val cleanAudio = audio.map { pcm ->
-                    if (provider == Provider.GEMINI && playback.outputActive()) ByteArray(pcm.size) else pcm
+                    if (provider != Provider.GEMINI || !playback.outputActive()) {
+                        localBargeIn.reset()
+                        pcm
+                    } else {
+                        // Do not mute the microphone blindly during assistant playback:
+                        // that made genuine user interruptions inaudible to Gemini. Detect
+                        // speech locally (the duplex AudioRecord path has AEC when available),
+                        // flush the speaker immediately, cancel the old task, then forward the
+                        // user's live PCM. Non-speech/echo frames remain muted.
+                        val speechBegan = localBargeIn.process(pcm)
+                        if (speechBegan) {
+                            localBargeInPending.set(true)
+                            playback.interrupt()
+                            DiagnosticRecorder.record(DiagnosticCode.USER_SPEECH_STARTED)
+                            voiceTrace("local barge-in: speech detected; playback flushed")
+                            turns.speechStarted()
+                            service.speechStarted()
+                        }
+                        if (localBargeIn.speechActive) pcm else ByteArray(pcm.size)
+                    }
                 }
                 engine.run(cleanAudio, service.frames(includeScreen = images), events)
             } finally {
