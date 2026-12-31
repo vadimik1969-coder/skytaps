@@ -33,6 +33,11 @@ internal class VoiceTurns {
                 "останови прослушивание", "выключись",
                 "گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن"
             )) return Event.End
+        // A plain stop/cancel is a barge-in command: silence the current reply and cancel
+        // the current task, but keep the live session open. Disconnect has separate wording.
+        if (command in setOf("stop", "stop speaking", "stop talking", "стоп", "хватит",
+                "замолчи", "перестань говорить", "прекрати говорить", "останови речь"))
+            return Event.Cancel
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
         when (command) {
