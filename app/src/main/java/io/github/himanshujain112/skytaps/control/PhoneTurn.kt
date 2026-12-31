@@ -288,11 +288,15 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
     fun requiresObservation(arguments: JSONObject, screen: Screen): Boolean {
         check(epoch)
-        val last = snapshot
-        // A new app or window (for example a menu or the next app in a long task) needs fresh controls,
-        // not a restart of the whole request.
-        if (last != null && (screen.app != last.app || screen.window != last.window)) return true
-        return last != screen || arguments.index("revision") != revision
+        val last = snapshot ?: return true
+        if (arguments.index("revision") != revision) return true
+        // Never carry a target across apps or windows.
+        if (screen.app != last.app || screen.window != last.window) return true
+        if (last == screen) return false
+        // Accessibility can reorder unrelated nodes while an app is settling. Keep a one-use
+        // observation only when its exact target can be uniquely rebound by stable identity.
+        val step = runCatching { decodeStep(arguments.toString(), last) }.getOrNull() ?: return true
+        return last.rebindStableTarget(screen, step) == null
     }
 
     fun refreshReason(arguments: JSONObject, screen: Screen): String {
@@ -324,10 +328,21 @@ internal class PhoneTurn(private val clock: () -> Long) {
     fun consume(arguments: JSONObject, screen: Screen): Step {
         check(epoch)
         val last = snapshot
-        snapshot = null
-        if (last == null || last != screen || arguments.index("revision") != revision)
+        if (last == null || arguments.index("revision") != revision ||
+            last.app != screen.app || last.window != screen.window) {
+            snapshot = null
             throw UserNotice("This view changed or was already used. Observe again.")
-        val step = decodeStep(arguments.toString(), last)
+        }
+        val decoded = decodeStep(arguments.toString(), last)
+        val step = if (last == screen) decoded else {
+            val rebound = last.rebindStableTarget(screen, decoded)
+                ?: run {
+                    snapshot = null
+                    throw UserNotice("The target changed. Observe the current screen again.")
+                }
+            decoded.copy(target = rebound).also(screen::validate)
+        }
+        snapshot = null
         if (step.kind == Kind.DONE || step.kind == Kind.STOP) throw UserNotice("Unexpected action.")
         if (++count > PhoneService.STEP_BUDGET) throw UserNotice("${PhoneService.STEP_BUDGET} steps reached. Wait for another command.")
         refreshes = 0
