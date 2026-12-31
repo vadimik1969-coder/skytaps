@@ -20,6 +20,7 @@ internal object WakePhrase {
         val words = tokens(text)
         return words == listOf("hi", "bubble") ||
             words == listOf("high", "bubble") ||
+            words == listOf("hey", "bubble") ||
             words == listOf("хай", "бабл")
     }
 
@@ -28,7 +29,7 @@ internal object WakePhrase {
         if (matches(current)) return true
         val before = tokens(previous).lastOrNull()
         val now = tokens(current)
-        return before in setOf("hi", "high", "хай") && now == listOf("bubble") ||
+        return before in setOf("hi", "high", "hey", "хай") && now == listOf("bubble") ||
             before == "хай" && now == listOf("бабл")
     }
 
@@ -38,7 +39,7 @@ internal object WakePhrase {
 
     /** True only when a hypothesis contains a token that could belong to the configured wake phrase. */
     internal fun isWakeCandidate(text: String): Boolean =
-        tokens(text).any { it in setOf("hi", "high", "хай", "bubble", "бабл") }
+        tokens(text).any { it in setOf("hi", "high", "hey", "хай", "bubble", "бабл") }
 
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
@@ -202,5 +203,5 @@ internal suspend fun awaitWakePhrase(
     }
 }
 
-private const val WAKE_START_RMS = 180
-private const val WAKE_START_PEAK = 500
+private const val WAKE_START_RMS = 110
+private const val WAKE_START_PEAK = 320
