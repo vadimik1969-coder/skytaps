@@ -1810,7 +1810,9 @@ class PhoneService : AccessibilityService() {
 
     private fun viberDeliveryVisible(after: Screen, draft: String): Boolean {
         if (after.app != "com.viber.voip" || canonical(draft).isBlank()) return false
-        val composerCleared = after.items.singleOrNull { it.editable }?.fieldValue.isNullOrBlank()
+        val composerCleared = after.items.none { item ->
+            item.editable && canonical(item.fieldValue.orEmpty()).contains(canonical(draft))
+        }
         val messageVisible = after.items.any { item ->
             !item.editable && canonical(item.label).contains(canonical(draft))
         }
