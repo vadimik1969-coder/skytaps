@@ -50,6 +50,36 @@ internal object WakePhrase {
 
 internal data class WakeAudioLevel(val rms: Int, val peak: Int)
 
+/** Bounded adaptive gain for standby only; never modifies audio sent to Gemini. */
+internal class WakeAutoGain(
+    private val targetRms: Int = 1_800,
+    private val maxGain: Double = 4.0
+) {
+    private var gain = 1.0
+
+    fun process(input: ByteArray, length: Int = input.size): ByteArray {
+        val safeLength = length.coerceIn(0, input.size)
+        val raw = wakeAudioLevel(input.copyOf(safeLength))
+        val desired = if (raw.rms < 30) 1.0 else minOf(
+            maxGain,
+            targetRms.toDouble() / raw.rms.coerceAtLeast(1),
+            if (raw.peak == 0) maxGain else 28_000.0 / raw.peak
+        ).coerceAtLeast(1.0)
+        val smoothing = if (desired < gain) 0.8 else 0.45
+        gain += (desired - gain) * smoothing
+        val output = ByteArray(safeLength)
+        for (i in 0 until safeLength - 1 step 2) {
+            val sample = ((input[i + 1].toInt() shl 8) or (input[i].toInt() and 0xff)).toShort().toInt()
+            val amplified = (sample * gain).toInt().coerceIn(-32768, 32767)
+            output[i] = amplified.toByte()
+            output[i + 1] = (amplified shr 8).toByte()
+        }
+        return output
+    }
+
+    internal fun currentGain(): Double = gain
+}
+
 internal fun wakeAudioLevel(pcm: ByteArray): WakeAudioLevel {
     var sumSquares = 0.0
     var peak = 0
