@@ -100,12 +100,14 @@ internal class WakePreRoll(private val maxBytes: Int = SAMPLE_RATE) {
 internal suspend fun awaitWakePhrase(
     modelFolder: File,
     pcm: Flow<ByteArray>,
+    onReady: () -> Unit = {},
     onCandidate: (text: String, final: Boolean, matched: Boolean, pendingPrefix: String) -> Unit = { _, _, _, _ -> },
     onMiss: (rms: Int, peak: Int, pendingPrefix: String) -> Unit = { _, _, _ -> }
 ) {
     LibVosk.vosk_set_log_level(-2)
     Model(modelFolder.path).use { model ->
         Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
+            onReady()
             // A slightly longer end silence keeps the two-word phrase in one utterance more often.
             decoder.setEndpointerDelays(5f, 0.65f, 18f)
             val preRoll = WakePreRoll()
