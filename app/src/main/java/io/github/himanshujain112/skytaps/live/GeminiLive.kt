@@ -28,7 +28,10 @@ internal data class LiveConfig(
     val memory: Boolean = false,
     /** A recent sessionResumption handle. The first connection resumes it and falls back to a new session. */
     val resumeHandle: String? = null,
-    val onHandle: (String?) -> Unit = {}
+    val onHandle: (String?) -> Unit = {},
+    /** Ask Gemini to speak the one-time welcome in its configured Live voice after setup completes. */
+    val initialGreeting: Boolean = false,
+    val onInitialGreetingSent: () -> Unit = {}
 )
 
 internal class GeminiLive(
@@ -69,6 +72,15 @@ internal class GeminiLive(
                 try {
                     events.ready()
                     ensureActive()
+                    if (config.initialGreeting && !duplex) {
+                        val welcome = JSONObject().put("clientContent", JSONObject()
+                            .put("turns", JSONArray().put(JSONObject().put("role", "user")
+                                .put("parts", JSONArray().put(JSONObject().put("text",
+                                    "Скажи пользователю ровно одну короткую фразу на русском: «Да, я здесь. Чем могу помочь?» Не добавляй ничего до или после. Это приветствие при начале сеанса, не отвечай на него как на вопрос."
+                                )))))
+                            .put("turnComplete", true))
+                        if (connection.first.write(welcome.toString())) config.onInitialGreetingSent()
+                    }
                     launch(Dispatchers.IO) {
                         audio.collect { bytes ->
                             ensureActive()
