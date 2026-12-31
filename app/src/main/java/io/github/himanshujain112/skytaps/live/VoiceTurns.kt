@@ -3,9 +3,10 @@ package io.github.himanshujain112.skytaps.live
 /** Only final utterances can start tasks. Stop and cancel remain available during a task. */
 internal class VoiceTurns {
     private var commandDispatched = false
+    private var cancellationDispatched = false
 
     /** A new VAD speech-start marks a genuinely new utterance, not another transcript update. */
-    fun speechStarted() { commandDispatched = false }
+    fun speechStarted() { commandDispatched = false; cancellationDispatched = false }
 
     sealed interface Event {
         data class Preview(val text: String) : Event
@@ -37,7 +38,11 @@ internal class VoiceTurns {
         // Russian/English variants in both partial and final transcripts so the current
         // task is cancelled as soon as the recognizer has enough evidence. Camera-only
         // commands remain separate actions; disconnect is handled above as Event.End.
-        if (isInterruptionCommand(command)) return Event.Cancel
+        if (isInterruptionCommand(command)) {
+            if (cancellationDispatched) return Event.Ignore
+            cancellationDispatched = true
+            return Event.Cancel
+        }
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
         when (command) {
