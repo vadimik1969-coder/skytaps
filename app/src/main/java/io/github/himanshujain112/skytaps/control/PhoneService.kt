@@ -1747,6 +1747,10 @@ class PhoneService : AccessibilityService() {
                 voiceTrace("tool stopped type=${e.javaClass.simpleName} reason=$failureKind epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
                 val reason = "Couldn't safely perform that action."
                 if (epoch == turn.epoch) {
+                    failureExplanationPending = true
+                    pendingFailureReason = reason
+                    suppressUnverifiedAudio = true
+                    verificationWarningSent = false
                     interruptTools()
                     handled = true
                     result(reason)
