@@ -29,7 +29,7 @@ class VoiceTurnsTest {
 
     @Test fun russianInterruptionPhrasesCancelTheCurrentTask() {
         listOf(
-            "Остановись", "Останови это", "Прекрати", "Не продолжай",
+            "Остановись", "Останови это", "Прекрати", "Прекрати работу", "Не продолжай",
             "Не делай дальше", "Отмени", "Отбой", "Подожди", "Погоди"
         ).forEach { phrase ->
             turns.speechStarted()
@@ -74,6 +74,8 @@ class VoiceTurnsTest {
         assertSame(VoiceTurns.Event.End, turns.accept("Заверши сеанс.", true))
         turns.speechStarted()
         assertSame(VoiceTurns.Event.End, turns.accept("Останови прослушивание", false))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Прекрати прослушивание", true))
     }
 
     @Test fun disconnectCanBeRecognizedBeforeTheFinalTranscript() {
