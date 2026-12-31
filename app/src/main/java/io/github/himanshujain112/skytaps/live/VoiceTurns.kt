@@ -31,7 +31,7 @@ internal class VoiceTurns {
                 "stop listening", "end session", "disconnect", "turn off",
                 "отключись", "отключайся", "отключай", "отключи", "отключи меня", "заверши сеанс",
                 "закончи сеанс", "закончи работу", "прекрати слушать",
-                "останови прослушивание", "выключись",
+                "останови прослушивание", "прекрати прослушивание", "выключись",
                 "گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن"
             )) return Event.End
         // Interruption is an intent, not a single magic word. Recognize common
@@ -115,7 +115,7 @@ private fun isInterruptionCommand(command: String): Boolean {
 /** Accept natural Russian farewell phrasing without treating negated or unrelated mentions as shutdown. */
 private fun isNaturalEndCommand(command: String): Boolean {
     val words = command.split(' ').filter { it.isNotBlank() }
-    val endings = setOf("отключись", "отключайся", "отключи", "выключись", "заверши", "закончи", "прекрати")
+    val endings = setOf("отключись", "отключайся", "отключи", "выключись", "заверши", "закончи")
     // Users often repeat or expand a stop request when the first goodbye does not dismiss Nimbus.
     // Treat these conversational words as harmless wrappers around the explicit disconnect verb.
     val fillers = setOf("ну", "ладно", "хорошо", "давай", "пока", "пожалуйста", "теперь", "всё", "все",
