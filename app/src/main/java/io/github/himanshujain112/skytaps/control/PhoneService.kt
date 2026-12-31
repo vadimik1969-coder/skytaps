@@ -58,8 +58,29 @@ class PhoneService : AccessibilityService() {
     /** A reviewed action that runs only after a spoken yes on the same screen. */
     private class VoiceApproval(val screen: Screen, val step: Step, val prompt: String, val until: Long) {
         val expired get() = SystemClock.elapsedRealtime() > until
-        fun matches(now: Screen) = now.app == screen.app && now.window == screen.window &&
-            now.items.getOrNull(step.target) == screen.items.getOrNull(step.target)
+
+        fun resolve(now: Screen): Step? {
+            if (now.app != screen.app || now.window != screen.window) return null
+            val old = screen.items.getOrNull(step.target) ?: return null
+            val oldBox = old.box()
+            val matches = now.items.indices.filter { index ->
+                val candidate = now.items[index]
+                if (!candidate.enabled || candidate.clickable != old.clickable ||
+                    candidate.editable != old.editable || candidate.role != old.role) return@filter false
+                val sameId = old.viewId.isNotBlank() && candidate.viewId == old.viewId &&
+                    (old.label.isBlank() || candidate.label.isBlank() ||
+                        canonical(old.label) == canonical(candidate.label))
+                val newBox = candidate.box()
+                val sameLabel = old.viewId.isBlank() && old.label.isNotBlank() &&
+                    canonical(old.label) == canonical(candidate.label) && oldBox != null && newBox != null &&
+                    kotlin.math.abs(oldBox.centerX() - newBox.centerX()) <= 80 &&
+                    kotlin.math.abs(oldBox.centerY() - newBox.centerY()) <= 80
+                sameId || sameLabel
+            }
+            return matches.singleOrNull()?.let { step.copy(target = it) }
+        }
+
+        fun matches(now: Screen) = resolve(now) != null
     }
     internal class VoiceApprovalNeeded(val prompt: String) : Exception()
 
@@ -75,15 +96,23 @@ class PhoneService : AccessibilityService() {
         voiceApproval = null
         guard()
         val page = readScreen().view
-        if (!pending.matches(page)) throw UserNotice("The screen changed, so I didn't do it. Please ask again.")
-        approvedStep = pending
+        val resolvedStep = pending.resolve(page)
+            ?: throw UserNotice("The target changed or is ambiguous, so I didn't perform the approved action.")
+        val reboundApproval = VoiceApproval(page, resolvedStep, pending.prompt, pending.until)
+        val committed = turn.isCommitAction(page, resolvedStep)
+        if (committed) {
+            commitActionInFlight = true
+            voiceTrace("approved final action entered verification guard")
+        }
+        approvedStep = reboundApproval
         try {
-            val after = act(page, pending.step, guard)
-            conversation.remember(after.app, pending.step, page)
-            if (pending.step.kind == Kind.TAP) conversation.picked(page, pending.step.target, after)
-            return verifiedAction(pending.step)
+            val after = act(page, resolvedStep, guard)
+            conversation.remember(after.app, resolvedStep, page)
+            if (resolvedStep.kind == Kind.TAP) conversation.picked(page, resolvedStep.target, after)
+            return verifiedAction(resolvedStep)
         } finally {
             approvedStep = null
+            if (committed) finishCommittedToolIfNeeded()
         }
     }
 
@@ -1520,10 +1549,29 @@ class PhoneService : AccessibilityService() {
                     // If visual recovery is unavailable, let Gemini observe the fresh controls.
                     handled = true
                     overlay.clearPointer()
-                    voiceTrace("tool recoverable failure type=${notice.javaClass.simpleName} epoch=$epoch active=${turn.active}")
+                    val failureCode = when {
+                        reason.contains("final action", ignoreCase = true) -> "final_action_guard"
+                        reason.contains("declined this action", ignoreCase = true) -> "accessibility_rejected"
+                        reason.contains("couldn't verify", ignoreCase = true) -> "outcome_unverified"
+                        reason.contains("screen changed", ignoreCase = true) -> "screen_changed"
+                        reason.contains("target moved", ignoreCase = true) -> "target_moved"
+                        reason.contains("unavailable", ignoreCase = true) -> "target_unavailable"
+                        else -> "recoverable_action_failure"
+                    }
+                    voiceTrace("tool recoverable failure code=" + failureCode + " epoch=" + epoch + " active=" + turn.active)
+                    val fresh = runCatching { readScreen().view }.getOrNull()
+                    if (fresh != null && epoch == turn.epoch && turn.active) {
+                        val observation = JSONObject(turn.observe(fresh, epoch, conversation.history(fresh.app)))
+                            .put("error", reason)
+                            .put("completed", false)
+                            .put("taskStatus", if (attemptedStep == null) "not_attempted" else "action_unverified")
+                            .put("actionStatus", failureCode)
+                            .put("next", "These controls and this revision are fresh. Inspect whether the requested result already happened. Do not reuse an earlier control index or revision. If the action was not performed and the result is absent, continue only with a target from this fresh observation. Never repeat a final action that may already have been dispatched.")
+                        return@withLock observation.toString()
+                    }
                     JSONObject().put("error", reason)
                         .put("stopped", false)
-                        .put("next", "No further input was performed by this failed call. Observe the current screen with a fresh observation before deciding what to do. Never repeat an action that may already have been dispatched; verify its result first.")
+                        .put("next", "The action could not be completed. Do not repeat a possibly dispatched action; inspect the phone before trying again.")
                         .toString()
                 } else {
                     voiceTrace("tool stopped type=${notice.javaClass.simpleName} epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
@@ -1864,6 +1912,7 @@ class PhoneService : AccessibilityService() {
         )
         val decision = when {
             step.target == -1 && step.kind in setOf(Kind.TAP, Kind.DRAG) && !step.sensitive -> Decision.RUN
+            turn.allowsDeleteConfirmation(before, step) -> Decision.RUN
             else -> liveDecision(
                 step, before, geminiLive,
                 voiceCommand = launchSpeech.takeIf { live && launchSpeechTrusted }
@@ -1943,14 +1992,20 @@ class PhoneService : AccessibilityService() {
         if (current.view != before) {
             if (decision != Decision.RUN || current.view.window != before.window || current.view.app != before.app)
                 throw UserNotice("The screen changed. The pending action was cancelled.")
+            val stable = before.rebindStableTarget(current.view, step)
             val scroll = before.rebindScroll(current.view, step)
             val routine = before.rebindRoutineTarget(current.view, step)
-            if (scroll != null) resolved = scroll
-            else if (routine != null) {
-                resolved = routine
-                voiceTrace("routine target rebound kind=" + step.kind + " from=" + step.target + " to=" + routine)
-            }
-            else if (step.kind in setOf(Kind.UP, Kind.DOWN)) throw ChangedTarget(current.view)
+            when {
+                stable != null -> {
+                    resolved = stable
+                    if (stable != step.target) voiceTrace("stable target rebound kind=" + step.kind + " from=" + step.target + " to=" + stable)
+                }
+                scroll != null -> resolved = scroll
+                routine != null -> {
+                    resolved = routine
+                    voiceTrace("routine target rebound kind=" + step.kind + " from=" + step.target + " to=" + routine)
+                }
+                step.kind in setOf(Kind.UP, Kind.DOWN) -> throw ChangedTarget(current.view)
             else if (step.kind !in setOf(Kind.HOME, Kind.BACK, Kind.RECENTS) && !before.sameTarget(current.view, step)) {
                 if (live && planner.selected.value.streamsAudio) throw ChangedTarget(current.view)
                 throw UserNotice("The target moved. Please try again.")
@@ -1968,10 +2023,12 @@ class PhoneService : AccessibilityService() {
         val deleteIntent = deleteWords.any { it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove" }
         val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP &&
             before.isRowDeleteControl(step.target) && before.matchesRequestedRecord(step.target, launchSpeech)
-        if (!turn.allowAction(before, step, rowDeleteCommit)) {
+        val deleteConfirmationCommit = turn.allowsDeleteConfirmation(before, step)
+        val forceCommit = rowDeleteCommit || deleteConfirmationCommit
+        if (!turn.allowAction(before, step, forceCommit)) {
             throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
         }
-        val commitAction = turn.isCommitAction(before, step, rowDeleteCommit)
+        val commitAction = turn.isCommitAction(before, step, forceCommit)
         var commitJournalId: String? = null
         if (commitAction) {
             val item = before.items.getOrNull(step.target)
