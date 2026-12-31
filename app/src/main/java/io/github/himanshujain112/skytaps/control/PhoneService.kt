@@ -123,23 +123,7 @@ class PhoneService : AccessibilityService() {
         approvedStep = reboundApproval
         try {
             var after = act(page, resolvedStep, guard)
-            if (viberDraft != null) {
-                val checked = awaitViberDelivery(page, after, viberDraft)
-                after = checked.first
-                commitVerificationObserved = true
-                commitOutcomeVerified = checked.second
-                commitOutcomeReason = if (checked.second) null
-                    else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
-                commitVerificationPending = !checked.second
-                suppressUnverifiedAudio = !checked.second
-                DiagnosticRecorder.actionResult(
-                    if (checked.second) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
-                    after.items.size, true, if (checked.second) "viber_message_visible" else "viber_delivery_unverified",
-                    checked.second
-                )
-            } else if (committed) {
-                commitVerificationObserved = true
-            }
+            if (committed) commitVerificationObserved = true
             conversation.remember(after.app, resolvedStep, page)
             if (resolvedStep.kind == Kind.TAP) conversation.picked(page, resolvedStep.target, after)
             return if (viberDraft != null && !commitOutcomeVerified)
@@ -1481,6 +1465,10 @@ class PhoneService : AccessibilityService() {
                 val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP && deleteControl &&
                     screen.matchesRequestedRecord(step.target, launchSpeech)
                 val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
+                val noteSaveCheck = screen.app == "com.miui.notes" && step.kind == Kind.BACK &&
+                    pendingMiuiNoteText != null
+                val outcomeVerificationExpected = commitAction || noteSaveCheck
+                if (!outcomeVerificationExpected) commitOutcomeVerified = false
                 if (commitAction) {
                     commitActionInFlight = true
                     voiceTrace("committed action reserved; provider interruptions will wait for outcome observation")
@@ -1523,28 +1511,15 @@ class PhoneService : AccessibilityService() {
                     traceScreen("after-commit-action-refresh", after)
                 }
                 if (commitAction) {
-                    commitVerificationPending = true
-                    commitVerificationObserved = false
-                    commitOutcomeVerified = false
-                    suppressUnverifiedAudio = true
+                    commitVerificationPending = !commitOutcomeVerified
+                    commitVerificationObserved = commitOutcomeVerified
+                    suppressUnverifiedAudio = !commitOutcomeVerified
                     verificationWarningSent = false
-                    DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size, true, "awaiting_outcome_check", false)
-                }
-                if (viberSendDraft != null) {
-                    val checked = awaitViberDelivery(screen, after, viberSendDraft)
-                    after = checked.first
-                    commitOutcomeVerified = checked.second
-                    commitOutcomeReason = if (checked.second) null
-                        else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
-                    if (checked.second) {
-                        commitVerificationObserved = true
-                        commitVerificationPending = false
-                        suppressUnverifiedAudio = false
-                    }
                     DiagnosticRecorder.actionResult(
-                        if (checked.second) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
-                        after.items.size, true, if (checked.second) "viber_message_visible" else "viber_delivery_unverified",
-                        checked.second
+                        if (commitOutcomeVerified) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
+                        after.items.size, true,
+                        if (commitOutcomeVerified) "outcome_verified" else "awaiting_outcome_check",
+                        commitOutcomeVerified
                     )
                 }
                 if (step.kind == Kind.TYPE) {
@@ -1609,18 +1584,26 @@ class PhoneService : AccessibilityService() {
                 // owned by Gemini and must be checked against this fresh observation.
                 val scrollAtBoundary = isUnchangedScroll(step, screen, after)
                 JSONObject(observation)
-                    .put("completed", false)
-                    .put("taskStatus", if (commitAction) "attempted_unverified" else "in_progress")
+                    .put("completed", outcomeVerificationExpected && commitOutcomeVerified)
+                    .put("outcomeVerified", outcomeVerificationExpected && commitOutcomeVerified)
+                    .put("taskStatus", when {
+                        outcomeVerificationExpected && !commitOutcomeVerified -> "attempted_unverified"
+                        outcomeVerificationExpected -> "completed"
+                        else -> "in_progress"
+                    })
                     .put("actionStatus", when {
                         deleteConfirmationPending -> "delete_confirmation_pending"
-                        commitAction -> "commit_action_dispatched_once"
+                        outcomeVerificationExpected && commitOutcomeVerified -> "outcome_verified"
+                        outcomeVerificationExpected -> "commit_action_dispatched_once"
                         step.kind == Kind.WAIT -> "observed"
                         else -> "action_returned"
                     })
+                    .put("error", if (outcomeVerificationExpected && !commitOutcomeVerified) commitOutcomeReason else JSONObject.NULL)
                     .put("scrollChanged", step.kind in setOf(Kind.UP, Kind.DOWN) && !scrollAtBoundary)
                     .put("next", when {
                         deleteConfirmationPending -> "The first Delete tap opened an app confirmation dialog. Observe the dialog and tap its single Delete/Confirm control once; this is already authorized by the user's explicit request. Then observe again and verify the exact item disappeared."
-                        commitAction -> "The final action was dispatched exactly once. Do not tap, type, or trigger another final action for this request. Only observe or scroll to verify the requested result; if it cannot be verified, report uncertainty and stop."
+                        outcomeVerificationExpected && !commitOutcomeVerified -> "The final action was attempted exactly once, but the requested result is NOT verified. Do not say it succeeded. Tell the user in Russian that you could not confirm the result and state this exact reason: " + commitOutcomeReason + ". Do not tap again."
+                        outcomeVerificationExpected -> "The requested result is visibly verified. You may report only the outcome supported by this screen."
                         scrollAtBoundary -> "The scroll input was accepted but the visible screen did not move. Treat this as a scroll boundary; do not repeat the same direction. Use the fresh controls to continue or stop scrolling."
                         else -> "This is an action-level result, not completion of the user's request. Inspect the fresh screen and continue until the requested outcome itself is verified."
                     })
@@ -1699,7 +1682,11 @@ class PhoneService : AccessibilityService() {
                             .put("completed", false)
                             .put("taskStatus", if (attemptedStep == null) "not_attempted" else "action_unverified")
                             .put("actionStatus", failureCode)
-                            .put("next", "These controls and this revision are fresh. Inspect whether the requested result already happened. Do not reuse an earlier control index or revision. If the action was not performed and the result is absent, continue only with a target from this fresh observation. Never repeat a final action that may already have been dispatched.")
+                            .put("stopped", attemptedStep != null)
+                            .put("next", if (attemptedStep != null)
+                                "The attempted action failed for this exact reason: " + reason + ". Do not try another control or repeat the action. Tell the user in Russian that it could not be completed and explain this reason."
+                            else
+                                "These controls and this revision are fresh. Inspect the user's request and continue only if no action has been attempted.")
                         return@withLock observation.toString()
                     }
                     JSONObject().put("error", reason)
@@ -1810,14 +1797,8 @@ class PhoneService : AccessibilityService() {
         commitOutcomeReason = "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
         suppressUnverifiedAudio = true
         val after = act(page, send, guard)
-        val checked = awaitViberDelivery(page, after, draftText)
         commitVerificationObserved = true
-        commitOutcomeVerified = checked.second
-        commitOutcomeReason = if (checked.second) null
-            else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
-        commitVerificationPending = !checked.second
-        suppressUnverifiedAudio = !checked.second
-        return if (checked.second) "The outgoing message is visible in Viber and the composer is empty."
+        return if (commitOutcomeVerified) "The outgoing message is visible in Viber and the composer is empty."
             else "The Send action was attempted, but Viber did not show the outgoing message. Delivery is unverified."
     }
 
@@ -2305,6 +2286,21 @@ class PhoneService : AccessibilityService() {
         }
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
+        if (viberSendDraft != null) {
+            val checked = awaitViberDelivery(before, after, viberSendDraft)
+            after = checked.first
+            commitOutcomeVerified = checked.second
+            commitOutcomeReason = if (checked.second) null
+                else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
+            commitVerificationObserved = checked.second
+            commitVerificationPending = !checked.second
+            suppressUnverifiedAudio = !checked.second
+            DiagnosticRecorder.actionResult(
+                if (checked.second) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
+                after.items.size, true, if (checked.second) "viber_message_visible" else "viber_delivery_unverified",
+                checked.second
+            )
+        }
         if (before.app == "com.miui.notes" && step.kind == Kind.TYPE &&
             after.items.any { it.editable && it.fieldValue == step.text }) {
             pendingMiuiNoteText = step.text
