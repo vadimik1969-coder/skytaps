@@ -962,6 +962,7 @@ class ListeningService : Service() {
         }
         val bufferBytes = maxOf(minimum * 2, if (wakeStandby) rate * 2 else rate)
         val recorder = AudioRecord(source, rate, channel, encoding, bufferBytes)
+        val wakeGain = if (wakeStandby) WakeAutoGain() else null
         var echo: AcousticEchoCanceler? = null
         val echoAvailable = duplex && AcousticEchoCanceler.isAvailable()
         try {
@@ -1007,8 +1008,9 @@ class ListeningService : Service() {
                 }
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
-                // Apply a bounded gain only to the local wake recognizer, never to live speech.
-                val frame = if (wakeStandby) boostWakePcm(data, n) else data.copyOf(n)
+                // Adaptive bounded gain is applied only to the local wake recognizer,
+                // never to the live Gemini microphone stream.
+                val frame = wakeGain?.process(data, n) ?: data.copyOf(n)
                 emit(if (endingRequested) ByteArray(n) else frame)
             }
         } finally {
