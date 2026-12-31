@@ -136,6 +136,22 @@ class ActionPolicyTest {
         val otherApp = Screen("another.app", 1, moved.items)
         assertEquals(null, before.rebindRoutineTarget(otherApp, tap))
     }
+    @Test fun explicitNavigationCanUseTheNamedVisibleChatRowWithoutApprovingAnUnlabelledTap() {
+        val rows = screen(
+            button("").copy(row = 0),
+            caption("Харьков LIVE @livekharkov1 2 непрочитанных").copy(row = 0),
+            button("").copy(row = 1),
+            caption("Харьков LIVE @kharkov_live 1 непрочитанное").copy(row = 1),
+            app = "org.telegram.messenger"
+        )
+        val flagged = tap.copy(sensitive = true)
+        val topRowCommand = "Харьков Live верхняя строка два непрочитанных открой"
+        assertEquals(Decision.RUN, liveDecision(flagged.copy(target = 0), rows, true, topRowCommand))
+        assertEquals(Decision.REVIEW, liveDecision(flagged.copy(target = 2), rows, true, topRowCommand))
+        assertEquals(Decision.REVIEW,
+            liveDecision(flagged.copy(target = 0), rows, true, "Харьков Live открой"))
+    }
+
     @Test fun explicitVoiceDeleteRunsOnlyForTheMatchingCurrentControl() {
         val flagged = tap.copy(sensitive = true)
         assertEquals(Decision.RUN, liveDecision(
