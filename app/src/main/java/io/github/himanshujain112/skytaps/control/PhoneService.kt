@@ -221,6 +221,7 @@ class PhoneService : AccessibilityService() {
     private var review: CompletableDeferred<Boolean>? = null
     private var ignoreOwnEventsUntil = 0L
     private var openingApp: String? = null
+    @Volatile private var openingAppSeen = false
     @Volatile private var lastWindowPackage: String? = null
     private var layoutUntil = 0L
     private var touched = false
@@ -460,7 +461,9 @@ class PhoneService : AccessibilityService() {
         // These guards may suppress ordinary screen processing, but must never hide
         // the only reliable signal that a requested app actually opened.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastWindowPackage = event.packageName.toString()
+            val changedPackage = event.packageName.toString()
+            lastWindowPackage = changedPackage
+            if (changedPackage == openingApp) openingAppSeen = true
         }
         captureTrainingEvent(event)
         if (event.packageName == packageName) return
@@ -1328,11 +1331,23 @@ class PhoneService : AccessibilityService() {
                         throw UserNotice("Invalid app name.")
                     val candidate = resolveApp(request, apps?.await()?.keys?.toList().orEmpty(), true)
                     if (candidate == null || !candidate.mentionedIn(launchSpeech)) {
+                        DiagnosticRecorder.appLaunch(DiagnosticCode.APP_LAUNCH_UNVERIFIED,
+                            "unknown", false, "app_name_unresolved")
                         val page = readScreen().view
                         return@withLock turn.refresh(page, epoch, conversation.history(page.app))
                     }
-                    val opened = openApp(request, spoken = true) { turn.check(epoch) }
-                        ?: throw UserNotice("I couldn’t match that app name.")
+                    DiagnosticRecorder.appLaunch(DiagnosticCode.APP_LAUNCH_REQUESTED,
+                        candidate.packageName, false, "launch_requested")
+                    val opened = try {
+                        openApp(request, spoken = true) { turn.check(epoch) }
+                            ?: throw UserNotice("I couldn’t match that app name.")
+                    } catch (notice: UserNotice) {
+                        DiagnosticRecorder.appLaunch(DiagnosticCode.APP_LAUNCH_UNVERIFIED,
+                            candidate.packageName, false, "foreground_not_confirmed")
+                        throw notice
+                    }
+                    DiagnosticRecorder.appLaunch(DiagnosticCode.APP_LAUNCH_VERIFIED,
+                        candidate.packageName, true, "foreground_confirmed")
                     turn.check(epoch)
                     turn.launched(epoch)
                     (application as Skytaps).memory.recordExperience(activePackage, "open $opened",
@@ -2591,6 +2606,11 @@ class PhoneService : AccessibilityService() {
         currentCoroutineContext().ensureActive()
         beforeLaunch()
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) throw UserNotice("Unlock the phone first.")
+        // If Android already has the requested app in the foreground, do not relaunch it.
+        if (rootInActiveWindow?.packageName?.toString() == app.packageName) {
+            voiceTrace("launch verified: requested app already foreground")
+            return app.label
+        }
         overlay.busy("Opening ${app.label}…", ::stop)
         val icon = visibleIcon(app)
         if (icon != null) {
@@ -2602,6 +2622,7 @@ class PhoneService : AccessibilityService() {
         // A newly opened pager can dispatch its initial scroll after the launch animation.
         // Ignore only its layout event. A real tap in the new app still cancels the task.
         openingApp = app.packageName
+        openingAppSeen = false
         lastWindowPackage = null
         layoutUntil = SystemClock.uptimeMillis() + 5_500
         ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 220
@@ -2614,13 +2635,19 @@ class PhoneService : AccessibilityService() {
             delay(100)
             val rootPackage = rootInActiveWindow?.packageName?.toString()
             val windowPackage = lastWindowPackage
-            if (rootPackage == app.packageName || windowPackage == app.packageName) {
+            if (rootPackage == app.packageName || windowPackage == app.packageName || openingAppSeen) {
                 layoutUntil = SystemClock.uptimeMillis() + 850
-                voiceTrace(if (rootPackage == app.packageName) "launch verified root" else "launch verified window")
+                voiceTrace(if (rootPackage == app.packageName) "launch verified root"
+                    else if (openingAppSeen) "launch verified by foreground window event"
+                    else "launch verified window")
+                openingApp = null
+                openingAppSeen = false
                 return app.label
             }
         }
-        throw UserNotice("Couldn’t verify that ${app.label} opened. The launch may have started; check the screen before retrying.")
+        openingApp = null
+        openingAppSeen = false
+        throw UserNotice("Android did not confirm that ${app.label} became the foreground app. The launch request was sent, but I cannot verify the result; check the current screen before retrying.")
     }
 }
 
