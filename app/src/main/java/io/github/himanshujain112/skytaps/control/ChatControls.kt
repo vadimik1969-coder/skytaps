@@ -3,7 +3,7 @@ package io.github.himanshujain112.skytaps.control
 import io.github.himanshujain112.skytaps.chat.UserNotice
 
 internal val messagingApps = setOf("com.whatsapp", "com.whatsapp.w4b", "com.google.android.apps.messaging",
-    "com.android.messaging", "com.samsung.android.messaging", "org.thoughtcrime.securesms", "org.telegram.messenger")
+    "com.android.messaging", "com.samsung.android.messaging", "org.thoughtcrime.securesms", "org.telegram.messenger", "com.viber.voip")
 
 private val inboxRequest = Regex("""(?:open|show|go to|tap|click)(?: on)? (?:the |my )?(?:chats?|inbox|direct messages?|dms|dm|message requests inbox)(?: tab| section)?""")
 private val inboxNames = setOf("action_bar_inbox_button", "direct_inbox", "direct_inbox_button", "inbox_button",
