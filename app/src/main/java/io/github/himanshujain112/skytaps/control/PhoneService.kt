@@ -62,6 +62,12 @@ class PhoneService : AccessibilityService() {
         fun resolve(now: Screen): Step? {
             if (now.app != screen.app || now.window != screen.window) return null
             val old = screen.items.getOrNull(step.target) ?: return null
+            val oldId = old.viewId.substringAfterLast('/').lowercase()
+            if (screen.app == "com.viber.voip" && oldId == "btn_send") {
+                val oldDraft = screen.items.singleOrNull { it.editable }?.fieldValue
+                val currentDraft = now.items.singleOrNull { it.editable }?.fieldValue
+                if (oldDraft.isNullOrBlank() || oldDraft != currentDraft) return null
+            }
             val oldBox = old.box()
             val matches = now.items.indices.filter { index ->
                 val candidate = now.items[index]
