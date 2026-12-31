@@ -85,7 +85,6 @@ class ListeningService : Service() {
                     ?: throw UserNotice("Accessibility controls are not available for the camera preview.")
                 val preview = service.cameraPreview ?: CameraPreviewOverlay(
                     overlayContext,
-                    onSwitchCamera = ::switchCamera,
                     onStopCamera = ::stopCamera
                 ).also { service.cameraPreview = it }
                 var cameraStage = "preview_show"
@@ -95,10 +94,10 @@ class ListeningService : Service() {
                     val texture = preview.awaitSurfaceTexture()
                     cameraStage = "camera_hub_start"
                     io.github.himanshujain112.skytaps.control.CameraHub.start(
-                        service, texture, facing
+                        service, texture, CameraLensFacing.BACK
                     )
                     cameraStage = "preview_facing"
-                    preview.setFacing(facing)
+                    preview.setFacing(CameraLensFacing.BACK)
                     PhoneService.current.value?.listening("Камера включена, изображение видно в плавающем окне")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -114,12 +113,6 @@ class ListeningService : Service() {
                     PhoneService.current.value?.listening((error as? UserNotice)?.message ?: "Не удалось включить камеру")
                 }
             }
-        }
-        fun switchCamera() {
-            val service = running ?: return
-            val next = if (io.github.himanshujain112.skytaps.control.CameraHub.currentFacing == CameraLensFacing.BACK)
-                CameraLensFacing.FRONT else CameraLensFacing.BACK
-            startCamera(service, next)
         }
         internal fun setCameraFacing(facing: CameraLensFacing) {
             val service = running ?: return
@@ -775,8 +768,7 @@ class ListeningService : Service() {
                             else finishSession()
                         }
                         VoiceTurns.Event.CameraStop -> stopCamera()
-                        VoiceTurns.Event.CameraSwitch -> switchCamera()
-                        VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
+                        VoiceTurns.Event.CameraUnsupported -> service.listening("Доступна только задняя камера.")
                         VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
@@ -896,9 +888,9 @@ class ListeningService : Service() {
 
     private object Notes {
         const val SCREEN_IMAGES_NOTE = "Visual input is optional and starts OFF. At session launch neither the screen nor camera is being shared. " +
-            "The user may explicitly start screen sharing or either camera from the translucent Nimbus panel; only then will live frames arrive. " +
+            "The user may explicitly start screen sharing or the rear camera from the translucent Nimbus panel; only then will live frames arrive. " +
             "When frames arrive, inspect them for the current request. Never imply that you can see the screen or camera before frames arrive. " +
-            "The user can stop camera sharing, switch cameras, or choose front/rear by voice or from the floating preview controls."
+            "Only the rear camera is available. The front camera must never be activated. The user can stop camera sharing or resize the floating preview."
     }
 
     /** Custom provider: the phone's speech recognizer and text-to-speech, in the user's language. */
@@ -924,8 +916,7 @@ class ListeningService : Service() {
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.CameraStop -> stopCamera()
-            VoiceTurns.Event.CameraSwitch -> switchCamera()
-            VoiceTurns.Event.CameraFront -> setCameraFacing(CameraLensFacing.FRONT)
+            VoiceTurns.Event.CameraUnsupported -> phone.listening("Доступна только задняя камера.")
             VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
