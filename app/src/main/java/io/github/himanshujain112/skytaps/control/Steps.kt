@@ -44,6 +44,18 @@ internal fun preferTextNoteTap(screen: Screen, step: Step, request: String): Ste
     return if (combinedCreateControl && asksForNote && !explicitlyVoice) step.copy(kind = Kind.TAP) else step
 }
 
+/** Identify the action that exits or saves a Xiaomi Notes text editor. */
+internal fun isMiuiNoteExitAction(screen: Screen, step: Step): Boolean {
+    if (screen.app != "com.miui.notes") return false
+    if (step.kind in setOf(Kind.BACK, Kind.HOME)) return true
+    if (step.kind != Kind.TAP) return false
+    val item = screen.items.getOrNull(step.target) ?: return false
+    val label = canonical(item.label)
+    val id = item.viewId.substringAfterLast('/').lowercase()
+    return listOf("назад", "back", "сохранить", "save", "готово", "done").any(label::contains) ||
+        listOf("back", "close", "save", "done").any(id::contains)
+}
+
 /** A voice-message button must not be used to satisfy an ordinary text-message request. */
 internal fun isViberVoiceMessageMismatch(screen: Screen, step: Step, request: String): Boolean {
     if (screen.app != "com.viber.voip" || step.kind != Kind.TAP) return false
