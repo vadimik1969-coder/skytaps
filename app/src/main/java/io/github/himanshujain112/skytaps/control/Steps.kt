@@ -31,6 +31,30 @@ internal fun dragStep(screen: Screen, source: Int, destination: Int): Step {
 
 internal data class Step(val kind: Kind, val target: Int = -1, val text: String = "", val sensitive: Boolean = false)
 
+/** Prefer the ordinary tap on Xiaomi Notes' combined text/voice creation control unless voice was explicit. */
+internal fun preferTextNoteTap(screen: Screen, step: Step, request: String): Step {
+    if (screen.app != "com.miui.notes" || step.kind != Kind.LONG_PRESS) return step
+    val item = screen.items.getOrNull(step.target) ?: return step
+    val label = item.label.lowercase().replace('ё', 'е')
+    val command = request.lowercase().replace('ё', 'е')
+    val combinedCreateControl = label.contains("создать текстовую заметку") &&
+        label.contains("создать голосовую заметку")
+    val asksForNote = listOf("замет", "note", "запис").any(command::contains)
+    val explicitlyVoice = listOf("голосов", "voice note", "audio note", "диктов").any(command::contains)
+    return if (combinedCreateControl && asksForNote && !explicitlyVoice) step.copy(kind = Kind.TAP) else step
+}
+
+/** A voice-message button must not be used to satisfy an ordinary text-message request. */
+internal fun isViberVoiceMessageMismatch(screen: Screen, step: Step, request: String): Boolean {
+    if (screen.app != "com.viber.voip" || step.kind != Kind.TAP) return false
+    val label = screen.items.getOrNull(step.target)?.label?.lowercase()?.replace('ё', 'е').orEmpty()
+    val command = request.lowercase().replace('ё', 'е')
+    val voiceButton = label.contains("голосовое сообщение") || label.contains("voice message")
+    val messageRequest = listOf("сообщ", "message", "напиши", "отправ", "текст", "write", "send").any(command::contains)
+    val explicitlyVoice = listOf("голосов", "voice message", "voice note").any(command::contains)
+    return voiceButton && messageRequest && !explicitlyVoice
+}
+
 internal fun isUnchangedScroll(step: Step, before: Screen, after: Screen): Boolean =
     step.kind in setOf(Kind.UP, Kind.DOWN) && before == after
 
