@@ -128,6 +128,7 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
 private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: String): Boolean {
     if (step.kind != Kind.TAP) return false
     val spoken = words(command)
+    if (protectedApp.containsMatchIn(words(screen.app))) return false
     val navigation = terms("открой", "открыть", "перейди", "перейти", "open", "go to")
     if (!navigation.containsMatchIn(spoken)) return false
     val item = screen.items.getOrNull(step.target) ?: return false
