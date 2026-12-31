@@ -779,7 +779,7 @@ class ListeningService : Service() {
                         VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
-                            service.cancelAction()
+                            service.cancelAction(silent = !final)
                         }
                         VoiceTurns.Event.Ignore -> Unit
                         else -> {
@@ -924,7 +924,7 @@ class ListeningService : Service() {
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
                 buffered = ""
-                phone.cancelAction()
+                phone.cancelAction(silent = !final)
             }
             VoiceTurns.Event.Ignore -> Unit
             is VoiceTurns.Event.Preview -> {
