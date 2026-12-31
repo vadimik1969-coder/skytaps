@@ -59,6 +59,10 @@ class GeminiLiveTest {
         assertTrue((0 until required.length()).any { required.getString(it) == "revision" })
         assertTrue(PhoneTool.instructions.contains("Include the revision field in EVERY phone tool call"))
         assertTrue(PhoneTool.instructions.contains("send revision:0"))
+        assertTrue(PhoneTool.instructions.contains("select that row directly"))
+        assertTrue(PhoneTool.instructions.contains("Мои заметки"))
+        assertTrue(PhoneTool.instructions.contains("Do NOT open a separate"))
+        assertTrue(PhoneTool.instructions.contains("unread count/badge"))
     }
 
     @Test fun negotiatesSpeechAndPhoneBeforeOpeningMicrophoneAndScreen() = runBlocking {
@@ -200,6 +204,7 @@ class GeminiLiveTest {
 
         // The user starts a new utterance while the previous tool batch is still running.
         socket.receive("""{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        assertEquals(1, events.speechStartCount)
         cancelled.await()
         assertTrue("queued action from the old turn must not run", events.actions.tryReceive().isFailure)
 
@@ -418,6 +423,7 @@ class GeminiLiveTest {
         private val caller = Thread.currentThread()
         val ready = CompletableDeferred<Unit>()
         val interrupt = CompletableDeferred<Unit>()
+        var speechStartCount = 0
         val heard = Channel<Pair<String, Boolean>>(16)
         val replies = Channel<String>(16)
         val audio = Channel<ByteArray>(16)
@@ -426,6 +432,7 @@ class GeminiLiveTest {
 
         private fun checkThread() = assertSame(caller, Thread.currentThread())
         override fun ready() { checkThread(); assertTrue(ready.complete(Unit)) }
+        override fun speechStarted() { checkThread(); speechStartCount++ }
         override fun interrupt() { checkThread(); interrupt.complete(Unit) }
         override fun heard(text: String, final: Boolean) { checkThread(); heard.trySend(text to final) }
         override fun reply(text: String) { checkThread(); replies.trySend(text) }
