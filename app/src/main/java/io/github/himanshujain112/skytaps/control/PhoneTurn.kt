@@ -25,6 +25,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
     private var deleteConfirmationPending = false
     private var deleteConfirmationUsed = false
     private var deleteConfirmationScreen: Screen? = null
+    private var deleteOrigin: Pair<Screen, Step>? = null
     val active get() = expires > clock()
     val hasActed get() = count > 0
     var epoch = 0
@@ -105,6 +106,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
         deleteConfirmationPending = false
         deleteConfirmationUsed = false
         deleteConfirmationScreen = null
+        deleteOrigin = null
     }
 
     /** Final/irreversible controls are recognized from their accessible label or resource ID,
@@ -222,6 +224,7 @@ internal class PhoneTurn(private val clock: () -> Long) {
             !(prompt || after.window != before.window && cancel || nativeAlert)) return false
         deleteConfirmationPending = true
         deleteConfirmationScreen = after
+        deleteOrigin = before to step
         return true
     }
 
@@ -230,6 +233,10 @@ internal class PhoneTurn(private val clock: () -> Long) {
 
     fun allowsDeleteConfirmation(screen: Screen, step: Step): Boolean =
         deleteConfirmationPending && isDeleteConfirmationTarget(screen, step)
+
+    fun pendingDeleteOrigin(): Pair<Screen, Step>? = deleteOrigin
+
+    fun clearDeleteOrigin() { deleteOrigin = null }
 
     /** Once a final action is dispatched, permit only observation and scrolling, except for
      * one app-owned confirmation tap that follows a fresh, explicit delete dialog. */
