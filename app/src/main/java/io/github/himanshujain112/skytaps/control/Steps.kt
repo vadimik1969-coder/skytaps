@@ -263,8 +263,8 @@ internal fun Screen.rebindStableTarget(now: Screen, step: Step): Int? {
         val newBox = candidate.box()
         val sameLabel = old.viewId.isBlank() && old.label.isNotBlank() &&
             canonical(old.label) == canonical(candidate.label) && oldBox != null && newBox != null &&
-            kotlin.math.abs(oldBox.centerX() - newBox.centerX()) <= 80 &&
-            kotlin.math.abs(oldBox.centerY() - newBox.centerY()) <= 80
+            kotlin.math.abs(((oldBox.left + oldBox.right) / 2) - ((newBox.left + newBox.right) / 2)) <= 80 &&
+            kotlin.math.abs(((oldBox.top + oldBox.bottom) / 2) - ((newBox.top + newBox.bottom) / 2)) <= 80
         sameId || sameLabel
     }
     return matches.singleOrNull()
