@@ -150,12 +150,49 @@ internal class PhoneTurn(private val clock: () -> Long) {
         return asksToConfirm || namesDeletedItem
     }
 
-    private fun isDeleteConfirmationTarget(screen: Screen, step: Step): Boolean {
-        if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || screen != deleteConfirmationScreen) return false
+    private fun nativeAlertButtonPair(screen: Screen): Pair<Int, Int>? {
+        val clickable = screen.items.indices.filter { screen.items[it].clickable && screen.items[it].enabled }
+        if (clickable.size != 2) return null
+        val positive = clickable.singleOrNull {
+            screen.items[it].viewId.substringAfterLast('/') == "button1"
+        } ?: return null
+        val negative = clickable.singleOrNull {
+            screen.items[it].viewId.substringAfterLast('/') == "button2"
+        } ?: return null
+        return positive to negative
+    }
+
+    private fun confirmationSignature(screen: Screen): String? {
+        nativeAlertButtonPair(screen)?.let { return "android-alert:button1:button2" }
         val prompt = hasDeleteConfirmationPrompt(screen)
         val candidates = screen.items.indices.filter { index ->
             val item = screen.items[index]
             if (!item.clickable) return@filter false
+            val label = canonical(item.label + " " + item.viewId.substringAfterLast('/'))
+            val destructive = listOf("удал", "delete", "remove", "trash", "erase").any(label::contains)
+            val affirmative = prompt && label in setOf("ok", "okay", "да", "yes", "confirm", "подтвердить", "подтверждаю")
+            destructive || affirmative
+        }
+        return candidates.singleOrNull()?.let { index ->
+            val item = screen.items[index]
+            listOf(item.viewId.substringAfterLast('/'), canonical(item.label), item.role).joinToString("|")
+        }
+    }
+
+    private fun sameDeleteConfirmationScreen(screen: Screen): Boolean {
+        val saved = deleteConfirmationScreen ?: return false
+        return screen.app == saved.app && screen.window == saved.window &&
+            confirmationSignature(screen) != null &&
+            confirmationSignature(screen) == confirmationSignature(saved)
+    }
+
+    private fun isDeleteConfirmationTarget(screen: Screen, step: Step): Boolean {
+        if (step.kind !in setOf(Kind.TAP, Kind.CUSTOM_ACTION) || !sameDeleteConfirmationScreen(screen)) return false
+        nativeAlertButtonPair(screen)?.let { (positive, _) -> return step.target == positive }
+        val prompt = hasDeleteConfirmationPrompt(screen)
+        val candidates = screen.items.indices.filter { index ->
+            val item = screen.items[index]
+            if (!item.clickable || !item.enabled) return@filter false
             val label = canonical(item.label + " " + item.viewId.substringAfterLast('/'))
             val destructive = listOf("удал", "delete", "remove", "trash", "erase").any(label::contains)
             val affirmative = prompt && label in setOf("ok", "okay", "да", "yes", "confirm", "подтвердить", "подтверждаю")
@@ -174,20 +211,25 @@ internal class PhoneTurn(private val clock: () -> Long) {
         }
         val candidates = after.items.indices.filter { index ->
             val item = after.items[index]
-            if (!item.clickable) return@filter false
+            if (!item.clickable || !item.enabled) return@filter false
             val label = canonical(item.label + " " + item.viewId.substringAfterLast('/'))
             val destructive = listOf("удал", "delete", "remove", "trash", "erase").any(label::contains)
             val affirmative = prompt && label in setOf("ok", "okay", "да", "yes", "confirm", "подтвердить", "подтверждаю")
             destructive || affirmative
         }
-        if (candidates.size != 1 || !(prompt || after.window != before.window && cancel)) return false
+        val nativeAlert = after.window != before.window && nativeAlertButtonPair(after) != null
+        if ((candidates.size != 1 && !nativeAlert) ||
+            !(prompt || after.window != before.window && cancel || nativeAlert)) return false
         deleteConfirmationPending = true
         deleteConfirmationScreen = after
         return true
     }
 
     fun deleteConfirmationPending(screen: Screen): Boolean =
-        deleteConfirmationPending && screen == deleteConfirmationScreen
+        deleteConfirmationPending && sameDeleteConfirmationScreen(screen)
+
+    fun allowsDeleteConfirmation(screen: Screen, step: Step): Boolean =
+        deleteConfirmationPending && isDeleteConfirmationTarget(screen, step)
 
     /** Once a final action is dispatched, permit only observation and scrolling, except for
      * one app-owned confirmation tap that follows a fresh, explicit delete dialog. */
@@ -306,7 +348,7 @@ internal fun isIndependentPhoneRequest(text: String): Boolean {
         "открой", "открыть", "запусти", "запустить", "перейди", "покажи", "найди",
         "создай", "сделай", "закрой", "закрыть", "закрывай", "закройте", "сверни",
         "выйди", "вернись", "отмени", "назад", "нажми", "нажать", "тапни", "кликни", "выбери",
-        "включи", "выключи", "сохрани", "сохранить", "отправь", "отправить",
+        "включи", "выключи", "сохрани", "сохранить", "отправь", "отправляй", "отправить", "пошли",
         "опубликуй", "опубликовать", "подтверди", "подтвердить", "оплати", "оплатить",
         "закажи", "заказать", "переведи", "перевести",
         "open", "launch", "add", "delete", "remove", "show", "find", "close", "dismiss",
