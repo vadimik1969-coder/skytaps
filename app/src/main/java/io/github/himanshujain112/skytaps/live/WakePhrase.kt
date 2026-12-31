@@ -64,9 +64,9 @@ internal class WakeAutoGain(
             maxGain,
             targetRms.toDouble() / raw.rms.coerceAtLeast(1),
             if (raw.peak == 0) maxGain else 28_000.0 / raw.peak
-        ).coerceAtLeast(1.0)
-        val smoothing = if (desired < gain) 0.8 else 0.45
-        gain += (desired - gain) * smoothing
+        ).coerceIn(0.5, maxGain)
+        if (desired < gain) gain = desired
+        else gain += (desired - gain) * 0.45
         val output = ByteArray(safeLength)
         for (i in 0 until safeLength - 1 step 2) {
             val sample = ((input[i + 1].toInt() shl 8) or (input[i].toInt() and 0xff)).toShort().toInt()
@@ -238,4 +238,4 @@ internal suspend fun awaitWakePhrase(
 }
 
 private const val WAKE_START_RMS = 110
-private const val WAKE_START_PEAK = 320
+private const val WAKE_START_PEAK = 180
