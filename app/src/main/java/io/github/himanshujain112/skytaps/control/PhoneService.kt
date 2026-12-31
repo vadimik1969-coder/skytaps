@@ -456,6 +456,12 @@ class PhoneService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.packageName == null) return
+        // Record foreground transitions before any temporary UI/camera guards.
+        // These guards may suppress ordinary screen processing, but must never hide
+        // the only reliable signal that a requested app actually opened.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            lastWindowPackage = event.packageName.toString()
+        }
         captureTrainingEvent(event)
         if (event.packageName == packageName) return
         if (chatApproval.active && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -465,10 +471,6 @@ class PhoneService : AccessibilityService() {
         }
         if (photos.capturing || panelTransition || takingScreenshot) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            // Keep the actual foreground-window signal separately from rootInActiveWindow.
-            // On some Android launchers the accessibility root can lag behind the window
-            // transition even though the requested app is already visible.
-            lastWindowPackage = event.packageName?.toString()
             if (review != null && !confirmingPhoto && event.packageName != reviewPackage) review?.complete(false)
             return
         }
