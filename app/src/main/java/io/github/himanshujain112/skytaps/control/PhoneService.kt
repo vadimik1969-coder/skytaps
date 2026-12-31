@@ -186,6 +186,8 @@ class PhoneService : AccessibilityService() {
                 commitVerificationObserved = true
                 commitOutcomeVerified = false
                 commitOutcomeReason = reason
+                failureExplanationPending = true
+                pendingFailureReason = reason
                 suppressUnverifiedAudio = true
                 verificationWarningSent = false
                 interruptResult(reason)
@@ -253,6 +255,8 @@ class PhoneService : AccessibilityService() {
     @Volatile private var commitVerificationObserved = false
     @Volatile private var commitOutcomeVerified = false
     @Volatile private var commitOutcomeReason: String? = null
+    @Volatile private var failureExplanationPending = false
+    @Volatile private var pendingFailureReason: String? = null
     @Volatile private var suppressUnverifiedAudio = false
     @Volatile private var verificationWarningSent = false
     internal val suppressGeminiAudio get() = suppressUnverifiedAudio
@@ -748,6 +752,8 @@ class PhoneService : AccessibilityService() {
         commitVerificationObserved = false
         commitOutcomeVerified = false
         commitOutcomeReason = null
+        failureExplanationPending = false
+        pendingFailureReason = null
         suppressUnverifiedAudio = false
         verificationWarningSent = false
         chatApproval.endTurn()
@@ -1170,6 +1176,15 @@ class PhoneService : AccessibilityService() {
             voiceTrace("assistant success claim held while a phone action awaits user approval")
             return
         }
+        if (failureExplanationPending && !isSafeFailureExplanation(text)) {
+            suppressUnverifiedAudio = true
+            if (!verificationWarningSent) {
+                verificationWarningSent = true
+                listening("Не удалось выполнить действие. " + pendingFailureReason.orEmpty())
+            }
+            return
+        }
+        if (failureExplanationPending && isSafeFailureExplanation(text)) suppressUnverifiedAudio = false
         if (voiceApproval != null && !containsSuccessClaim(text)) suppressUnverifiedAudio = false
         if (commitVerificationPending && !commitVerificationObserved) {
             suppressUnverifiedAudio = true
@@ -1190,7 +1205,6 @@ class PhoneService : AccessibilityService() {
                 }
                 return
             }
-            commitVerificationPending = false
             suppressUnverifiedAudio = false
             voiceTrace("assistant is reporting an unverified outcome as a failure")
         }
@@ -1655,6 +1669,9 @@ class PhoneService : AccessibilityService() {
                             }
                             val fresh = runCatching { readScreen().view }.getOrNull()
                             if (fresh != null && epoch == turn.epoch) {
+                                failureExplanationPending = true
+                                pendingFailureReason = reason
+                                suppressUnverifiedAudio = true
                                 handled = true
                                 overlay.clearPointer()
                                 val observation = JSONObject(turn.observe(fresh, epoch, conversation.history(fresh.app)))
@@ -1684,6 +1701,12 @@ class PhoneService : AccessibilityService() {
                     voiceTrace("tool recoverable failure code=" + failureCode + " epoch=" + epoch + " active=" + turn.active)
                     val fresh = runCatching { readScreen().view }.getOrNull()
                     if (fresh != null && epoch == turn.epoch && turn.active) {
+                        val recoverableViberMismatch = reason.contains("кнопка голосового сообщения Viber", ignoreCase = true)
+                        if (attemptedStep != null && !recoverableViberMismatch) {
+                            failureExplanationPending = true
+                            pendingFailureReason = reason
+                            suppressUnverifiedAudio = true
+                        }
                         val observation = JSONObject(turn.observe(fresh, epoch, conversation.history(fresh.app)))
                             .put("error", reason)
                             .put("completed", false)
@@ -1700,9 +1723,16 @@ class PhoneService : AccessibilityService() {
                             })
                         return@withLock observation.toString()
                     }
+                    if (attemptedStep != null) {
+                        failureExplanationPending = true
+                        pendingFailureReason = reason
+                        suppressUnverifiedAudio = true
+                    }
                     JSONObject().put("error", reason)
-                        .put("stopped", false)
-                        .put("next", "The action could not be completed. Do not repeat a possibly dispatched action; inspect the phone before trying again.")
+                        .put("stopped", attemptedStep != null)
+                        .put("next", if (attemptedStep != null)
+                            "The action could not be completed for this exact reason: " + reason + ". Stop and explain it in Russian; do not repeat the action."
+                        else "The action could not be completed. Explain the reason to the user in Russian.")
                         .toString()
                 } else {
                     voiceTrace("tool stopped type=${notice.javaClass.simpleName} epoch=$epoch currentEpoch=${turn.epoch} active=${turn.active}")
