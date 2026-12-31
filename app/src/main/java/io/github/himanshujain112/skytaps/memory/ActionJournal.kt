@@ -40,6 +40,14 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
         return id
     }
 
+    /** A delete menu click only opened a confirmation dialog; it is not the final deletion. */
+    fun markPendingConfirmation(id: String): Boolean {
+        val index = entries.indexOfLast { it.id == id }
+        if (index < 0 || entries[index].state !in setOf("DISPATCHED", "UNCERTAIN")) return false
+        entries[index] = entries[index].copy(state = "PENDING_CONFIRMATION", time = clock())
+        return true
+    }
+
     /** Called only after the UI call returned and a fresh screen was captured. */
     fun markUncertain(id: String): Boolean {
         val index = entries.indexOfLast { it.id == id }
@@ -109,7 +117,7 @@ internal class ActionJournal(private val clock: () -> Long = System::currentTime
                 val state = row.optString("state")
                 if (!isHash(id) || !isHash(intentHash) || !isHash(targetHash) || !isHash(screenHash) ||
                     !app.matches(Regex("[A-Za-z0-9_.]{3,180}")) || action !in ACTIONS ||
-                    state !in setOf("DISPATCHED", "UNCERTAIN", "VERIFIED", "FAILED")) continue
+                    state !in setOf("DISPATCHED", "UNCERTAIN", "PENDING_CONFIRMATION", "VERIFIED", "FAILED")) continue
                 journal.entries.add(Entry(id, intentHash, app, appVersion, action, targetHash,
                     screenHash, state, row.optLong("time")))
             }
