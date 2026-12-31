@@ -264,6 +264,17 @@ class PhoneTurnTest {
         assertFalse(turn.allowAction(dialog, Step(Kind.TYPE, 0, "another note")))
     }
 
+    @Test fun stableTargetRebindsWhenTheSameControlMovesInTheTree() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Toolbar", true, false, false, "0 0 100 40", "toolbar", role = "button"),
+            Item("Send", true, false, false, "20 50 100 90", "send_button", role = "button")
+        ))
+        assertEquals(1, before.rebindStableTarget(after, Step(Kind.TAP, 0)))
+    }
+
     @Test fun aNormalListDoesNotArmASecondDeleteTap() {
         val before = Screen("example.notes", 1, listOf(
             Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
@@ -306,7 +317,7 @@ class PhoneTurnTest {
     }
 
     @Test fun ordinaryRussianPhoneCommandsStartANewIndependentRequest() {
-        listOf("Закрой страницу", "Закрыть окно", "Нажми кнопку", "Тапни по значку", "Вернись назад")
+        listOf("Да, отправляй.", "Отправляй сообщение", "Закрой страницу", "Закрыть окно", "Нажми кнопку", "Тапни по значку", "Вернись назад")
             .forEach { assertTrue(it, isIndependentPhoneRequest(it)) }
         listOf("Не получилось", "Проверь результат", "Нужно нажать на кнопку")
             .forEach { assertFalse(it, isIndependentPhoneRequest(it)) }
