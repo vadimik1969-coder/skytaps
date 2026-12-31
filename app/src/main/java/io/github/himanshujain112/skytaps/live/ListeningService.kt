@@ -796,6 +796,16 @@ class ListeningService : Service() {
             text is not proof of completion. If stuck, stop repeating taps and tell the user
             plainly in Russian what failed and what remains. Preserve the original goal and
             completed steps across tool calls; use fresh observations before the next action.
+            A phone result with confirmationRequired means no input was dispatched: ask the user
+            and wait for their spoken approval, then call confirm. Never describe a pending or
+            REVIEW action as already sent, saved or completed. If a tool result contains error,
+            stopped=true, attempted_unverified, or outcomeVerified=false, stop and explain the
+            exact reason in Russian; do not guess, retry a final action, or announce success.
+            In Viber, a text-message send is verified only when the exact outgoing message is
+            visible in the conversation and the text composer is empty. A cleared composer alone
+            is not proof of delivery. In Xiaomi Notes, ordinary note creation means a text note:
+            tap the combined text/voice creation control; long-press is only for an explicitly
+            requested voice note.
             In multi-step tasks such as entering an expense, check each field and the final saved
             record. Never repeat a save or submit if its outcome is uncertain.
             The user can start a local teaching session by saying "начать обучение", "режим обучения",
