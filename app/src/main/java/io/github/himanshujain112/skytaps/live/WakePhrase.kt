@@ -35,7 +35,7 @@ internal object WakePhrase {
 
     /** Keep only a possible first word; unrelated speech cannot accumulate into a wake phrase. */
     internal fun pendingPrefix(text: String): String =
-        tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "хай") }.orEmpty()
+        tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "hey", "хай") }.orEmpty()
 
     /** True only when a hypothesis contains a token that could belong to the configured wake phrase. */
     internal fun isWakeCandidate(text: String): Boolean =
