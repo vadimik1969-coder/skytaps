@@ -69,10 +69,18 @@ internal fun isAffirmative(text: String): Boolean {
         parts.drop(1).all { it in yes || it in setOf("please", "lütfen", "لطفا", "لطفاً", "go", "ahead", "it", "do") }) return true
     // Natural Russian approval often includes conversational fillers before an explicit send imperative.
     val sendVerbs = setOf("отправляй", "отправь", "отправить", "пошли")
+    val sendTail = when {
+        parts.size >= 2 && parts.takeLast(2) in listOf(
+            listOf("отправляй", "сообщение"), listOf("отправь", "сообщение"),
+            listOf("отправить", "сообщение"), listOf("пошли", "сообщение")
+        ) -> 2
+        parts.last() in sendVerbs -> 1
+        else -> 0
+    }
     val fillers = setOf("ну", "пусть", "будет", "это", "ладно", "да", "хорошо", "давай", "ок", "окей",
         "сообщение", "его", "ее", "её", "тогда", "можно")
-    return parts.size in 2..8 && parts.last() in sendVerbs &&
-        parts.none { it in no } && parts.dropLast(1).all { it in fillers }
+    return parts.size in 2..8 && sendTail > 0 &&
+        parts.none { it in no } && parts.dropLast(sendTail).all { it in fillers }
 }
 
 internal fun isNegative(text: String): Boolean {
