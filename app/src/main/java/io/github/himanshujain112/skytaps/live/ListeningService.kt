@@ -989,7 +989,9 @@ class ListeningService : Service() {
                 }
                 // Keep the Live audio stream open for Gemini's farewell, but never forward
                 // anything the user says after the disconnect request.
-                emit(if (endingRequested) ByteArray(n) else data.copyOf(n))
+                // Apply a bounded gain only to the local wake recognizer, never to live speech.
+                val frame = if (wakeStandby) boostWakePcm(data, n) else data.copyOf(n)
+                emit(if (endingRequested) ByteArray(n) else frame)
             }
         } finally {
             try {
@@ -1084,4 +1086,16 @@ class ListeningService : Service() {
         scope.cancel()
         super.onDestroy()
     }
+}
+
+/** Saturating PCM gain for the local wake recognizer; live audio is left untouched. */
+internal fun boostWakePcm(input: ByteArray, length: Int): ByteArray {
+    val out = input.copyOf(length)
+    for (i in 0 until length - 1 step 2) {
+        val sample = ((out[i + 1].toInt() shl 8) or (out[i].toInt() and 0xff)).toShort().toInt()
+        val amplified = (sample * 2).coerceIn(-32768, 32767)
+        out[i] = amplified.toByte()
+        out[i + 1] = (amplified shr 8).toByte()
+    }
+    return out
 }
