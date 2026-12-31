@@ -1472,15 +1472,8 @@ class PhoneService : AccessibilityService() {
                 val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP && deleteControl &&
                     screen.matchesRequestedRecord(step.target, launchSpeech)
                 val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
-                val noteExitTap = step.kind == Kind.TAP && screen.items.getOrNull(step.target)?.let { item ->
-                    val label = canonical(item.label)
-                    val id = item.viewId.substringAfterLast('/').lowercase()
-                    listOf("назад", "back", "сохранить", "save", "готово", "done").any(label::contains) ||
-                        listOf("back", "close", "save", "done").any(id::contains)
-                } == true
-                val noteSaveCheck = screen.app == "com.miui.notes" &&
-                    step.kind in setOf(Kind.BACK, Kind.HOME) || screen.app == "com.miui.notes" && noteExitTap
-                val noteSaveCheckForPendingText = noteSaveCheck && pendingMiuiNoteText != null
+                val noteSaveCheckForPendingText = pendingMiuiNoteText != null &&
+                    isMiuiNoteExitAction(screen, step)
                 val outcomeVerificationExpected = commitAction || noteSaveCheckForPendingText
                 if (!outcomeVerificationExpected) commitOutcomeVerified = false
                 if (commitAction) {
@@ -2038,8 +2031,8 @@ class PhoneService : AccessibilityService() {
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
         if (before.app != "com.miui.notes") pendingMiuiNoteText = null
-        val noteTextToVerify = if (before.app == "com.miui.notes" &&
-            step.kind in setOf(Kind.BACK, Kind.TAP, Kind.HOME)) pendingMiuiNoteText else null
+        val noteTextToVerify = if (pendingMiuiNoteText != null &&
+            isMiuiNoteExitAction(before, step)) pendingMiuiNoteText else null
         if (noteTextToVerify != null) {
             commitVerificationPending = true
             commitVerificationObserved = false
