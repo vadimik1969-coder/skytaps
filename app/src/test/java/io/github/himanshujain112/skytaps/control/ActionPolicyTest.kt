@@ -225,4 +225,12 @@ class ActionPolicyTest {
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Новости"), button("Новости")), true, "открой канал Новости"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "открой Send"))
     }
+
+    @Test fun explicitMessageSendDoesNotBypassSecurity() {
+        val flagged = tap.copy(sensitive = true)
+        assertEquals(Decision.RUN, liveDecision(flagged, screen(button("Send")), true, "отправь сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "напиши сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), caption("Account settings")), true, "отправь сообщение"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), button("Send")), true, "отправь сообщение"))
+    }
 }
