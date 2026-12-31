@@ -49,6 +49,8 @@ internal fun isForeignActionRequest(text: String): Boolean {
 // Spoken answers to a voice approval question, in English and Persian (and a few common words elsewhere).
 private val yes = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "confirm", "confirmed",
     "yes please", "yes do it", "approve", "allow", "continue", "proceed", "of course", "correct", "right",
+    "отправляй", "отправь", "отправить", "пошли", "да отправляй", "да отправь", "да отправить",
+    "давай отправляй", "давай отправь", "отправляй сообщение", "отправь сообщение", "давай отправляй сообщение",
     "بله", "بلی", "آره", "اره", "آری", "باشه", "حتما", "حتماً", "انجام بده", "انجامش بده", "تایید", "تأیید",
     "تایید میکنم", "تأیید می کنم", "تایید می کنم", "اوکی", "درسته", "برو", "بفرست", "پرداخت کن", "بله انجام بده",
     "آره انجام بده", "آره بفرست", "بله بفرست", "si", "sí", "oui", "ja", "da", "evet", "نعم", "haan", "ha")
@@ -63,8 +65,14 @@ internal fun isAffirmative(text: String): Boolean {
     val words = answer(text)
     if (words in yes) return true
     val parts = words.split(' ')
-    return parts.size <= 4 && parts.first() in yes && parts.none { it in no } &&
-        parts.drop(1).all { it in yes || it in setOf("please", "lütfen", "لطفا", "لطفاً", "go", "ahead", "it", "do") }
+    if (parts.size <= 4 && parts.first() in yes && parts.none { it in no } &&
+        parts.drop(1).all { it in yes || it in setOf("please", "lütfen", "لطفا", "لطفاً", "go", "ahead", "it", "do") }) return true
+    // Natural Russian approval often includes conversational fillers before an explicit send imperative.
+    val sendVerbs = setOf("отправляй", "отправь", "отправить", "пошли")
+    val fillers = setOf("ну", "пусть", "будет", "это", "ладно", "да", "хорошо", "давай", "ок", "окей",
+        "сообщение", "его", "ее", "её", "тогда", "можно")
+    return parts.size in 2..8 && parts.last() in sendVerbs &&
+        parts.none { it in no } && parts.dropLast(1).all { it in fillers }
 }
 
 internal fun isNegative(text: String): Boolean {
