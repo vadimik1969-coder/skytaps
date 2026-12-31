@@ -72,4 +72,16 @@ class ActionJournalTest {
         ))
         assertNull(ActionJournal.fromJson(json).latest())
     }
+    @Test fun deleteMenuReservationMovesToPendingConfirmationBeforeFinalTap() {
+        val first = journal.reserve("удали заметку", "com.miui.notes", "1", "TAP", "delete", "list")!!
+        assertTrue(journal.markUncertain(first))
+        assertTrue(journal.markPendingConfirmation(first))
+        val restored = ActionJournal.fromJson(JSONObject(journal.toJson().toString())) { now }
+        val second = restored.reserve("удали заметку", "com.miui.notes", "1", "TAP", "button1", "dialog")
+        assertNotNull(second)
+        val entries = restored.toJson().getJSONArray("entries")
+        assertEquals("PENDING_CONFIRMATION", entries.getJSONObject(0).getString("state"))
+        assertEquals("DISPATCHED", entries.getJSONObject(1).getString("state"))
+    }
+
 }
