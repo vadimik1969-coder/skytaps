@@ -2,7 +2,7 @@ name: SkyTaps Grafana read
 on:
   workflow_dispatch:
   push:
-    branches: [grafana-read-bridge, reboot-accessibility-diagnostics]
+    branches: [grafana-read-bridge]
     paths:
       - '.github/workflows/skytaps-grafana-read.yml'
       - 'grafana-mcp-bridge/requests/*.json'
@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: grafana-read-bridge
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -88,12 +90,6 @@ jobs:
             const streams = logData?.data?.result || [];
             const versions = [...new Set(streams.map((item) => item.stream?.service_version).filter(Boolean))];
             const traceData = traces ? readText(traces) : null;
-            const foundTraces = Array.isArray(traceData?.traces) ? traceData.traces :
-              Array.isArray(traceData?.data?.traces) ? traceData.data.traces : [];
-            for (const trace of foundTraces.slice(0, 8)) {
-              if (!/^[a-fA-F0-9]{32}$/.test(trace.traceID || "")) continue;
-              await call(client, "get_skytaps_trace", { trace_id: trace.traceID }, `trace-${trace.traceID}.json`);
-            }
             const tempoOk = Boolean(traces && !traces.isError);
             await save('diagnostic-summary.json', {
               checked_at: new Date().toISOString(),
@@ -132,6 +128,5 @@ jobs:
             grafana-mcp-bridge/loki-labels.json
             grafana-mcp-bridge/skytaps-logs.json
             grafana-mcp-bridge/skytaps-trace-search.json
-            grafana-mcp-bridge/trace-*.json
             grafana-mcp-bridge/diagnostic-summary.json
           retention-days: 1
