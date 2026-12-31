@@ -1176,6 +1176,11 @@ class PhoneService : AccessibilityService() {
             voiceTrace("assistant success claim held while a phone action awaits user approval")
             return
         }
+        if (pendingMiuiNoteText != null && containsSuccessClaim(text) && !isSafeFailureExplanation(text)) {
+            suppressUnverifiedAudio = true
+            voiceTrace("assistant note-save claim held until the note is visible in the list")
+            return
+        }
         if (failureExplanationPending && !isSafeFailureExplanation(text)) {
             suppressUnverifiedAudio = true
             if (!verificationWarningSent) {
