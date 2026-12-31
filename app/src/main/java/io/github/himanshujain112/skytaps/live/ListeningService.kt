@@ -250,8 +250,8 @@ class ListeningService : Service() {
 
     /** Local standby. The foreground service remains alive while the screen is off; only AudioRecord pauses. */
     private fun wakeModelFolder(app: Skytaps) =
-        // Wake phrase is fixed to English; never select a model from the UI language.
-        app.speech.englishModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
+        // The Russian wake phrase is recognized locally by the Russian model.
+        app.speech.russianModelFolder.takeIf { it.resolve("am/final.mdl").isFile }
 
     private fun startWakeStandby() {
         val app = application as Skytaps
@@ -261,7 +261,7 @@ class ListeningService : Service() {
             stopSelf(); return
         }
         if (wakeModelFolder(app) == null) {
-            Toast.makeText(this, "Для «Hi Bubble» загрузите английскую офлайн-модель en-US в настройках.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Для «Хай Бабл» загрузите русскую офлайн-модель в настройках.", Toast.LENGTH_LONG).show()
             stopSelf(); return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -324,11 +324,11 @@ class ListeningService : Service() {
         val wakeModel = wakeModelFolder(app)
         if (wakeModel == null ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            finishSession("Не найдена английская офлайн-модель en-US или нет разрешения на микрофон.")
+            finishSession("Не найдена русская офлайн-модель или нет разрешения на микрофон.")
             return
         }
-        val wakeLanguage = "en-US"
-        voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} en_us_locked=true")
+        val wakeLanguage = "ru-RU"
+        voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} ru_ru_locked=true")
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(
