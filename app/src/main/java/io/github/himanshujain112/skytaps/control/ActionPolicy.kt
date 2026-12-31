@@ -150,15 +150,23 @@ private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: 
 private fun explicitlyAuthorizesMessageSend(step: Step, screen: Screen, command: String): Boolean {
     if (step.kind != Kind.TAP) return false
     val spoken = words(command)
+    if (terms("не отправляй", "не отправить", "не отправь", "не надо отправлять",
+        "don't send", "do not send", "cancel sending", "отмени отправку").containsMatchIn(spoken)) return false
     if (!terms("отправь", "отправить", "отправляй", "пошли", "send").containsMatchIn(spoken)) return false
     val item = screen.items.getOrNull(step.target) ?: return false
     val target = item.evidence()
     if (!terms("send", "отправить", "отправь", "отправка").containsMatchIn(target)) return false
     val context = screen.items.asSequence().filter { !it.clickable || it.editable }
         .joinToString(" | ") { it.evidence() }
+    val nonMessageConsequential = terms(
+        "money", "payment", "payments", "transfer", "withdraw", "deposit", "purchase",
+        "buy", "checkout", "order", "subscribe", "donate", "top up", "recharge",
+        "account", "profile", "security", "permission", "password"
+    )
     if (blocked.containsMatchIn(target + " | " + context) ||
         permissionTerms.containsMatchIn(target + " | " + context) ||
         riskyContext.containsMatchIn(words(screen.app) + " | " + target + " | " + context) ||
+        nonMessageConsequential.containsMatchIn(target) ||
         hasDestructiveWord(target) || sensitiveField.containsMatchIn(target)) return false
     return screen.items.count { it.clickable && terms("send", "отправить", "отправь", "отправка").containsMatchIn(it.evidence()) } == 1
 }
