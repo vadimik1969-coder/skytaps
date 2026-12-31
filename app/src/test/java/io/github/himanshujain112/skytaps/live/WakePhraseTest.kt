@@ -8,6 +8,7 @@ class WakePhraseTest {
         assertTrue(WakePhrase.matches("Hi Bubble"))
         assertTrue(WakePhrase.matches("hi, bubble!"))
         assertTrue(WakePhrase.matches("high bubble"))
+        assertTrue(WakePhrase.matches("hey bubble"))
         assertTrue(WakePhrase.matches("Хай Бабл"))
         assertTrue(WakePhrase.matches("хай, бабл!"))
         assertFalse(WakePhrase.matches("hi"))
@@ -19,6 +20,7 @@ class WakePhraseTest {
     @Test fun recognizesPhraseWhenVoskSplitsItAtASilenceBoundary() {
         assertTrue(WakePhrase.matchesSegments("hi", "bubble"))
         assertTrue(WakePhrase.matchesSegments("high", "bubble"))
+        assertTrue(WakePhrase.matchesSegments("hey", "bubble"))
         assertTrue(WakePhrase.matchesSegments("хай", "бабл"))
         assertFalse(WakePhrase.matchesSegments("open", "bubble"))
         assertFalse(WakePhrase.matchesSegments("hi", "open bubble"))
