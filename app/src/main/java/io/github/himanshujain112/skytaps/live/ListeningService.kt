@@ -158,6 +158,7 @@ class ListeningService : Service() {
     private val turns = VoiceTurns()
     private val paused = MutableStateFlow(false)
     private var buffered = ""
+    private var phoneSpeechActive = false
     private var submit: Job? = null
     private val sessionStart = System.currentTimeMillis()
     @Volatile private var endingRequested = false
@@ -914,6 +915,11 @@ class ListeningService : Service() {
 
     private fun hear(phone: PhoneService, text: String, final: Boolean) {
         if (running !== this || paused.value) return
+        // Android's local recognizer does not expose Gemini's VAD callback. Mark the
+        // beginning of each utterance here, including a first partial that is itself
+        // "stop"/"cancel", so one cancellation cannot suppress the next utterance.
+        if (!phoneSpeechActive) turns.speechStarted()
+        phoneSpeechActive = !final
         if (final && text.isNotBlank()) DiagnosticRecorder.speech(DiagnosticCode.VOICE_INPUT_RECEIVED, text, "recognized_utterance")
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
@@ -928,7 +934,6 @@ class ListeningService : Service() {
             }
             VoiceTurns.Event.Ignore -> Unit
             is VoiceTurns.Event.Preview -> {
-                if (buffered.isEmpty()) turns.speechStarted()
                 phone.listening(event.text)
                 if (event.text.isNotBlank() && buffered.isNotEmpty()) schedule(phone, 1200)
             }
