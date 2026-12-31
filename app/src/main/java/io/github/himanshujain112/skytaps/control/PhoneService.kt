@@ -106,16 +106,45 @@ class PhoneService : AccessibilityService() {
             ?: throw UserNotice("The target changed or is ambiguous, so I didn't perform the approved action.")
         val reboundApproval = VoiceApproval(page, resolvedStep, pending.prompt, pending.until)
         val committed = turn.isCommitAction(page, resolvedStep)
+        val target = page.items.getOrNull(resolvedStep.target)
+        val viberDraft = if (page.app == "com.viber.voip" && resolvedStep.kind == Kind.TAP &&
+            target?.viewId?.substringAfterLast('/') == "btn_send")
+            page.items.singleOrNull { it.editable }?.fieldValue?.takeIf { !it.isNullOrBlank() } else null
         if (committed) {
             commitActionInFlight = true
+            commitVerificationPending = true
+            commitVerificationObserved = false
+            commitOutcomeVerified = false
+            commitOutcomeReason = "The app did not provide visible proof that the requested result completed."
+            suppressUnverifiedAudio = true
+            verificationWarningSent = false
             voiceTrace("approved final action entered verification guard")
         }
         approvedStep = reboundApproval
         try {
-            val after = act(page, resolvedStep, guard)
+            var after = act(page, resolvedStep, guard)
+            if (viberDraft != null) {
+                val checked = awaitViberDelivery(page, after, viberDraft)
+                after = checked.first
+                commitVerificationObserved = true
+                commitOutcomeVerified = checked.second
+                commitOutcomeReason = if (checked.second) null
+                    else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
+                commitVerificationPending = !checked.second
+                suppressUnverifiedAudio = !checked.second
+                DiagnosticRecorder.actionResult(
+                    if (checked.second) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
+                    after.items.size, true, if (checked.second) "viber_message_visible" else "viber_delivery_unverified",
+                    checked.second
+                )
+            } else if (committed) {
+                commitVerificationObserved = true
+            }
             conversation.remember(after.app, resolvedStep, page)
             if (resolvedStep.kind == Kind.TAP) conversation.picked(page, resolvedStep.target, after)
-            return verifiedAction(resolvedStep)
+            return if (viberDraft != null && !commitOutcomeVerified)
+                "The Send action was attempted, but Viber did not show the outgoing message. Delivery is unverified."
+            else verifiedAction(resolvedStep)
         } finally {
             approvedStep = null
             if (committed) finishCommittedToolIfNeeded()
@@ -131,14 +160,30 @@ class PhoneService : AccessibilityService() {
                 val summary = withTimeout(TASK_MILLIS) { performApproved(pending, guard) }
                 guard()
                 val current = readScreen().view
+                if (commitVerificationPending) commitVerificationObserved = true
                 handled = true
+                val unverifiedCommit = commitVerificationPending && !commitOutcomeVerified
                 val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
-                    .put("completed", false)
-                    .put("taskStatus", "in_progress")
-                    .put("actionStatus", "action_verified")
-                    .put("result", summary)
-                    .put("next", "The approved action was performed and its immediate UI response was observed. This does NOT prove the user's whole requested outcome. Inspect this fresh screen and verify the final result before reporting completion.")
-                result("The approved action was performed. I’m checking the final result.")
+                    .put("completed", commitVerificationPending && commitOutcomeVerified)
+                    .put("taskStatus", if (unverifiedCommit) "attempted_unverified" else "in_progress")
+                    .put("actionStatus", when {
+                        unverifiedCommit -> "commit_action_dispatched_once"
+                        commitOutcomeVerified -> "outcome_verified"
+                        else -> "action_returned"
+                    })
+                    .put("result", if (unverifiedCommit) commitOutcomeReason else summary)
+                    .put("error", if (unverifiedCommit) commitOutcomeReason else JSONObject.NULL)
+                    .put("deliveryStatus", if (commitVerificationPending || commitOutcomeVerified)
+                        if (commitOutcomeVerified) "verified" else "unverified" else JSONObject.NULL)
+                    .put("next", if (unverifiedCommit)
+                        "The approved final action was attempted, but the requested outcome is NOT verified. Do not say sent, saved, created, deleted, done or successful. Tell the user in Russian that you could not confirm the result and state this exact reason: " + commitOutcomeReason + ". Do not tap again."
+                    else if (commitOutcomeVerified)
+                        "The requested outgoing message is visibly present in the chat and the composer is empty. You may report that it was sent."
+                    else
+                        "The approved action returned. Inspect the fresh screen and verify the user's requested outcome before reporting completion.")
+                result(if (unverifiedCommit) "Не могу подтвердить результат. " + commitOutcomeReason.orEmpty()
+                    else if (commitOutcomeVerified) "Сообщение видно в чате; отправка подтверждена."
+                    else "Проверяю результат.")
                 observation
             } catch (needed: VoiceApprovalNeeded) {
                 approvalResult(needed)
@@ -147,7 +192,12 @@ class PhoneService : AccessibilityService() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                interruptResult((error as? UserNotice)?.message ?: "Couldn’t verify the request. Check the phone.")
+                val reason = (error as? UserNotice)?.message ?: "Couldn’t verify the request. Check the phone."
+                commitVerificationPending = false
+                commitVerificationObserved = false
+                commitOutcomeVerified = false
+                suppressUnverifiedAudio = false
+                interruptResult(reason)
             }
         }
     }
@@ -209,6 +259,8 @@ class PhoneService : AccessibilityService() {
     private var queuedSpeechAfterCommit: String? = null
     @Volatile private var commitVerificationPending = false
     @Volatile private var commitVerificationObserved = false
+    @Volatile private var commitOutcomeVerified = false
+    @Volatile private var commitOutcomeReason: String? = null
     @Volatile private var suppressUnverifiedAudio = false
     @Volatile private var verificationWarningSent = false
     internal val suppressGeminiAudio get() = suppressUnverifiedAudio
@@ -1096,10 +1148,35 @@ class PhoneService : AccessibilityService() {
         result("No phone action was taken. Try naming the visible control.")
     }
 
+    private fun containsSuccessClaim(text: String): Boolean {
+        val value = canonical(text)
+        return listOf("отправлено", "доставлено", "сохранено", "создано", "удалено",
+            "успешно", "готово", "sent", "delivered", "saved", "created", "deleted",
+            "completed", "done", "successfully").any(value::contains)
+    }
+
+    private fun isSafeFailureExplanation(text: String): Boolean {
+        val value = canonical(text)
+        val failure = listOf("не могу", "не удалось", "не получилось", "не подтверж",
+            "не вижу", "не отправ", "не сохрани", "ошиб", "отказ", "could not",
+            "couldn't", "can't", "unable", "failed", "not verified", "not delivered",
+            "not sent", "not saved").map { value.indexOf(it) }.filter { it >= 0 }.minOrNull()
+            ?: return false
+        val success = listOf("отправлено", "доставлено", "сохранено", "создано", "удалено",
+            "успешно", "готово", "sent", "delivered", "saved", "created", "deleted",
+            "completed", "done").map { value.indexOf(it) }.filter { it >= 0 }.minOrNull()
+        return success == null || failure < success
+    }
+
     fun answer(text: String) {
         if (!live || touched || text.isBlank()) return
+        if (voiceApproval != null && containsSuccessClaim(text) && !isSafeFailureExplanation(text)) {
+            suppressUnverifiedAudio = true
+            voiceTrace("assistant success claim held while a phone action awaits user approval")
+            return
+        }
+        if (voiceApproval != null && !containsSuccessClaim(text)) suppressUnverifiedAudio = false
         if (commitVerificationPending && !commitVerificationObserved) {
-            // Keep Gemini audio muted until it has independently observed the post-commit screen.
             suppressUnverifiedAudio = true
             if (!verificationWarningSent) {
                 verificationWarningSent = true
@@ -1108,6 +1185,19 @@ class PhoneService : AccessibilityService() {
                 speaker?.invoke("Проверяю результат.")
             }
             return
+        }
+        if (commitVerificationPending && commitVerificationObserved && !commitOutcomeVerified) {
+            if (!isSafeFailureExplanation(text)) {
+                suppressUnverifiedAudio = true
+                if (!verificationWarningSent) {
+                    verificationWarningSent = true
+                    listening("Не могу подтвердить результат. " + commitOutcomeReason.orEmpty())
+                }
+                return
+            }
+            commitVerificationPending = false
+            suppressUnverifiedAudio = false
+            voiceTrace("assistant is reporting an unverified outcome as a failure")
         }
         if (!awaitingAction) listening(text.trim().takeLast(500))
     }
@@ -1272,9 +1362,18 @@ class PhoneService : AccessibilityService() {
                     }
                     if (commitVerificationPending) {
                         commitVerificationObserved = true
-                        suppressUnverifiedAudio = false
-                        DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_OBSERVATION_REFRESHED, screen.items.size, true, "post_action_snapshot", false)
-                        voiceTrace("commit result explicitly re-observed for verification")
+                        if (commitOutcomeVerified) {
+                            commitVerificationPending = false
+                            suppressUnverifiedAudio = false
+                        } else {
+                            suppressUnverifiedAudio = true
+                            commitOutcomeReason = commitOutcomeReason
+                                ?: "The fresh screen did not prove that the requested result completed."
+                        }
+                        DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_OBSERVATION_REFRESHED, screen.items.size, true,
+                            if (commitOutcomeVerified) "post_action_outcome_verified" else "post_action_outcome_unverified",
+                            commitOutcomeVerified)
+                        voiceTrace("commit result re-observed outcomeVerified=$commitOutcomeVerified")
                     }
                     val memory = (application as Skytaps).memory
                     val lessons = memory.experience(screen.app, launchSpeech)
@@ -1420,9 +1519,27 @@ class PhoneService : AccessibilityService() {
                 if (commitAction) {
                     commitVerificationPending = true
                     commitVerificationObserved = false
+                    commitOutcomeVerified = false
                     suppressUnverifiedAudio = true
                     verificationWarningSent = false
                     DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size, true, "awaiting_outcome_check", false)
+                }
+                if (viberSendDraft != null) {
+                    val checked = awaitViberDelivery(screen, after, viberSendDraft)
+                    after = checked.first
+                    commitOutcomeVerified = checked.second
+                    commitOutcomeReason = if (checked.second) null
+                        else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
+                    if (checked.second) {
+                        commitVerificationObserved = true
+                        commitVerificationPending = false
+                        suppressUnverifiedAudio = false
+                    }
+                    DiagnosticRecorder.actionResult(
+                        if (checked.second) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
+                        after.items.size, true, if (checked.second) "viber_message_visible" else "viber_delivery_unverified",
+                        checked.second
+                    )
                 }
                 if (step.kind == Kind.TYPE) {
                     val matched = after.items.any { it.editable && it.fieldValue == step.text }
@@ -1446,13 +1563,17 @@ class PhoneService : AccessibilityService() {
                     result(summary)
                     val current = readScreen().view
                     return@withLock JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
-                        .put("completed", false)
-                        .put("taskStatus", "attempted_unverified")
-                        .put("actionStatus", "send_pressed")
-                        .put("deliveryStatus", "unverified")
+                        .put("completed", commitOutcomeVerified)
+                        .put("taskStatus", if (commitOutcomeVerified) "completed" else "attempted_unverified")
+                        .put("actionStatus", if (commitOutcomeVerified) "outcome_verified" else "send_pressed")
+                        .put("deliveryStatus", if (commitOutcomeVerified) "verified" else "unverified")
+                        .put("error", if (commitOutcomeVerified) JSONObject.NULL else commitOutcomeReason)
                         .put("result", summary)
                         .put("stop", true)
-                        .put("next", "The send control was pressed, but delivery has NOT been verified. Do not claim it was sent and do not press Send again automatically. Report that delivery could not be confirmed.") 
+                        .put("next", if (commitOutcomeVerified)
+                            "The outgoing message is visible in the conversation and the composer is empty. You may say it was sent."
+                        else
+                            "Delivery is NOT verified. Do not claim it was sent. Tell the user in Russian that Viber did not show the outgoing message and delivery cannot be confirmed. Do not press Send again.")
                         .toString()
                 }
                 // Resolve the follow-up in the conversation, never against IDs from the inbox.
@@ -1649,16 +1770,49 @@ class PhoneService : AccessibilityService() {
         }
     }
 
+    private fun viberDeliveryVisible(after: Screen, draft: String): Boolean {
+        if (after.app != "com.viber.voip" || canonical(draft).isBlank()) return false
+        val composerCleared = after.items.singleOrNull { it.editable }?.fieldValue.isNullOrBlank()
+        val messageVisible = after.items.any { item ->
+            !item.editable && canonical(item.label).contains(canonical(draft))
+        }
+        return composerCleared && messageVisible
+    }
+
+    private suspend fun awaitViberDelivery(before: Screen, initial: Screen, draft: String): Pair<Screen, Boolean> {
+        var current = initial
+        repeat(8) {
+            if (viberDeliveryVisible(current, draft)) return current to true
+            if (current.app != before.app) return current to false
+            delay(300)
+            current = readScreen().view
+        }
+        return current to viberDeliveryVisible(current, draft)
+    }
+
     private suspend fun sendDraft(guard: () -> Unit): String {
         guard()
         if (!live || planner.mode.value != Mode.GEMINI_LIVE || visualPlanning)
             throw UserNotice("Message request expired.")
         val page = readScreen().view
         val send = chatApproval.sendTarget(page) ?: throw UserNotice("The message or chat changed. Please ask again.")
+        val draftText = page.items.singleOrNull { it.editable }?.fieldValue
+            ?.takeIf { it.isNotBlank() } ?: throw UserNotice("The message draft is empty.")
+        commitVerificationPending = true
+        commitVerificationObserved = false
+        commitOutcomeVerified = false
+        commitOutcomeReason = "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
+        suppressUnverifiedAudio = true
         val after = act(page, send, guard)
-        val draft = after.items.singleOrNull { it.editable }
-        return if (draft != null && draft.fieldValue.isNullOrBlank() && after.app == page.app)
-            "Send pressed and the draft cleared, but delivery is unverified." else "Send pressed. Delivery is unverified."
+        val checked = awaitViberDelivery(page, after, draftText)
+        commitVerificationObserved = true
+        commitOutcomeVerified = checked.second
+        commitOutcomeReason = if (checked.second) null
+            else "Viber did not show the outgoing message in the conversation; delivery cannot be confirmed."
+        commitVerificationPending = !checked.second
+        suppressUnverifiedAudio = !checked.second
+        return if (checked.second) "The outgoing message is visible in Viber and the composer is empty."
+            else "The Send action was attempted, but Viber did not show the outgoing message. Delivery is unverified."
     }
 
     private suspend fun screenshot(guard: () -> Unit): String {
@@ -1878,6 +2032,13 @@ class PhoneService : AccessibilityService() {
     }
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
+        val preferredStep = preferTextNoteTap(before, step, launchSpeech)
+        if (preferredStep != step) {
+            voiceTrace("MIUI Notes text-note request converted LONG_PRESS to TAP")
+            return act(before, preferredStep, checkTurn)
+        }
+        if (isViberVoiceMessageMismatch(before, step, launchSpeech))
+            throw UserNotice("Это кнопка голосового сообщения Viber. Ты попросил обычный текст; я не запускаю запись голоса. Нужно выбрать поле ввода сообщения.")
         before.validate(step)
         chatApproval.observe(before)
         if (step.target == -1 && step.kind == Kind.TAP &&
@@ -2035,6 +2196,13 @@ class PhoneService : AccessibilityService() {
             throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
         }
         val commitAction = turn.isCommitAction(before, step, forceCommit)
+        val viberSendDraft = if (commitAction && before.app == "com.viber.voip" && step.kind == Kind.TAP &&
+            before.items.getOrNull(step.target)?.viewId?.substringAfterLast('/') == "btn_send")
+            before.items.singleOrNull { it.editable }?.fieldValue?.takeIf { it.isNotBlank() } else null
+        if (commitAction) {
+            commitOutcomeVerified = false
+            commitOutcomeReason = "The app did not provide visible proof that the requested result completed."
+        }
         var commitJournalId: String? = null
         if (commitAction) {
             val item = before.items.getOrNull(step.target)
@@ -2170,6 +2338,8 @@ class PhoneService : AccessibilityService() {
                 (deleteConfirmationCommit || rowDeleteCommit) && (rowTarget || labelledDeleteTarget) && rowCountReduced
             memory.markCommitActionUncertain(id)
             if (verifiedDelete && memory.resolveCommitAction(id, true)) {
+                commitOutcomeVerified = true
+                commitOutcomeReason = null
                 if (deleteAllIntent) {
                     // A fresh screen proves one visible list row disappeared. Only now may the
                     // same explicit "delete all" request dispatch the next distinct row action.
