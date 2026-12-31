@@ -229,6 +229,8 @@ class ActionPolicyTest {
     @Test fun explicitMessageSendDoesNotBypassSecurity() {
         val flagged = tap.copy(sensitive = true)
         assertEquals(Decision.RUN, liveDecision(flagged, screen(button("Send")), true, "отправь сообщение"))
+        val viberComposer = screen(field("Сообщение..."), button("Отправить"), app = "com.viber.voip")
+        assertEquals(Decision.RUN, liveDecision(flagged.copy(target = 1), viberComposer, true, "Да, отправляй"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "напиши сообщение"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), caption("Account settings")), true, "отправь сообщение"))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send"), button("Send")), true, "отправь сообщение"))
