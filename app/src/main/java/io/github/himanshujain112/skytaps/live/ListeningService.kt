@@ -329,22 +329,34 @@ class ListeningService : Service() {
         }
         val wakeLanguage = "ru-RU"
         voiceTrace("wake standby listening resumed language=$wakeLanguage model=${wakeModel.name} ru_ru_locked=true")
+        DiagnosticRecorder.record(DiagnosticCode.WAKE_STANDBY_STARTED)
         wakeJob = scope.launch {
             try {
                 awaitWakePhrase(
                     modelFolder = wakeModel,
                     pcm = microphone(wakeStandby = true, onAudioLevel = { rms, peak ->
                         voiceTrace("wake mic level rms=$rms peak=$peak")
+                        DiagnosticRecorder.speech(DiagnosticCode.WAKE_AUDIO_LEVEL,
+                            "rms=$rms peak=$peak", "audio_level")
                     }),
+                    onReady = {
+                        voiceTrace("Russian Vosk wake model initialized")
+                        DiagnosticRecorder.record(DiagnosticCode.WAKE_MODEL_READY, verified = true)
+                    },
                     onCandidate = { text, final, matched, pendingPrefix ->
                         val safe = redactDiagnosticText(text).replace(Regex("[\\r\\n\\t]"), " ").take(100)
                         val stage = if (final) "final" else "partial"
                         voiceTrace("wake asr $stage language=$wakeLanguage candidate=\"$safe\" matched=$matched pending_prefix=$pendingPrefix")
+                        DiagnosticRecorder.speech(DiagnosticCode.WAKE_ASR_CANDIDATE, safe,
+                            if (matched) "final_match" else if (final) "final_candidate" else "partial")
                     },
                     onMiss = { rms, peak, pendingPrefix ->
                         voiceTrace("WAKE_WORD_MISSED reason=audio_detected_but_not_recognized text=\"audio detected but not recognized\" language=$wakeLanguage rms=$rms peak=$peak pending_prefix=$pendingPrefix")
+                        DiagnosticRecorder.speech(DiagnosticCode.WAKE_ASR_MISS,
+                            "rms=$rms peak=$peak pending_prefix=$pendingPrefix", "audio_miss")
                     }
                 )
+                DiagnosticRecorder.record(DiagnosticCode.WAKE_PHRASE_RECOGNIZED, verified = true)
                 if (running !== this@ListeningService ||
                     !getSystemService(PowerManager::class.java).isInteractive ||
                     getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@launch
@@ -354,6 +366,7 @@ class ListeningService : Service() {
                 throw cancelled
             } catch (error: Exception) {
                 voiceTrace("wake standby failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+                DiagnosticRecorder.record(DiagnosticCode.WAKE_LISTENING_FAILED)
                 wakeJob = null
                 if (running === this@ListeningService && waitingForWake.value) {
                     val delays = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
