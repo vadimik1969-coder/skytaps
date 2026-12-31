@@ -110,9 +110,9 @@ class VoiceTurnsTest {
     @Test fun explicitCameraCommandsStaySeparateFromFullDisconnect() {
         assertSame(VoiceTurns.Event.CameraStop, turns.accept("Останови камеру", true))
         turns.speechStarted()
-        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+        assertSame(VoiceTurns.Event.CameraUnsupported, turns.accept("Переключи камеру", true))
         turns.speechStarted()
-        assertSame(VoiceTurns.Event.CameraFront, turns.accept("Включи переднюю камеру", true))
+        assertSame(VoiceTurns.Event.CameraUnsupported, turns.accept("Включи переднюю камеру", true))
         turns.speechStarted()
         assertSame(VoiceTurns.Event.CameraRear, turns.accept("Включи заднюю камеру", true))
         turns.speechStarted()
@@ -120,10 +120,10 @@ class VoiceTurnsTest {
     }
 
     @Test fun duplicateCameraSwitchFinalsDoNotToggleTwice() {
-        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+        assertSame(VoiceTurns.Event.CameraUnsupported, turns.accept("Переключи камеру", true))
         assertSame(VoiceTurns.Event.Ignore, turns.accept("Переключи камеру", true))
         turns.speechStarted()
-        assertSame(VoiceTurns.Event.CameraSwitch, turns.accept("Переключи камеру", true))
+        assertSame(VoiceTurns.Event.CameraUnsupported, turns.accept("Переключи камеру", true))
     }
 
     @Test fun naturalRussianDisconnectPhrasesEndImmediately() {
