@@ -33,11 +33,11 @@ internal class VoiceTurns {
                 "останови прослушивание", "выключись",
                 "گوش نده", "دیگه گوش نده", "جلسه رو تموم کن", "تمومش کن"
             )) return Event.End
-        // A plain stop/cancel is a barge-in command: silence the current reply and cancel
-        // the current task, but keep the live session open. Disconnect has separate wording.
-        if (command in setOf("stop", "stop speaking", "stop talking", "стоп", "хватит",
-                "замолчи", "перестань говорить", "прекрати говорить", "останови речь"))
-            return Event.Cancel
+        // Interruption is an intent, not a single magic word. Recognize common
+        // Russian/English variants in both partial and final transcripts so the current
+        // task is cancelled as soon as the recognizer has enough evidence. Camera-only
+        // commands remain separate actions; disconnect is handled above as Event.End.
+        if (isInterruptionCommand(command)) return Event.Cancel
         if (!final) return Event.Preview(text.take(120))
         if (text.isBlank() || text.length > 600) return Event.Ignore
         when (command) {
@@ -72,6 +72,39 @@ internal class VoiceTurns {
         commandDispatched = true
         return Event.Command(text)
     }
+}
+
+/** Detect a request to stop the current response/task without ending the voice session. */
+private fun isInterruptionCommand(command: String): Boolean {
+    if (command.isBlank()) return false
+    val cameraCommands = setOf(
+        "останови камеру", "остановить камеру", "выключи камеру", "выключить камеру",
+        "закрой камеру", "отключи камеру", "останови трансляцию камеры",
+        "прекрати трансляцию камеры"
+    )
+    if (command in cameraCommands) return false
+    // Do not interpret negated phrases such as "не останавливайся" as cancellation.
+    if (command.startsWith("не ") && !command.startsWith("не делай ") &&
+        !command.startsWith("не продолжай ") && !command.startsWith("не выполняй "))
+        return false
+    val normalized = command.replace(Regex("\\s+"), " ").trim()
+    val exact = setOf(
+        "stop", "stop speaking", "stop talking", "stop it", "hold on", "wait",
+        "cancel", "cancel that", "cancel task",
+        "стоп", "хватит", "достаточно", "замолчи", "перестань",
+        "перестань говорить", "прекрати", "прекрати говорить", "прекрати это",
+        "останови", "остановись", "останови это", "остановись пожалуйста",
+        "останови действие", "останови выполнение", "останови задачу",
+        "не продолжай", "не делай", "не делай это", "не делай дальше",
+        "не выполняй", "не выполняй это", "отмени", "отмени это", "отменяю",
+        "отбой", "подожди", "погоди", "погоди секунду", "подожди секунду"
+    )
+    if (normalized in exact) return true
+    return normalized.matches(Regex(
+        "^(?:останови(?:сь)?|прекрати|отмени|cancel|stop)(?:\\s+.+)?$"
+    )) || normalized.matches(Regex(
+        "^не\\s+(?:продолжай|делай|выполняй)(?:\\s+.+)?$"
+    ))
 }
 
 /** Accept natural Russian farewell phrasing without treating negated or unrelated mentions as shutdown. */
