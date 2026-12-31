@@ -19,7 +19,6 @@ import kotlin.math.roundToInt
 /** Draggable, expandable live camera window that stays above the app being controlled. */
 internal class CameraPreviewOverlay(
     context: Context,
-    private val onSwitchCamera: () -> Unit,
     private val onStopCamera: () -> Unit
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -84,7 +83,6 @@ internal class CameraPreviewOverlay(
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(Color.argb(255, 43, 43, 58))
         addView(title, LinearLayout.LayoutParams(0, -1, 1f))
-        addView(action("↔") { onSwitchCamera() })
         addView(action("□") { toggleExpanded() })
         addView(action("×") { onStopCamera() })
     }
@@ -145,10 +143,9 @@ internal class CameraPreviewOverlay(
             ?: withTimeout(5_000) { surfaceReady.await() }
         else withTimeout(5_000) { surfaceReady.await() }
 
-    fun setFacing(facing: CameraLensFacing) {
-        val front = facing == CameraLensFacing.FRONT
-        title.text = if (front) "КАМЕРА · передняя" else "КАМЕРА · задняя"
-        preview.scaleX = if (front) -1f else 1f
+    fun setFacing(@Suppress("UNUSED_PARAMETER") facing: CameraLensFacing) {
+        title.text = "КАМЕРА · задняя"
+        preview.scaleX = 1f
     }
 
     private fun toggleExpanded() {
