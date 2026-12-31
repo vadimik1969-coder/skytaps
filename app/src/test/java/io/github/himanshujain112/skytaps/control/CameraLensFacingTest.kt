@@ -4,14 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraLensFacingTest {
-    @Test fun selectsRequestedBackOrFrontCamera() {
-        val lenses = mapOf("0" to CameraLensFacing.BACK, "1" to CameraLensFacing.FRONT)
-        assertEquals("0", selectCameraId(lenses.keys.toList(), CameraLensFacing.BACK) { lenses[it] })
-        assertEquals("1", selectCameraId(lenses.keys.toList(), CameraLensFacing.FRONT) { lenses[it] })
+    @Test fun selectsOnlyRearCamera() {
+        val lenses = mapOf("0" to CameraLensFacing.BACK)
+        assertEquals("0", selectCameraId(listOf("1", "0"), CameraLensFacing.BACK) { lenses[it] })
+        assertNull(selectCameraId(listOf("1"), CameraLensFacing.BACK) { lenses[it] })
     }
 
-    @Test fun doesNotSilentlySubstituteTheWrongCamera() {
-        val lenses = mapOf("0" to CameraLensFacing.BACK)
-        assertNull(selectCameraId(lenses.keys.toList(), CameraLensFacing.FRONT) { lenses[it] })
+    @Test fun onlyRearLensIsSupported() {
+        assertEquals(listOf(CameraLensFacing.BACK), CameraLensFacing.values().toList())
     }
 }
