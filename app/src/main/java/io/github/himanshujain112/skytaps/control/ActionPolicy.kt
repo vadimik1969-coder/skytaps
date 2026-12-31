@@ -145,6 +145,24 @@ private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: 
     return screen.items.count { words(it.label) == label && it.clickable } == 1
 }
 
+// Sending a message is permitted only after an explicit voice instruction to send.
+// This does not authorize payment, account, permission or credential controls.
+private fun explicitlyAuthorizesMessageSend(step: Step, screen: Screen, command: String): Boolean {
+    if (step.kind != Kind.TAP) return false
+    val spoken = words(command)
+    if (!terms("отправь", "отправить", "отправляй", "пошли", "send").containsMatchIn(spoken)) return false
+    val item = screen.items.getOrNull(step.target) ?: return false
+    val target = item.evidence()
+    if (!terms("send", "отправить", "отправь", "отправка").containsMatchIn(target)) return false
+    val context = screen.items.asSequence().filter { !it.clickable || it.editable }
+        .joinToString(" | ") { it.evidence() }
+    if (blocked.containsMatchIn(target + " | " + context) ||
+        permissionTerms.containsMatchIn(target + " | " + context) ||
+        riskyContext.containsMatchIn(words(screen.app) + " | " + target + " | " + context) ||
+        hasDestructiveWord(target) || sensitiveField.containsMatchIn(target)) return false
+    return screen.items.count { it.clickable && terms("send", "отправить", "отправь", "отправка").containsMatchIn(it.evidence()) } == 1
+}
+
 /** A live model sometimes flags every tap in a sequence. Only relax that flag on explicit, matched user intent. */
 internal fun liveDecision(
     step: Step,
@@ -157,7 +175,8 @@ internal fun liveDecision(
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     if (!voiceCommand.isNullOrBlank() &&
         (explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand) ||
-            explicitlyAuthorizesNavigation(step, screen, voiceCommand))) return Decision.RUN
+            explicitlyAuthorizesNavigation(step, screen, voiceCommand) ||
+            explicitlyAuthorizesMessageSend(step, screen, voiceCommand))) return Decision.RUN
     if (!geminiLive || !step.sensitive || normal != Decision.REVIEW ||
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     return when (step.kind) {
