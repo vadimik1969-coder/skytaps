@@ -754,6 +754,8 @@ class PhoneService : AccessibilityService() {
         }
         commitVerificationPending = false
         commitVerificationObserved = false
+        commitOutcomeVerified = false
+        commitOutcomeReason = null
         suppressUnverifiedAudio = false
         verificationWarningSent = false
         chatApproval.endTurn()
@@ -830,6 +832,7 @@ class PhoneService : AccessibilityService() {
                 }
                 isNegative(text) -> {
                     voiceApproval = null
+                    suppressUnverifiedAudio = false
                     result("Cancelled.")
                     return
                 }
@@ -1452,6 +1455,8 @@ class PhoneService : AccessibilityService() {
                 }
                 attemptedStep = step
                 val targetItem = screen.items.getOrNull(step.target)
+                if (isViberVoiceMessageMismatch(screen, step, launchSpeech))
+                    throw UserNotice("Это кнопка голосового сообщения Viber. Ты попросил обычный текст; я не запускаю запись голоса. Нужно выбрать поле ввода сообщения.")
                 val targetLabel = targetItem?.label.orEmpty()
                 val normalizedTarget = canonical(targetLabel)
                 val targetId = targetItem?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
