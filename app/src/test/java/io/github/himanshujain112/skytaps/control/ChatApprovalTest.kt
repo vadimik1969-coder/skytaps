@@ -123,13 +123,15 @@ class ChatApprovalTest {
         approval.heard("Добавь заметку купить молоко в Viber") { inbox }
         val screen = viber(text = "", title = "Мои заметки")
         val typing = requireNotNull(approval.action(screen, Step(Kind.TYPE, 1, "купить молоко")))
-        val sending = requireNotNull(approval.action(screen, Step(Kind.TAP, 2, sensitive = true)))
+        val typedScreen = viber(text = "купить молоко", title = "Мои заметки")
+        val sending = requireNotNull(approval.action(typedScreen, Step(Kind.TAP, 2, sensitive = true)))
         assertTrue(approval.canSkip(typing))
         assertTrue(approval.canSkip(sending))
-        assertFalse(approval.canSkip(requireNotNull(approval.action(
-            viber(text = "", title = "Алексей"), Step(Kind.TAP, 2, sensitive = true)))))
+        val otherChatSend = requireNotNull(approval.action(
+            viber(text = "купить молоко", title = "Алексей"), Step(Kind.TAP, 2, sensitive = true)))
+        assertFalse(approval.canSkip(otherChatSend))
         val changedDraft = requireNotNull(approval.action(
-            screen, Step(Kind.TAP, 2, sensitive = true))).copy(text = "другой текст")
+            typedScreen, Step(Kind.TAP, 2, sensitive = true))).copy(text = "другой текст")
         assertFalse(approval.canSkip(changedDraft))
     }
 
