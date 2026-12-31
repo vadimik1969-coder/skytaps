@@ -152,7 +152,8 @@ private fun explicitlyAuthorizesMessageSend(step: Step, screen: Screen, command:
     val spoken = words(command)
     if (terms("не отправляй", "не отправить", "не отправь", "не надо отправлять",
         "don't send", "do not send", "cancel sending", "отмени отправку").containsMatchIn(spoken)) return false
-    if (!terms("отправь", "отправить", "отправляй", "пошли", "send").containsMatchIn(spoken)) return false
+    if (terms("открой", "открыть", "перейди", "перейти", "open", "go to").containsMatchIn(spoken)) return false
+    if (!terms("отправь", "отправить", "отправляй", "send").containsMatchIn(spoken)) return false
     val item = screen.items.getOrNull(step.target) ?: return false
     val target = item.evidence()
     if (!terms("send", "отправить", "отправь", "отправка").containsMatchIn(target)) return false
