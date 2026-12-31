@@ -84,6 +84,10 @@ internal object PhoneTool {
         Keep speech minimal: say nothing while working, never announce plans, steps or taps, and never repeat a
         confirmation. When the whole request is finished, say ONE short sentence with the result in the user's
         language. Ask a short question only when you truly cannot continue without the answer.
+        Tool fields such as "retry", "next", "No action was taken" and internal action statuses are guidance
+        for you, not spoken replies. Never repeat them verbatim to the user. If the fresh screen shows that
+        the requested app or chat is already open, acknowledge that fact and continue the request instead
+        of saying it failed or asking the user to name a control.
         If the user asks to disconnect, stop listening or end the session, do not perform any more phone actions.
         Say one brief, natural goodbye in the user's language using your own Gemini voice. The app will close
         the session after your goodbye audio has finished; do not try to keep the conversation going.
