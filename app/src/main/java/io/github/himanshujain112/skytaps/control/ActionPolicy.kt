@@ -171,12 +171,19 @@ internal fun liveDecision(
     voiceCommand: String? = null
 ): Decision {
     val normal = decide(step, screen)
-    if (!geminiLive || normal != Decision.REVIEW ||
-        decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
-    if (!voiceCommand.isNullOrBlank() &&
-        (explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand) ||
-            explicitlyAuthorizesNavigation(step, screen, voiceCommand) ||
-            explicitlyAuthorizesMessageSend(step, screen, voiceCommand))) return Decision.RUN
+    if (!geminiLive || normal != Decision.REVIEW) return normal
+    if (voiceCommand.isNullOrBlank()) return normal
+
+    // An explicit "send it" is the user's confirmation for the consequential send control.
+    // Evaluate it before the generic consequential-action rule, which intentionally marks
+    // every Send button REVIEW even when the user has just authorized this exact message.
+    if (explicitlyAuthorizesMessageSend(step, screen, voiceCommand)) return Decision.RUN
+
+    // Other intent-based relaxations may only lift the model's generic sensitivity flag;
+    // all independent safety decisions remain in force.
+    if (decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
+    if (explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand) ||
+        explicitlyAuthorizesNavigation(step, screen, voiceCommand)) return Decision.RUN
     if (!geminiLive || !step.sensitive || normal != Decision.REVIEW ||
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     return when (step.kind) {
