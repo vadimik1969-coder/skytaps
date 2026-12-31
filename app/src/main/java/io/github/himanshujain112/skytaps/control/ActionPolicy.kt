@@ -123,6 +123,28 @@ private fun explicitlyAuthorizesDestructiveAction(step: Step, screen: Screen, co
     return candidates.size == 1 && candidates.single() == step.target
 }
 
+// Navigation is not a side effect. A direct request to open a channel/chat may
+// authorize its matching row, but never a send, delete, permission or account control.
+private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: String): Boolean {
+    if (step.kind != Kind.TAP) return false
+    val spoken = words(command)
+    val navigation = terms("открой", "открыть", "перейди", "перейти", "open", "go to")
+    if (!navigation.containsMatchIn(spoken)) return false
+    val item = screen.items.getOrNull(step.target) ?: return false
+    if (item.editable || item.label.isBlank()) return false
+    val label = words(item.label)
+    if (label.length < 3 || !spoken.contains(label)) return false
+    val target = item.evidence()
+    val context = screen.items.asSequence().filter { !it.clickable || it.editable }
+        .joinToString(" | ") { it.evidence() }
+    if (hasDestructiveWord(target) || blocked.containsMatchIn(target + " | " + context) ||
+        permissionTerms.containsMatchIn(target + " | " + context) ||
+        consequential.containsMatchIn(target + " | " + context) ||
+        riskyContext.containsMatchIn(words(screen.app) + " | " + target + " | " + context) ||
+        sensitiveField.containsMatchIn(target)) return false
+    return screen.items.count { words(it.label) == label && it.clickable } == 1
+}
+
 /** A live model sometimes flags every tap in a sequence. Only relax that flag on explicit, matched user intent. */
 internal fun liveDecision(
     step: Step,
@@ -134,7 +156,8 @@ internal fun liveDecision(
     if (!geminiLive || normal != Decision.REVIEW ||
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     if (!voiceCommand.isNullOrBlank() &&
-        explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand)) return Decision.RUN
+        (explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand) ||
+            explicitlyAuthorizesNavigation(step, screen, voiceCommand))) return Decision.RUN
     if (!geminiLive || !step.sensitive || normal != Decision.REVIEW ||
         decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
     return when (step.kind) {
