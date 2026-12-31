@@ -711,6 +711,11 @@ class ListeningService : Service() {
                     } else service.responseEnded()
                 }
                 override fun speechStarted() {
+                    // Stop the current audio as soon as Gemini detects new user speech.
+                    // Waiting for serverContent.interrupted can leave several seconds of stale
+                    // speech queued while the user is already trying to interrupt.
+                    playback.interrupt()
+                    voiceTrace("user barge-in: assistant playback flushed")
                     turns.speechStarted()
                     service.speechStarted()
                 }
