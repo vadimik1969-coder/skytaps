@@ -619,6 +619,7 @@ class ListeningService : Service() {
         if (!value && getSystemService(KeyguardManager::class.java).isKeyguardLocked) return finishSession()
         submit?.cancel()
         buffered = ""
+        phoneSpeechActive = false
         paused.value = value
         if (value) phone.pauseLive()
         voiceTrace(if (value) "session paused" else "session restarted")
@@ -1061,6 +1062,7 @@ class ListeningService : Service() {
         submit?.cancel()
         submit = null
         buffered = ""
+        phoneSpeechActive = false
         paused.value = false
         PhoneService.current.value?.liveEnded(null)
         DiagnosticRecorder.endSession()
