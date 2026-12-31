@@ -79,8 +79,8 @@ class PhoneService : AccessibilityService() {
                 val newBox = candidate.box()
                 val sameLabel = old.viewId.isBlank() && old.label.isNotBlank() &&
                     canonical(old.label) == canonical(candidate.label) && oldBox != null && newBox != null &&
-                    kotlin.math.abs(oldBox.centerX() - newBox.centerX()) <= 80 &&
-                    kotlin.math.abs(oldBox.centerY() - newBox.centerY()) <= 80
+                    kotlin.math.abs(((oldBox.left + oldBox.right) / 2) - ((newBox.left + newBox.right) / 2)) <= 80 &&
+                    kotlin.math.abs(((oldBox.top + oldBox.bottom) / 2) - ((newBox.top + newBox.bottom) / 2)) <= 80
                 sameId || sameLabel
             }
             return matches.singleOrNull()?.let { step.copy(target = it) }
@@ -2001,18 +2001,17 @@ class PhoneService : AccessibilityService() {
             val stable = before.rebindStableTarget(current.view, step)
             val scroll = before.rebindScroll(current.view, step)
             val routine = before.rebindRoutineTarget(current.view, step)
-            when {
-                stable != null -> {
-                    resolved = stable
-                    if (stable != step.target) voiceTrace("stable target rebound kind=" + step.kind + " from=" + step.target + " to=" + stable)
-                }
-                scroll != null -> resolved = scroll
-                routine != null -> {
-                    resolved = routine
-                    voiceTrace("routine target rebound kind=" + step.kind + " from=" + step.target + " to=" + routine)
-                }
-                step.kind in setOf(Kind.UP, Kind.DOWN) -> throw ChangedTarget(current.view)
-            else if (step.kind !in setOf(Kind.HOME, Kind.BACK, Kind.RECENTS) && !before.sameTarget(current.view, step)) {
+            if (stable != null) {
+                resolved = stable
+                if (stable != step.target) voiceTrace("stable target rebound kind=" + step.kind + " from=" + step.target + " to=" + stable)
+            } else if (scroll != null) {
+                resolved = scroll
+            } else if (routine != null) {
+                resolved = routine
+                voiceTrace("routine target rebound kind=" + step.kind + " from=" + step.target + " to=" + routine)
+            } else if (step.kind in setOf(Kind.UP, Kind.DOWN)) {
+                throw ChangedTarget(current.view)
+            } else if (step.kind !in setOf(Kind.HOME, Kind.BACK, Kind.RECENTS) && !before.sameTarget(current.view, step)) {
                 if (live && planner.selected.value.streamsAudio) throw ChangedTarget(current.view)
                 throw UserNotice("The target moved. Please try again.")
             }
