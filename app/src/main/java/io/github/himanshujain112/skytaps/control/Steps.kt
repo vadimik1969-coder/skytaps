@@ -247,6 +247,34 @@ internal fun Screen.sameTarget(now: Screen, step: Step): Boolean {
  * Rebind only a unique, enabled control with the same stable resource id or exact label and role.
  * Never carry this exception across apps/windows or onto a consequential target.
  */
+internal fun Screen.rebindStableTarget(now: Screen, step: Step): Int? {
+    if (step.kind !in setOf(Kind.TAP, Kind.TYPE, Kind.LONG_PRESS, Kind.CUSTOM_ACTION) ||
+        app != now.app || window != now.window) return null
+    val old = items.getOrNull(step.target) ?: return null
+    if (old.viewId.isBlank() && old.label.isBlank()) return null
+    val oldBox = old.box()
+    val matches = now.items.indices.filter { index ->
+        val candidate = now.items[index]
+        if (!candidate.enabled || candidate.clickable != old.clickable ||
+            candidate.editable != old.editable || candidate.role != old.role) return@filter false
+        val sameId = old.viewId.isNotBlank() && candidate.viewId == old.viewId &&
+            (old.label.isBlank() || candidate.label.isBlank() ||
+                canonical(old.label) == canonical(candidate.label))
+        val newBox = candidate.box()
+        val sameLabel = old.viewId.isBlank() && old.label.isNotBlank() &&
+            canonical(old.label) == canonical(candidate.label) && oldBox != null && newBox != null &&
+            kotlin.math.abs(oldBox.centerX() - newBox.centerX()) <= 80 &&
+            kotlin.math.abs(oldBox.centerY() - newBox.centerY()) <= 80
+        sameId || sameLabel
+    }
+    return matches.singleOrNull()
+}
+
+/**
+ * A routine close/cancel control may move to another index while the same app window is settling.
+ * Rebind only a unique, enabled control with the same stable resource id or exact label and role.
+ * Never carry this exception across apps/windows or onto a consequential target.
+ */
 internal fun Screen.rebindRoutineTarget(now: Screen, step: Step): Int? {
     if (step.kind != Kind.TAP || app != now.app || window != now.window) return null
     val old = items.getOrNull(step.target) ?: return null
