@@ -79,7 +79,8 @@ internal class GeminiLive(
                                     "Скажи пользователю ровно одну короткую фразу на русском: «Да, я здесь. Чем могу помочь?» Не добавляй ничего до или после. Это приветствие при начале сеанса, не отвечай на него как на вопрос."
                                 )))))
                             .put("turnComplete", true))
-                        if (connection.first.write(welcome.toString())) config.onInitialGreetingSent()
+                        connection.first.write(welcome.toString())
+                        config.onInitialGreetingSent()
                     }
                     launch(Dispatchers.IO) {
                         audio.collect { bytes ->
