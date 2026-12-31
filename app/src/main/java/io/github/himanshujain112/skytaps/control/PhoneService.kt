@@ -1916,9 +1916,11 @@ class PhoneService : AccessibilityService() {
                 .joinToString("|"),
             before.items.size, diagnosticTargetText
         )
+        val deleteConfirmationCommit = turn.allowsDeleteConfirmation(before, step)
+        val deleteOrigin = if (deleteConfirmationCommit) turn.pendingDeleteOrigin() else null
         val decision = when {
             step.target == -1 && step.kind in setOf(Kind.TAP, Kind.DRAG) && !step.sensitive -> Decision.RUN
-            turn.allowsDeleteConfirmation(before, step) -> Decision.RUN
+            deleteConfirmationCommit -> Decision.RUN
             else -> liveDecision(
                 step, before, geminiLive,
                 voiceCommand = launchSpeech.takeIf { live && launchSpeechTrusted }
@@ -2028,7 +2030,6 @@ class PhoneService : AccessibilityService() {
         val deleteIntent = deleteWords.any { it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove" }
         val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP &&
             before.isRowDeleteControl(step.target) && before.matchesRequestedRecord(step.target, launchSpeech)
-        val deleteConfirmationCommit = turn.allowsDeleteConfirmation(before, step)
         val forceCommit = rowDeleteCommit || deleteConfirmationCommit
         if (!turn.allowAction(before, step, forceCommit)) {
             throw UserNotice("A final action has already been sent for this request. I won't tap or type again; I'll only check the result.")
@@ -2128,7 +2129,11 @@ class PhoneService : AccessibilityService() {
             val deleteAllIntent = deleteIntent && listOf(
                 "все", "всё", "всех", "all", "every", "each", "обе", "оба", "обоих", "обеих", "две", "два", "both"
             ).any { token -> normalizedIntent.split(' ').contains(token) }
-            val target = before.items.getOrNull(step.target)
+            val evidenceBefore = deleteOrigin?.first ?: before
+            val evidenceStep = deleteOrigin?.second ?: step
+            val evidenceRowDeleteCommit = if (deleteOrigin != null)
+                evidenceBefore.isRowDeleteControl(evidenceStep.target) else rowDeleteCommit
+            val target = evidenceBefore.items.getOrNull(evidenceStep.target)
             val targetId = target?.viewId?.substringAfterLast('/')?.lowercase().orEmpty()
             val targetLabel = canonical(target?.label.orEmpty() + " " + step.text)
             val targetCenterX = target?.box()?.let { (it.left + it.right) / 2 }
@@ -2137,14 +2142,14 @@ class PhoneService : AccessibilityService() {
                     item.clickable && item.box()?.let { kotlin.math.abs((it.left + it.right) / 2 - centerX) < 80 } == true
                 }
             } ?: 0
-            val columnBefore = sameColumnCount(before)
+            val columnBefore = sameColumnCount(evidenceBefore)
             val columnAfter = sameColumnCount(after)
-            val beforeRows = before.items.mapNotNull { it.row }.distinct().size
+            val beforeRows = evidenceBefore.items.mapNotNull { it.row }.distinct().size
             val afterRows = after.items.mapNotNull { it.row }.distinct().size
-            val rowTarget = rowDeleteCommit || target?.row != null && beforeRows >= 1 || columnBefore > 1
+            val rowTarget = evidenceRowDeleteCommit || target?.row != null && beforeRows >= 1 || columnBefore > 1
             val labelledDeleteTarget = listOf("удал", "delete", "remove", "trash")
                 .any { targetId.contains(it) || targetLabel.contains(it) }
-            val deletionControlsBefore = before.items.count { item ->
+            val deletionControlsBefore = evidenceBefore.items.count { item ->
                 val idPart = item.viewId.substringAfterLast('/').lowercase()
                 val labelPart = canonical(item.label)
                 listOf("удал", "delete", "remove", "trash").any { idPart.contains(it) || labelPart.contains(it) }
@@ -2154,21 +2159,25 @@ class PhoneService : AccessibilityService() {
                 val labelPart = canonical(item.label)
                 listOf("удал", "delete", "remove", "trash").any { idPart.contains(it) || labelPart.contains(it) }
             }
-            val rowCountReduced = before.app == after.app && before.window == after.window &&
+            val rowCountReduced = evidenceBefore.app == after.app &&
                 (beforeRows > 0 && afterRows < beforeRows ||
                     beforeRows == 0 && (
                         deletionControlsBefore > 1 && deletionControlsAfter < deletionControlsBefore ||
                             columnBefore > 1 && columnAfter < columnBefore ||
                             rowDeleteCommit && after.items.size < before.items.size
                         ))
-            val verifiedSequentialDelete = deleteAllIntent && step.kind == Kind.TAP &&
-                (rowTarget || labelledDeleteTarget) && rowCountReduced
+            val verifiedDelete = deleteIntent && step.kind == Kind.TAP &&
+                (deleteConfirmationCommit || rowDeleteCommit) && (rowTarget || labelledDeleteTarget) && rowCountReduced
             memory.markCommitActionUncertain(id)
-            if (verifiedSequentialDelete && memory.resolveCommitAction(id, true)) {
-                // A fresh screen proves one visible list row disappeared. Only now may the
-                // same explicit "delete all" request dispatch the next distinct row action.
-                turn.resetActionGuard()
-                voiceTrace("sequential delete verified rowsBefore=$beforeRows rowsAfter=$afterRows")
+            if (verifiedDelete && memory.resolveCommitAction(id, true)) {
+                if (deleteAllIntent) {
+                    // A fresh screen proves one visible list row disappeared. Only now may the
+                    // same explicit "delete all" request dispatch the next distinct row action.
+                    turn.resetActionGuard()
+                    voiceTrace("sequential delete verified rowsBefore=$beforeRows rowsAfter=$afterRows")
+                } else {
+                    voiceTrace("delete result verified rowsBefore=$beforeRows rowsAfter=$afterRows")
+                }
                 DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_VERIFIED, after.items.size, true,
                     "list_row_count_decreased", true)
             } else {
@@ -2181,10 +2190,15 @@ class PhoneService : AccessibilityService() {
             it.startsWith("удал") || it == "стереть" || it == "delete" || it == "remove"
         }
         if (commitAction && deleteCommand && turn.armDeleteConfirmation(before, step, after)) {
+            if (commitJournalId != null &&
+                !(application as Skytaps).memory.markCommitActionPendingConfirmation(commitJournalId)) {
+                throw UserNotice("The delete confirmation state could not be saved. I stopped before the final deletion.")
+            }
             DiagnosticRecorder.actionResult(DiagnosticCode.ACTION_UNVERIFIED, after.items.size,
                 accepted = true, reason = "delete_confirmation_pending", verified = false)
             voiceTrace("app delete confirmation dialog detected; one matching confirm tap is allowed")
         }
+        if (deleteConfirmationCommit) turn.clearDeleteOrigin()
         return after
     }
 
