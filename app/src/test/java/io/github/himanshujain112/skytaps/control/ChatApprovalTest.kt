@@ -102,8 +102,8 @@ class ChatApprovalTest {
         assertNull(approval.action(screen.copy(items = listOf(title, field.copy(label = "Password"), button)), type))
     }
 
-    private fun viber(text: String = "Привет"): Screen = Screen("com.viber.voip", 920, listOf(
-        Item("", true, false, false, "0 100 1080 273", "com.viber.voip:id/toolbar", role = "interactive control"),
+    private fun viber(text: String = "Привет", title: String = ""): Screen = Screen("com.viber.voip", 920, listOf(
+        Item(title, true, false, false, "0 100 1080 273", "com.viber.voip:id/toolbar", role = "interactive control"),
         Item("Сообщение...", true, true, false, "117 1832 895 2185",
             "com.viber.voip:id/send_text", fieldValue = text, role = "text field"),
         Item("Отправить", true, false, false, "919 2043 1055 2179",
@@ -114,6 +114,22 @@ class ChatApprovalTest {
         val screen = viber()
         approval.heard("Да, отправляй.") { screen }
         assertEquals(Step(Kind.TAP, 2, sensitive = true), approval.sendTarget(screen))
+    }
+
+    @Test fun explicitTextNoteInViberMyNotesCanBeTypedAndSavedWithoutASecondSendApproval() {
+        val inbox = Screen("com.viber.voip", 919, listOf(
+            Item("Чаты", true, false, false, "", "com.viber.voip:id/toolbar")
+        ))
+        approval.heard("Добавь заметку купить молоко в Viber") { inbox }
+        val screen = viber(text = "", title = "Мои заметки")
+        val typing = requireNotNull(approval.action(screen, Step(Kind.TYPE, 1, "купить молоко")))
+        val sending = requireNotNull(approval.action(screen, Step(Kind.TAP, 2, sensitive = true)))
+        assertTrue(approval.canSkip(typing))
+        assertTrue(approval.canSkip(sending))
+        assertFalse(approval.canSkip(requireNotNull(approval.action(
+            viber(text = "", title = "Алексей"), Step(Kind.TAP, 2, sensitive = true)))))
+        assertFalse(approval.canSkip(requireNotNull(approval.action(
+            screen, Step(Kind.TAP, 2, sensitive = true)).copy(text = "другой текст"))))
     }
 
     @Test fun viberAuthorizationIsBoundToTheExactDraftAndNativeSendButton() {
