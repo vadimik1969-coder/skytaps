@@ -66,6 +66,26 @@ class WakePhraseTest {
         assertEquals(0, wakeAudioLevel(byteArrayOf()).rms)
     }
 
+    @Test fun adaptiveWakeGainRaisesQuietSpeechAndBoundsLoudInput() {
+        fun pcm(sample: Int, count: Int = 160): ByteArray {
+            val out = ByteArray(count * 2)
+            repeat(count) { i ->
+                out[i * 2] = sample.toByte()
+                out[i * 2 + 1] = (sample shr 8).toByte()
+            }
+            return out
+        }
+        val gain = WakeAutoGain()
+        val quiet = gain.process(pcm(50))
+        assertTrue("quiet phrase should cross the wake start threshold",
+            wakeAudioLevel(quiet).rms >= 110)
+        val loud = gain.process(pcm(20_000))
+        assertTrue(wakeAudioLevel(loud).peak <= 32_767)
+        assertTrue(gain.currentGain() <= 4.0)
+        val silence = WakeAutoGain().process(pcm(0))
+        assertEquals(0, wakeAudioLevel(silence).rms)
+    }
+
     @Test fun acceptsOnlyFinalVoskResultWithExactPhrase() {
         assertTrue(WakePhrase.matchesResult("""{"text":"hi bubble"}"""))
         assertFalse(WakePhrase.matchesResult("""{"text":"hi bubble open clock"}"""))
