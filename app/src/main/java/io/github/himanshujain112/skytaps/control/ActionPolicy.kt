@@ -131,10 +131,26 @@ private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: 
     val navigation = terms("открой", "открыть", "перейди", "перейти", "open", "go to")
     if (!navigation.containsMatchIn(spoken)) return false
     val item = screen.items.getOrNull(step.target) ?: return false
-    if (item.editable || item.label.isBlank()) return false
+    if (item.editable) return false
     val label = words(item.label)
-    if (label.length < 3 || !spoken.contains(label)) return false
-    val target = item.evidence()
+    val requestedTokens = spoken.split(' ').filter { token ->
+        token.length >= 3 && token !in setOf(
+            "открой", "открыть", "перейди", "перейти", "канал", "каналы", "чат", "чаты",
+            "верхняя", "верхний", "строка", "первый", "первая", "первую", "сверху",
+            "top", "first", "row", "channel", "chat", "unread", "непрочитанных",
+            "непрочитанный", "сообщения", "сообщений", "два", "две", "один", "одна"
+        ) && !token.all(Char::isDigit)
+    }
+    if (requestedTokens.isEmpty()) return false
+    val row = item.row
+    val rowLabel = if (label.isNotBlank()) label else {
+        if (row == null) return false
+        words(screen.items.filter { it.row == row }.joinToString(" ") { it.label })
+    }
+    val directMatch = if (label.isNotBlank()) label.length >= 3 && spoken.contains(label)
+        else requestedTokens.all { it in rowLabel.split(' ') }
+    if (!directMatch) return false
+    val target = item.evidence() + if (row != null) " " + rowLabel else ""
     val context = screen.items.asSequence().filter { !it.clickable || it.editable }
         .joinToString(" | ") { it.evidence() }
     if (hasDestructiveWord(target) || blocked.containsMatchIn(target + " | " + context) ||
@@ -142,7 +158,15 @@ private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: 
         consequential.containsMatchIn(target + " | " + context) ||
         riskyContext.containsMatchIn(words(screen.app) + " | " + target + " | " + context) ||
         sensitiveField.containsMatchIn(target)) return false
-    return screen.items.count { words(it.label) == label && it.clickable } == 1
+    if (label.isNotBlank())
+        return screen.items.count { words(it.label) == label && it.clickable } == 1
+    val matchingRows = screen.items.mapNotNull { it.row }.distinct().filter { candidateRow ->
+        val candidateText = words(screen.items.filter { it.row == candidateRow }.joinToString(" ") { it.label })
+        requestedTokens.all { it in candidateText.split(' ') }
+    }
+    if (matchingRows.size == 1) return matchingRows.single() == row
+    val topRequested = terms("верхн", "сверху", "перв", "top", "first").containsMatchIn(spoken)
+    return topRequested && matchingRows.isNotEmpty() && row == matchingRows.minOrNull()
 }
 
 // Sending a message is permitted only after an explicit voice instruction to send.
@@ -190,9 +214,11 @@ internal fun liveDecision(
 
         // Other intent-based relaxations may only lift the model's generic sensitivity flag;
         // all independent safety decisions remain in force.
-        if (decide(step, screen, modelSensitive = false) == Decision.RUN &&
-            (explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand) ||
-                explicitlyAuthorizesNavigation(step, screen, voiceCommand))) return Decision.RUN
+        val independent = decide(step, screen, modelSensitive = false)
+        if (independent != Decision.BLOCK && explicitlyAuthorizesNavigation(step, screen, voiceCommand))
+            return Decision.RUN
+        if (independent == Decision.RUN &&
+            explicitlyAuthorizesDestructiveAction(step, screen, voiceCommand)) return Decision.RUN
     }
 
     // Keep the established hands-free exception for safe routine controls even when the
