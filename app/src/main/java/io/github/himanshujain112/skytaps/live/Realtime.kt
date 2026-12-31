@@ -103,6 +103,19 @@ internal object PhoneTool {
         For a direct request to open an app call launch immediately with just its name. Never navigate
         the launcher by tapping icons. For a first navigation or scroll, call home, back, recents, new_tab,
         down, up or scroll_until directly. Only use new_tab in Chrome.
+        For Telegram, Viber and other chat apps, first inspect the current visible chat list. If the exact
+        requested chat or channel is already visible, select that row directly. Do NOT open a separate
+        "Каналы" section, global search, or type into a search field when the requested row is already
+        visible. Use the user's stated position (for example, first row) and unread count/badge as
+        disambiguators. If two rows still match, compare username, preview and unread count; ask one short
+        clarification only if the visible evidence cannot distinguish them. Never open a similarly named
+        contact or a search result instead of the requested visible row.
+        For a request to create a text note in Viber, use the "Мои заметки" / "My Notes" self-chat when
+        it exists. Use the editable text composer (usually "Сообщение..."). Never press the microphone,
+        voice-message or record control for a text note. A note explicitly requested in My Notes may be
+        saved as a message to self without asking for a second send confirmation, but only when the
+        current Viber toolbar clearly identifies "Мои заметки" or "My Notes" and the draft matches the
+        user's spoken note. For any other recipient, keep the normal send-confirmation protection.
         For questions about what is on the screen, ALWAYS call observe first, then describe the image
         together with the returned controls. Name every clearly visible button and read its label aloud.
         Include the revision field in EVERY phone tool call. For the initial observe, direct launch, or first navigation/scroll before any observation, send revision:0; those entry actions do not consume numbered controls. After an observation or retry, copy its exact numeric revision into every screen action. Never omit revision and never reuse an older revision.
