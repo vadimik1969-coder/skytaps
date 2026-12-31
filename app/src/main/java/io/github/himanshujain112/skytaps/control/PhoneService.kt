@@ -1158,10 +1158,13 @@ class PhoneService : AccessibilityService() {
 
     private fun isSafeFailureExplanation(text: String): Boolean {
         val value = canonical(text)
-        val failure = listOf("не могу", "не удалось", "не получилось", "не подтверж",
-            "не вижу", "не отправ", "не сохрани", "ошиб", "отказ", "could not",
-            "couldn't", "can't", "unable", "failed", "not verified", "not delivered",
-            "not sent", "not saved").map { value.indexOf(it) }.filter { it >= 0 }.minOrNull()
+        val failure = listOf("не могу", "не удалось", "не получается", "не получилось", "не подтверж",
+            "не вижу", "не видно", "не отправ", "не сохрани", "не найден", "не отвечает",
+            "не сработ", "не поддерж", "нет доступа", "недоступ", "заблок", "отклон",
+            "запрещ", "ошиб", "отказ", "could not", "couldnt", "cant", "unable",
+            "unavailable", "not available", "not found", "rejected", "blocked", "denied",
+            "permission", "failed", "not verified", "not delivered", "not sent", "not saved")
+            .map { value.indexOf(it) }.filter { it >= 0 }.minOrNull()
             ?: return false
         val success = listOf("отправлено", "доставлено", "сохранено", "создано", "удалено",
             "успешно", "готово", "sent", "delivered", "saved", "created", "deleted",
