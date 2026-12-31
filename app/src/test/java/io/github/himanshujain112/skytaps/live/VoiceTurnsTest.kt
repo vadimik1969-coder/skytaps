@@ -49,6 +49,13 @@ class VoiceTurnsTest {
         assertTrue(turns.accept("Как остановить загрузку", true) is VoiceTurns.Event.Command)
     }
 
+    @Test fun partialAndFinalInterruptionTranscriptCancelsOnlyOnce() {
+        assertSame(VoiceTurns.Event.Cancel, turns.accept("Остановись", false))
+        assertSame(VoiceTurns.Event.Ignore, turns.accept("Остановись", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.Cancel, turns.accept("Остановись", true))
+    }
+
     @Test fun interruptionVerbFormsCancelWithoutEndingStandbySession() {
         listOf("Останови выполнение", "Останови задачу", "Прекрати выполнение", "Отмени действие", "Не выполняй дальше")
             .forEach { phrase ->
