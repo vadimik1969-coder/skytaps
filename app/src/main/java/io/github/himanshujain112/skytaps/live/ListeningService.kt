@@ -728,6 +728,7 @@ class ListeningService : Service() {
                     // Waiting for serverContent.interrupted can leave several seconds of stale
                     // speech queued while the user is already trying to interrupt.
                     playback.interrupt()
+                    DiagnosticRecorder.record(DiagnosticCode.USER_SPEECH_STARTED)
                     voiceTrace("user barge-in: assistant playback flushed")
                     turns.speechStarted()
                     service.speechStarted()
