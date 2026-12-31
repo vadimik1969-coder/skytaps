@@ -593,13 +593,13 @@ class PhoneService : AccessibilityService() {
         overlay.listening(text.ifBlank { "Listening…" }, ::stop)
     }
 
-    fun cancelAction() {
+    fun cancelAction(silent: Boolean = false) {
         chatApproval.clear()
         voiceApproval = null
         interruptTools()
         task?.cancel()
         task = null
-        result("Command cancelled.")
+        if (!silent) result("Command cancelled.")
     }
 
     private fun stop() {
