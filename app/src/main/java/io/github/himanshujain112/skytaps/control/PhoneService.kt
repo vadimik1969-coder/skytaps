@@ -1472,9 +1472,16 @@ class PhoneService : AccessibilityService() {
                 val rowDeleteCommit = deleteIntent && step.kind == Kind.TAP && deleteControl &&
                     screen.matchesRequestedRecord(step.target, launchSpeech)
                 val commitAction = turn.isCommitAction(screen, step, rowDeleteCommit)
-                val noteSaveCheck = screen.app == "com.miui.notes" && step.kind == Kind.BACK &&
-                    pendingMiuiNoteText != null
-                val outcomeVerificationExpected = commitAction || noteSaveCheck
+                val noteExitTap = step.kind == Kind.TAP && screen.items.getOrNull(step.target)?.let { item ->
+                    val label = canonical(item.label)
+                    val id = item.viewId.substringAfterLast('/').lowercase()
+                    listOf("назад", "back", "сохранить", "save", "готово", "done").any(label::contains) ||
+                        listOf("back", "close", "save", "done").any(id::contains)
+                } == true
+                val noteSaveCheck = screen.app == "com.miui.notes" &&
+                    step.kind in setOf(Kind.BACK, Kind.HOME) || screen.app == "com.miui.notes" && noteExitTap
+                val noteSaveCheckForPendingText = noteSaveCheck && pendingMiuiNoteText != null
+                val outcomeVerificationExpected = commitAction || noteSaveCheckForPendingText
                 if (!outcomeVerificationExpected) commitOutcomeVerified = false
                 if (commitAction) {
                     commitActionInFlight = true
