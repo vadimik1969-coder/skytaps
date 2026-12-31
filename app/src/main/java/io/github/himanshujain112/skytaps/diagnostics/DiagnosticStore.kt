@@ -41,7 +41,18 @@ internal enum class DiagnosticCode(val category: DiagnosticCategory, val wireVal
     NETWORK_AVAILABLE(DiagnosticCategory.ACCESSIBILITY, "NETWORK_AVAILABLE"),
     NETWORK_LOST(DiagnosticCategory.ACCESSIBILITY, "NETWORK_LOST"),
     NETWORK_VALIDATED(DiagnosticCategory.ACCESSIBILITY, "NETWORK_VALIDATED"),
-    WAKE_STANDBY_REARMED(DiagnosticCategory.SESSION, "WAKE_STANDBY_REARMED")
+    WAKE_STANDBY_REARMED(DiagnosticCategory.SESSION, "WAKE_STANDBY_REARMED"),
+    WAKE_STANDBY_STARTED(DiagnosticCategory.SESSION, "WAKE_STANDBY_STARTED"),
+    WAKE_MODEL_READY(DiagnosticCategory.AUDIO_TIMING, "WAKE_MODEL_READY"),
+    WAKE_ASR_CANDIDATE(DiagnosticCategory.AUDIO_TIMING, "WAKE_ASR_CANDIDATE"),
+    WAKE_ASR_MISS(DiagnosticCategory.AUDIO_TIMING, "WAKE_ASR_MISS"),
+    WAKE_AUDIO_LEVEL(DiagnosticCategory.AUDIO_TIMING, "WAKE_AUDIO_LEVEL"),
+    WAKE_PHRASE_RECOGNIZED(DiagnosticCategory.SESSION, "WAKE_PHRASE_RECOGNIZED"),
+    WAKE_LISTENING_FAILED(DiagnosticCategory.ERROR, "WAKE_LISTENING_FAILED"),
+    USER_SPEECH_STARTED(DiagnosticCategory.VOICE, "USER_SPEECH_STARTED"),
+    APP_LAUNCH_REQUESTED(DiagnosticCategory.TOOL, "APP_LAUNCH_REQUESTED"),
+    APP_LAUNCH_VERIFIED(DiagnosticCategory.TOOL, "APP_LAUNCH_VERIFIED"),
+    APP_LAUNCH_UNVERIFIED(DiagnosticCategory.ERROR, "APP_LAUNCH_UNVERIFIED")
 }
 
 internal data class DiagnosticEvent(
@@ -241,7 +252,11 @@ internal object DiagnosticRecorder {
         record(code, verified = verified)
     }
     @Synchronized fun speech(code: DiagnosticCode, text: String, role: String) {
-        require(code in setOf(DiagnosticCode.VOICE_INPUT_RECEIVED, DiagnosticCode.VOICE_COMMAND_RECEIVED, DiagnosticCode.ASSISTANT_RESPONSE))
+        require(code in setOf(
+            DiagnosticCode.VOICE_INPUT_RECEIVED, DiagnosticCode.VOICE_COMMAND_RECEIVED,
+            DiagnosticCode.ASSISTANT_RESPONSE, DiagnosticCode.WAKE_ASR_CANDIDATE,
+            DiagnosticCode.WAKE_ASR_MISS, DiagnosticCode.WAKE_AUDIO_LEVEL
+        ))
         require(role.matches(Regex("[a-z0-9_]{1,32}")))
         record(code, speechText = text.take(600), speechRole = role)
     }
@@ -254,6 +269,13 @@ internal object DiagnosticRecorder {
             speechText = speechText, speechRole = speechRole,
             targetText = targetText, policyResult = policyResult))
         runCatching { onEvent?.invoke() }
+    }
+    @Synchronized fun appLaunch(code: DiagnosticCode, appPackage: String, verified: Boolean, reason: String) {
+        require(code in setOf(DiagnosticCode.APP_LAUNCH_REQUESTED, DiagnosticCode.APP_LAUNCH_VERIFIED,
+            DiagnosticCode.APP_LAUNCH_UNVERIFIED))
+        app = appPackage.take(180)
+        reasonCode = reason.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) }
+        record(code, verified = verified)
     }
     fun markUploaded(events: List<DiagnosticEvent>) = store.removeUploaded(events)
     fun snapshot(): List<DiagnosticEvent> = store.snapshot()
