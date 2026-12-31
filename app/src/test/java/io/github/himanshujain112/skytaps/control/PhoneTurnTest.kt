@@ -275,6 +275,35 @@ class PhoneTurnTest {
         assertEquals(1, before.rebindStableTarget(after, Step(Kind.TAP, 0)))
     }
 
+    @Test fun consumeRebindsOnlyAUniqueStableTargetAfterUnrelatedNodesMove() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Toolbar", true, false, false, "0 0 100 40", "toolbar", role = "button"),
+            Item("Send", true, false, false, "20 50 100 90", "send_button", role = "button")
+        ))
+        turn.begin()
+        val revision = JSONObject(turn.observe(before, turn.epoch)).getInt("revision")
+        val args = JSONObject().put("action", "tap").put("target", 0).put("revision", revision)
+        assertFalse(turn.requiresObservation(args, after))
+        assertEquals(1, turn.consume(args, after).target)
+    }
+
+    @Test fun consumeStillRejectsAChangedOrAmbiguousTarget() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Delete", true, false, false, "0 0 80 40", "delete_button", role = "button")
+        ))
+        turn.begin()
+        val revision = JSONObject(turn.observe(before, turn.epoch)).getInt("revision")
+        val args = JSONObject().put("action", "tap").put("target", 0).put("revision", revision)
+        assertTrue(turn.requiresObservation(args, after))
+        assertThrows(UserNotice::class.java) { turn.consume(args, after) }
+    }
+
     @Test fun aNormalListDoesNotArmASecondDeleteTap() {
         val before = Screen("example.notes", 1, listOf(
             Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
