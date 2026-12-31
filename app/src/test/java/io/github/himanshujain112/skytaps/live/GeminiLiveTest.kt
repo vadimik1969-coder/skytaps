@@ -24,6 +24,27 @@ class GeminiLiveTest {
     private val socket = Socket()
     private val events = Events()
 
+    @Test fun sendsOneSpokenWelcomeAfterNativeGeminiSetupCompletes() = runBlocking {
+        var sentCount = 0
+        val greetingLive = GeminiLive("test-key", config = LiveConfig(
+            initialGreeting = true,
+            onInitialGreetingSent = { sentCount++ }
+        ))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            greetingLive.stream(socket, emptyFlow(), emptyFlow(), events)
+        }
+        assertTrue(socket.sent.receive().has("setup"))
+        assertFalse(events.ready.isCompleted)
+        socket.receive("""{"setupComplete":{}}""")
+        events.ready.await()
+        val turn = socket.sent.receive().getJSONObject("clientContent")
+        assertTrue(turn.getJSONArray("turns").getJSONObject(0).getJSONArray("parts")
+            .getJSONObject(0).getString("text").contains("Да, я здесь. Чем могу помочь?"))
+        assertTrue(turn.getBoolean("turnComplete"))
+        assertEquals(1, sentCount)
+        job.cancelAndJoin()
+    }
+
     @Test fun memoryToolCanRetrieveNewlySavedTrainingWorkflows() {
         val schema = MemoryTool.schema()
         val actions = schema.getJSONObject("properties").getJSONObject("action").getJSONArray("enum")
