@@ -49,6 +49,14 @@ class VoiceTurnsTest {
         assertTrue(turns.accept("Как остановить загрузку", true) is VoiceTurns.Event.Command)
     }
 
+    @Test fun interruptionVerbFormsCancelWithoutEndingStandbySession() {
+        listOf("Останови выполнение", "Останови задачу", "Прекрати выполнение", "Отмени действие", "Не выполняй дальше")
+            .forEach { phrase ->
+                turns.speechStarted()
+                assertSame("Expected cancellation for: $phrase", VoiceTurns.Event.Cancel, turns.accept(phrase, true))
+            }
+    }
+
     @Test fun russianDisconnectCommandsEndTheSession() {
         assertSame(VoiceTurns.Event.End, turns.accept("Отключайся", false))
         assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, отключайся", true))
