@@ -2,7 +2,10 @@ package io.github.himanshujain112.skytaps.control
 
 /** Match one final Gemini voice command to one plain message in a recognizable native conversation. */
 internal class ChatApproval {
-    data class Chat(val app: String, val window: Int, val header: String, val name: String, val composer: String)
+    data class Chat(
+        val app: String, val window: Int, val header: String, val name: String,
+        val composer: String, val selfNote: Boolean = false
+    )
     data class Action(val chat: Chat, val text: String, val send: Boolean) {
         fun prompt(appName: CharSequence): String {
             val verb = if (send) "Send" else "Type"
@@ -14,6 +17,7 @@ internal class ChatApproval {
     private var spokenIn: Chat? = null
     private var command = ""
     private var visibleDraft: String? = null
+    private var selfNoteText: String? = null
     val active get() = spokenIn != null
 
     fun clear() = endTurn()
@@ -22,6 +26,7 @@ internal class ChatApproval {
         spokenIn = null
         command = ""
         visibleDraft = null
+        selfNoteText = null
     }
 
     fun heard(transcript: String, currentScreen: () -> Screen?) {
@@ -31,6 +36,15 @@ internal class ChatApproval {
             .removePrefix("hey nimbus ").removePrefix("nimbus ")
             .replaceFirst(polite, "")
         if (cancellation.containsMatchIn(request)) return
+        selfNoteText = viberSelfNoteText(request)
+        if (selfNoteText != null) {
+            // Keep the exact note intent while Gemini navigates to Viber's self-chat.
+            // It can bypass message approval only if the current destination is explicitly
+            // identified by Viber as "My Notes" and the draft matches the spoken note.
+            spokenIn = currentScreen()?.let(::identify)?.takeIf { it.selfNote }
+            command = request
+            return
+        }
         val verb = request.substringBefore(' ')
         if (request !in sendDraft && request !in russianSendDraft && verb !in sendVerbs && verb !in draftVerbs) return
         val screen = currentScreen() ?: return
@@ -49,6 +63,8 @@ internal class ChatApproval {
     // A chat opened after the utterance must match an explicitly named recipient.
     fun canSkip(action: Action): Boolean {
         if (command.isBlank()) return false
+        if (action.chat.app == "com.viber.voip" && action.chat.selfNote &&
+            selfNoteText?.let { canonical(it) == canonical(action.text) } == true) return true
         val here = spokenIn == action.chat
         if (command in sendDraft || command in russianSendDraft) return here && action.send && action.text == visibleDraft
         val text = canonical(action.text)
@@ -100,7 +116,10 @@ internal class ChatApproval {
                     canonical(it.label) in setOf("отправить", "send")
             } ?: return null
             if (screen.items.any { it.nativeId(screen.app) in attachments }) return null
-            return Chat(screen.app, screen.window, toolbar.viewId, "Viber conversation", field.viewId)
+            val title = toolbar.label.trim()
+            val selfNote = canonical(title) in selfNoteNames
+            return Chat(screen.app, screen.window, toolbar.viewId,
+                title.ifBlank { "Viber conversation" }, field.viewId, selfNote)
         }
         if (screen.app !in messagingApps) return null
         val title = screen.items.singleOrNull { !it.editable && it.nativeId(screen.app) in headers } ?: return null
@@ -130,6 +149,23 @@ internal class ChatApproval {
             "media_caption", "attachment_preview_container", "forward_header")
         val polite = Regex("""^(?:(?:can|could|would) you )?(?:please )?""")
         val cancellation = Regex("""\b(?:don t|dont|do not|never|cancel|stop sending|without sending|not yet)\b""")
+        val selfNoteNames = setOf("мои заметки", "my notes", "my note", "notes to self")
+        val selfNotePrefixes = listOf(
+            "добавь новую заметку", "добавить новую заметку", "создай новую заметку",
+            "добавь заметку", "добавить заметку", "создай заметку", "запиши заметку",
+            "напиши заметку", "add a new note", "create a new note", "add a note",
+            "create a note", "add note", "create note"
+        )
+
+        fun viberSelfNoteText(request: String): String? {
+            val withoutDestination = request
+                .removeSuffix(" в вайбер").removeSuffix(" в viber")
+                .removeSuffix(" in viber").removeSuffix(" в мои заметки")
+            val prefix = selfNotePrefixes.firstOrNull {
+                withoutDestination.startsWith("$it ")
+            } ?: return null
+            return withoutDestination.removePrefix(prefix).trim().takeIf { it.isNotBlank() }
+        }
         val sendVerbs = setOf("send", "reply", "text", "message", "sms", "отправь", "отправляй", "отправить", "пошли")
         val draftVerbs = setOf("type", "write", "draft", "пиши", "напиши", "набери", "введи")
         val sendDraft = setOf("send", "send it", "send this", "send that", "send now", "send the message",
