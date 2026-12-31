@@ -20,7 +20,7 @@ class VoiceTurnsTest {
 
     @Test fun exitAndInterruptionRemainDistinct() {
         assertSame(VoiceTurns.Event.End, turns.accept("Stop listening.", false))
-        assertSame(VoiceTurns.Event.End, turns.accept("STOP!", true))
+        assertSame(VoiceTurns.Event.Cancel, turns.accept("STOP!", true))
         assertSame(VoiceTurns.Event.Cancel, turns.accept("Cancel that", true))
         assertTrue(turns.accept("Stopwatch", true) is VoiceTurns.Event.Command)
     }
