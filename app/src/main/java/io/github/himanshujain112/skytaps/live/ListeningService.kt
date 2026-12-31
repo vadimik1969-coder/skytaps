@@ -170,6 +170,7 @@ class ListeningService : Service() {
     private var screenStateReceiver: BroadcastReceiver? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pendingGeminiLaunch = false
+    private var greetingSentThisSession = false
     private var offlineSpeechFinished = true
     private var offlineTts: TextToSpeech? = null
     private var wakeRetryCount = 0
@@ -193,6 +194,7 @@ class ListeningService : Service() {
             return START_NOT_STICKY
         }
         endingRequested = false
+        greetingSentThisSession = false
         endingTimeout?.cancel()
         farewellJob?.cancel()
         val app = application as Skytaps
@@ -663,7 +665,9 @@ class ListeningService : Service() {
                         memory = memoryOn,
                         // Continue the same Gemini conversation after a pause or a short stop.
                         resumeHandle = app.freshHandle(),
-                        onHandle = app::rememberHandle
+                        onHandle = app::rememberHandle,
+                        initialGreeting = provider == Provider.GEMINI && app.planner.geminiSpeak.value && !greetingSentThisSession,
+                        onInitialGreetingSent = { greetingSentThisSession = true }
                     ))
                 Provider.OPENAI -> when (app.planner.openAiVoice.value) {
                     OpenAiVoice.REALTIME -> OpenAiRealtime(app.chat.apiKey())
