@@ -768,7 +768,7 @@ class ListeningService : Service() {
                             else finishSession()
                         }
                         VoiceTurns.Event.CameraStop -> stopCamera()
-                        VoiceTurns.Event.CameraUnsupported -> service.listening("Доступна только задняя камера.")
+                        VoiceTurns.Event.CameraUnsupported -> service.answer("Доступна только задняя камера.")
                         VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
                         VoiceTurns.Event.Cancel -> {
                             playback.interrupt()
@@ -916,7 +916,7 @@ class ListeningService : Service() {
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.CameraStop -> stopCamera()
-            VoiceTurns.Event.CameraUnsupported -> phone.listening("Доступна только задняя камера.")
+            VoiceTurns.Event.CameraUnsupported -> phone.answer("Доступна только задняя камера.")
             VoiceTurns.Event.CameraRear -> setCameraFacing(CameraLensFacing.BACK)
             VoiceTurns.Event.Cancel -> {
                 submit?.cancel()
