@@ -18,10 +18,12 @@ internal object WakePhrase {
 
     fun matches(text: String): Boolean {
         val words = tokens(text)
-        return words == listOf("hi", "bubble") ||
-            words == listOf("high", "bubble") ||
-            words == listOf("hey", "bubble") ||
-            words == listOf("хай", "бабл")
+        val first = words.getOrNull(0)
+        val second = words.getOrNull(1)
+        if (words.size != 2) return false
+        val firstWord = first in setOf("hi", "high", "hey", "хай", "хей", "хэй")
+        val secondWord = second in setOf("bubble", "бабл", "баббл", "бабел", "бабль")
+        return firstWord && secondWord
     }
 
     /** Vosk may split a short wake phrase into two finalized utterances separated by silence. */
@@ -29,17 +31,17 @@ internal object WakePhrase {
         if (matches(current)) return true
         val before = tokens(previous).lastOrNull()
         val now = tokens(current)
-        return before in setOf("hi", "high", "hey", "хай") && now == listOf("bubble") ||
-            before == "хай" && now == listOf("бабл")
+        return before in setOf("hi", "high", "hey", "хай", "хей", "хэй") &&
+            now.singleOrNull() in setOf("bubble", "бабл", "баббл", "бабел", "бабль")
     }
 
     /** Keep only a possible first word; unrelated speech cannot accumulate into a wake phrase. */
     internal fun pendingPrefix(text: String): String =
-        tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "hey", "хай") }.orEmpty()
+        tokens(text).lastOrNull()?.takeIf { it in setOf("hi", "high", "hey", "хай", "хей", "хэй") }.orEmpty()
 
     /** True only when a hypothesis contains a token that could belong to the configured wake phrase. */
     internal fun isWakeCandidate(text: String): Boolean =
-        tokens(text).any { it in setOf("hi", "high", "hey", "хай", "bubble", "бабл") }
+        tokens(text).any { it in setOf("hi", "high", "hey", "хай", "хей", "хэй", "bubble", "бабл", "баббл", "бабел", "бабль") }
 
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
