@@ -204,6 +204,7 @@ class GeminiLiveTest {
 
         // The user starts a new utterance while the previous tool batch is still running.
         socket.receive("""{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        withTimeout(1_000) { events.speechStartSignal.await() }
         assertEquals(1, events.speechStartCount)
         cancelled.await()
         assertTrue("queued action from the old turn must not run", events.actions.tryReceive().isFailure)
@@ -424,6 +425,7 @@ class GeminiLiveTest {
         val ready = CompletableDeferred<Unit>()
         val interrupt = CompletableDeferred<Unit>()
         var speechStartCount = 0
+        val speechStartSignal = CompletableDeferred<Unit>()
         val heard = Channel<Pair<String, Boolean>>(16)
         val replies = Channel<String>(16)
         val audio = Channel<ByteArray>(16)
@@ -432,7 +434,11 @@ class GeminiLiveTest {
 
         private fun checkThread() = assertSame(caller, Thread.currentThread())
         override fun ready() { checkThread(); assertTrue(ready.complete(Unit)) }
-        override fun speechStarted() { checkThread(); speechStartCount++ }
+        override fun speechStarted() {
+            checkThread()
+            speechStartCount++
+            speechStartSignal.complete(Unit)
+        }
         override fun interrupt() { checkThread(); interrupt.complete(Unit) }
         override fun heard(text: String, final: Boolean) { checkThread(); heard.trySend(text to final) }
         override fun reply(text: String) { checkThread(); replies.trySend(text) }
