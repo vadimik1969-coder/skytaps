@@ -257,6 +257,7 @@ class PhoneService : AccessibilityService() {
     @Volatile private var commitActionInFlight = false
     @Volatile private var deferredToolInterrupt = false
     private var queuedSpeechAfterCommit: String? = null
+    private var pendingMiuiNoteText: String? = null
     @Volatile private var commitVerificationPending = false
     @Volatile private var commitVerificationObserved = false
     @Volatile private var commitOutcomeVerified = false
@@ -2037,6 +2038,17 @@ class PhoneService : AccessibilityService() {
     }
 
     internal suspend fun act(before: Screen, step: Step, checkTurn: () -> Unit): Screen {
+        if (before.app != "com.miui.notes") pendingMiuiNoteText = null
+        val noteTextToVerify = if (before.app == "com.miui.notes" && step.kind == Kind.BACK)
+            pendingMiuiNoteText else null
+        if (noteTextToVerify != null) {
+            commitVerificationPending = true
+            commitVerificationObserved = false
+            commitOutcomeVerified = false
+            commitOutcomeReason = "Returned to the notes list without visible proof that the new note was saved."
+            suppressUnverifiedAudio = true
+            verificationWarningSent = false
+        }
         val preferredStep = preferTextNoteTap(before, step, launchSpeech)
         if (preferredStep != step) {
             voiceTrace("MIUI Notes text-note request converted LONG_PRESS to TAP")
@@ -2293,6 +2305,31 @@ class PhoneService : AccessibilityService() {
         }
         if (step.kind == Kind.TYPE && after.items.none { it.fieldValue == step.text })
             throw UserNotice("I couldn't verify the new text. Please check it.")
+        if (before.app == "com.miui.notes" && step.kind == Kind.TYPE &&
+            after.items.any { it.editable && it.fieldValue == step.text }) {
+            pendingMiuiNoteText = step.text
+            voiceTrace("MIUI Notes text content captured for save verification")
+        }
+        if (noteTextToVerify != null) {
+            val expected = canonical(noteTextToVerify)
+            val visibleInList = after.app == "com.miui.notes" && after.items.any { item ->
+                !item.editable && expected.isNotBlank() && canonical(item.label).contains(expected)
+            }
+            commitVerificationObserved = true
+            commitOutcomeVerified = visibleInList
+            commitOutcomeReason = if (visibleInList) null
+                else "The notes list did not show the new note text after leaving the editor."
+            commitVerificationPending = !visibleInList
+            suppressUnverifiedAudio = !visibleInList
+            pendingMiuiNoteText = null
+            DiagnosticRecorder.actionResult(
+                if (visibleInList) DiagnosticCode.ACTION_VERIFIED else DiagnosticCode.ACTION_UNVERIFIED,
+                after.items.size, true, if (visibleInList) "miui_note_visible_in_list" else "miui_note_not_visible",
+                visibleInList
+            )
+            if (!visibleInList)
+                throw UserNotice("Я вернулась к списку заметок, но новая заметка с введённым текстом там не отображается. Не могу подтвердить, что она сохранилась.")
+        }
         commitJournalId?.let { id ->
             val memory = (application as Skytaps).memory
             val normalizedIntent = canonical(launchSpeech)
