@@ -165,7 +165,7 @@ private fun explicitlyAuthorizesNavigation(step: Step, screen: Screen, command: 
         requestedTokens.all { it in candidateText.split(' ') }
     }
     if (matchingRows.size == 1) return matchingRows.single() == row
-    val topRequested = terms("верхн", "сверху", "перв", "top", "first").containsMatchIn(spoken)
+    val topRequested = terms("верхняя", "верхний", "верхнюю", "сверху", "первый", "первая", "первую", "top", "first").containsMatchIn(spoken)
     return topRequested && matchingRows.isNotEmpty() && row == matchingRows.minOrNull()
 }
 
