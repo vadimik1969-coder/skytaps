@@ -25,6 +25,30 @@ class VoiceTurnsTest {
         assertTrue(turns.accept("Stopwatch", true) is VoiceTurns.Event.Command)
     }
 
+    @Test fun russianInterruptionPhrasesCancelTheCurrentTask() {
+        listOf(
+            "Остановись", "Останови это", "Прекрати", "Не продолжай",
+            "Не делай дальше", "Отмени", "Отбой", "Подожди", "Погоди"
+        ).forEach { phrase ->
+            turns.speechStarted()
+            assertSame("Expected cancellation for: $phrase", VoiceTurns.Event.Cancel, turns.accept(phrase, false))
+        }
+    }
+
+    @Test fun interruptionDoesNotEndTheVoiceSessionOrStopCameraAction() {
+        assertSame(VoiceTurns.Event.Cancel, turns.accept("Остановись", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.CameraStop, turns.accept("Останови камеру", true))
+        turns.speechStarted()
+        assertSame(VoiceTurns.Event.End, turns.accept("Отключись", true))
+    }
+
+    @Test fun negatedInterruptionMentionsDoNotCancelTheCurrentTask() {
+        assertTrue(turns.accept("Не останавливайся, продолжай", true) is VoiceTurns.Event.Command)
+        turns.speechStarted()
+        assertTrue(turns.accept("Как остановить загрузку", true) is VoiceTurns.Event.Command)
+    }
+
     @Test fun russianDisconnectCommandsEndTheSession() {
         assertSame(VoiceTurns.Event.End, turns.accept("Отключайся", false))
         assertSame(VoiceTurns.Event.End, turns.accept("SkyTaps, отключайся", true))
