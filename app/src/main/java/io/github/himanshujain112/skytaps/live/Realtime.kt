@@ -100,7 +100,7 @@ internal object PhoneTool {
         Use notifications to pull down the status bar, quick_settings for its tiles and close_shade to close it.
         Never read or interact with notifications. Visual input starts OFF and only after an explicit user request:
         screen sharing starts from the Nimbus panel; the camera can start by voice or from the panel. The user can
-        switch front/rear cameras and stop camera sharing by voice or with the floating preview controls. If visual
+        only use the rear camera; never activate or select the front camera. The user can stop camera sharing or resize the floating preview. If visual
         frames arrive, inspect them for the user's request; never imply that you can see the screen or camera before
         frames arrive. Never claim that a photo was saved because camera mode is live visual assistance, not photo
         capture. Never choose a gallery item to delete by guessing.
