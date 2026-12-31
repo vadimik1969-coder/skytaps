@@ -77,7 +77,7 @@ class WakePhraseTest {
         }
         val gain = WakeAutoGain()
         var quiet = pcm(50)
-        repeat(8) { quiet = gain.process(quiet) }
+        repeat(8) { quiet = gain.process(pcm(50)) }
         val quietLevel = wakeAudioLevel(quiet)
         assertTrue("quiet phrase should cross the wake RMS threshold", quietLevel.rms >= 110)
         assertTrue("quiet phrase should cross the wake peak threshold", quietLevel.peak >= 180)
