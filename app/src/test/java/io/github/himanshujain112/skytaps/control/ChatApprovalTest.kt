@@ -128,8 +128,9 @@ class ChatApprovalTest {
         assertTrue(approval.canSkip(sending))
         assertFalse(approval.canSkip(requireNotNull(approval.action(
             viber(text = "", title = "Алексей"), Step(Kind.TAP, 2, sensitive = true)))))
-        assertFalse(approval.canSkip(requireNotNull(approval.action(
-            screen, Step(Kind.TAP, 2, sensitive = true)).copy(text = "другой текст"))))
+        val changedDraft = requireNotNull(approval.action(
+            screen, Step(Kind.TAP, 2, sensitive = true))).copy(text = "другой текст")
+        assertFalse(approval.canSkip(changedDraft))
     }
 
     @Test fun viberAuthorizationIsBoundToTheExactDraftAndNativeSendButton() {
