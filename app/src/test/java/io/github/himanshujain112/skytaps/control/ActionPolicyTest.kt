@@ -216,4 +216,13 @@ class ActionPolicyTest {
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Закрыть аккаунт")), true))
     }
 
+
+    @Test fun explicitChannelNavigationDoesNotAskAgain() {
+        val flagged = tap.copy(sensitive = true)
+        val channel = screen(button("Новости"))
+        assertEquals(Decision.RUN, liveDecision(flagged, channel, true, "открой канал Новости"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, channel, true, "открой другой канал"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Новости"), button("Новости")), true, "открой канал Новости"))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Send")), true, "открой Send"))
+    }
 }
