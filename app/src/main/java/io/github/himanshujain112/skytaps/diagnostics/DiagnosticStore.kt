@@ -35,6 +35,7 @@ internal enum class DiagnosticCode(val category: DiagnosticCategory, val wireVal
     SERVICE_DISCONNECTED(DiagnosticCategory.ACCESSIBILITY, "SERVICE_DISCONNECTED"),
     SCREEN_READ_FAILED(DiagnosticCategory.ACCESSIBILITY, "SCREEN_READ_FAILED"),
     PROVIDER_INTERRUPTED(DiagnosticCategory.ERROR, "PROVIDER_INTERRUPTED"),
+    PROVIDER_CONNECTION_CLOSED(DiagnosticCategory.ERROR, "PROVIDER_CONNECTION_CLOSED"),
     TOOL_TIMEOUT(DiagnosticCategory.ERROR, "TOOL_TIMEOUT"),
     REPORT_EXPORT_FAILED(DiagnosticCategory.ERROR, "REPORT_EXPORT_FAILED"),
     GRAFANA_CONNECTION_TEST(DiagnosticCategory.SESSION, "GRAFANA_CONNECTION_TEST"),
@@ -259,6 +260,11 @@ internal object DiagnosticRecorder {
         ))
         require(role.matches(Regex("[a-z0-9_]{1,32}")))
         record(code, speechText = text.take(600), speechRole = role)
+    }
+    @Synchronized fun providerConnectionClosed(status: Int?) {
+        reasonCode = status?.let { "status_${it}" } ?: "transport_unknown"
+        record(DiagnosticCode.PROVIDER_CONNECTION_CLOSED)
+        reasonCode = null
     }
     @Synchronized fun record(code: DiagnosticCode, durationMs: Long? = null, verified: Boolean? = null,
                              speechText: String? = null, speechRole: String? = null) {
