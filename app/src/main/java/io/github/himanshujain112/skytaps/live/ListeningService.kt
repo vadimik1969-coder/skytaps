@@ -650,13 +650,23 @@ class ListeningService : Service() {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: UserNotice) {
-            voiceTrace("session stopped by provider or microphone")
-            finishSession(e.message, reasonCode = "provider_or_mic_notice")
+            val reason = sessionNoticeReason(e.message)
+            voiceTrace("live session notice=$reason; returning to local wake standby")
+            // A provider or AudioRecord notice must not kill the foreground assistant.
+            // Release the failed Live capture and re-arm the local wake listener.
+            returnToWakeStandby(reasonCode = reason, notice = e.message)
         } catch (_: LinkageError) {
-            finishSession("Offline speech isn't supported on this device.", reasonCode = "offline_speech_unsupported")
+            returnToWakeStandby(
+                reasonCode = "offline_speech_unsupported",
+                notice = "Offline speech isn't supported on this device."
+            )
         } catch (e: Exception) {
-            voiceTrace("session error ${e.javaClass.simpleName}")
-            finishSession("Live listening stopped. Check microphone access and try again.", reasonCode = "listen_exception")
+            val reason = "live_exception"
+            voiceTrace("session error ${e.javaClass.simpleName}; returning to local wake standby")
+            returnToWakeStandby(
+                reasonCode = reason,
+                notice = "Live listening stopped. The assistant is waiting for Hi Bubble."
+            )
         }
     }
 
@@ -1051,10 +1061,13 @@ class ListeningService : Service() {
     }.flowOn(Dispatchers.IO).buffer(0)
 
     /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
-    private fun returnToWakeStandby() {
+    private fun returnToWakeStandby(
+        reasonCode: String = "goodbye_return_to_wake",
+        notice: String? = null
+    ) {
         if (running !== this) return
-        voiceTrace("Gemini session ended; returning to Hi Bubble standby")
-        DiagnosticRecorder.sessionEnded("goodbye_return_to_wake")
+        voiceTrace("Live session ended; returning to Hi Bubble standby reason=$reasonCode")
+        DiagnosticRecorder.sessionEnded(reasonCode)
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -1067,7 +1080,7 @@ class ListeningService : Service() {
         buffered = ""
         phoneSpeechActive = false
         paused.value = false
-        PhoneService.current.value?.liveEnded(null)
+        PhoneService.current.value?.liveEnded(notice)
         DiagnosticRecorder.endSession()
         cameraJob?.cancel()
         cameraJob = null
@@ -1133,6 +1146,24 @@ class ListeningService : Service() {
         if (running === this) finishSession(reasonCode = "service_destroyed")
         scope.cancel()
         super.onDestroy()
+    }
+}
+
+/** Map known local/provider notices to safe diagnostic labels; never upload raw provider text. */
+private fun sessionNoticeReason(message: String?): String {
+    val value = message.orEmpty().lowercase(java.util.Locale.ROOT)
+    return when {
+        "microphone access" in value -> "microphone_permission"
+        "microphone is unavailable" in value -> "microphone_unavailable"
+        "start the microphone" in value -> "microphone_start_failed"
+        "microphone disconnected" in value -> "microphone_disconnected"
+        "invalid microphone audio" in value -> "microphone_audio_invalid"
+        "usage limit" in value || "quota" in value -> "gemini_quota"
+        "api key" in value || "access to gemini live" in value -> "gemini_auth"
+        "timed out" in value -> "gemini_timeout"
+        "session ended" in value -> "provider_session_ended"
+        "gemini live" in value -> "gemini_connection"
+        else -> "provider_notice"
     }
 }
 
