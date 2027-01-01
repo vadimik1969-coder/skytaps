@@ -465,7 +465,10 @@ internal class GeminiLive(
         private const val MAX_FRAME = 768 * 1024
         private const val MAX_MESSAGE = 256 * 1024
         private const val MAX_TEXT = 16_384
-        private val recoverable = setOf(1006, 1011, 500, 502, 503, 504)
+        // A normal WebSocket close can still terminate a Live session unexpectedly on-device.
+        // Re-open a clean session instead of ending the assistant; the existing 15s guard
+        // prevents a rapid close/reconnect loop and no old audio or tool calls are replayed.
+        private val recoverable = setOf(1000, 1006, 1011, 500, 502, 503, 504)
         private val exhausted = Regex("429|resource.exhausted|rate.limit|too.many.requests|quota", RegexOption.IGNORE_CASE)
         private val client = OkHttpClient.Builder()
             .followRedirects(false)
