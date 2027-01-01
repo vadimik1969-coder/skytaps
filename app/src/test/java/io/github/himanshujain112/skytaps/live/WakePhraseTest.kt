@@ -10,6 +10,8 @@ class WakePhraseTest {
         assertTrue(WakePhrase.matches("high bubble"))
         assertTrue(WakePhrase.matches("hey bubble"))
         assertTrue(WakePhrase.matches("Хай Бабл"))
+        // Vosk on the Redmi Note 9 repeatedly transcribed the user's phrase as "хай бабло".
+        assertTrue(WakePhrase.matches("хай бабло"))
         assertTrue(WakePhrase.matches("хай, бабл!"))
         assertTrue(WakePhrase.matches("хей бабл"))
         assertTrue(WakePhrase.matches("хэй баббл"))
@@ -25,6 +27,7 @@ class WakePhraseTest {
         assertTrue(WakePhrase.matchesSegments("high", "bubble"))
         assertTrue(WakePhrase.matchesSegments("hey", "bubble"))
         assertTrue(WakePhrase.matchesSegments("хай", "бабл"))
+        assertTrue(WakePhrase.matchesSegments("хай", "бабло"))
         assertTrue(WakePhrase.matchesSegments("хей", "бабл"))
         assertTrue(WakePhrase.matchesSegments("хэй", "баббл"))
         assertFalse(WakePhrase.matchesSegments("open", "bubble"))
@@ -43,6 +46,7 @@ class WakePhraseTest {
         assertTrue(WakePhrase.isWakeCandidate("баббл"))
         assertTrue(WakePhrase.isWakeCandidate("bubble"))
         assertTrue(WakePhrase.isWakeCandidate("бабл"))
+        assertTrue(WakePhrase.isWakeCandidate("бабло"))
         assertFalse(WakePhrase.isWakeCandidate("open notes"))
         assertFalse(WakePhrase.isWakeCandidate("volta"))
     }
