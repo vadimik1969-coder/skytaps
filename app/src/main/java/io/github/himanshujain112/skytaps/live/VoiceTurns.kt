@@ -85,8 +85,8 @@ private fun isInterruptionCommand(command: String): Boolean {
     )
     if (command in cameraCommands) return false
     // Do not interpret negated phrases such as "не останавливайся" as cancellation.
-    if (command.startsWith("не ") && !command.startsWith("не делай ") &&
-        !command.startsWith("не продолжай ") && !command.startsWith("не выполняй "))
+    if (command.startsWith("не ") && command != "не делай" && !command.startsWith("не делай ") &&
+        command != "не продолжай" && !command.startsWith("не продолжай ") && command != "не выполняй" && !command.startsWith("не выполняй "))
         return false
     val normalized = command.replace(Regex("\\s+"), " ").trim()
     val exact = setOf(
