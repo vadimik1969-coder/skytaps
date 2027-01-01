@@ -22,7 +22,7 @@ internal object WakePhrase {
         val second = words.getOrNull(1)
         if (words.size != 2) return false
         val firstWord = first in setOf("hi", "high", "hey", "хай", "хей", "хэй")
-        val secondWord = second in setOf("bubble", "бабл", "баббл", "бабел", "бабль")
+        val secondWord = second in setOf("bubble", "бабл", "баббл", "бабел", "бабль", "бабло")
         return firstWord && secondWord
     }
 
@@ -32,7 +32,7 @@ internal object WakePhrase {
         val before = tokens(previous).lastOrNull()
         val now = tokens(current)
         return before in setOf("hi", "high", "hey", "хай", "хей", "хэй") &&
-            now.singleOrNull() in setOf("bubble", "бабл", "баббл", "бабел", "бабль")
+            now.singleOrNull() in setOf("bubble", "бабл", "баббл", "бабел", "бабль", "бабло")
     }
 
     /** Keep only a possible first word; unrelated speech cannot accumulate into a wake phrase. */
@@ -41,7 +41,7 @@ internal object WakePhrase {
 
     /** True only when a hypothesis contains a token that could belong to the configured wake phrase. */
     internal fun isWakeCandidate(text: String): Boolean =
-        tokens(text).any { it in setOf("hi", "high", "hey", "хай", "хей", "хэй", "bubble", "бабл", "баббл", "бабел", "бабль") }
+        tokens(text).any { it in setOf("hi", "high", "hey", "хай", "хей", "хэй", "bubble", "бабл", "баббл", "бабел", "бабль", "бабло") }
 
     /** Only a finalized Vosk result can wake the assistant. */
     fun matchesResult(result: String): Boolean =
