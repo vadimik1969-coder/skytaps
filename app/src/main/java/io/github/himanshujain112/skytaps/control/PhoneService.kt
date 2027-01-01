@@ -506,25 +506,33 @@ class PhoneService : AccessibilityService() {
         Typist.Connection(this).also { Typist.connection = it }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        voiceTrace("accessibility service unbound")
-        DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED, verified = true)
-        SkydiveService.accessibilityLost()
+        val currentInstance = service.value === this
+        voiceTrace("accessibility service unbound current=$currentInstance instance=${System.identityHashCode(this)}")
+        if (currentInstance) {
+            DiagnosticRecorder.record(DiagnosticCode.SERVICE_DISCONNECTED, verified = true)
+            SkydiveService.accessibilityLost()
+        }
         return super.onUnbind(intent)
     }
 
     override fun onInterrupt() {
-        voiceTrace("accessibility service interrupted")
-        dismiss()
+        val currentInstance = service.value === this
+        voiceTrace("accessibility service interrupted current=$currentInstance instance=${System.identityHashCode(this)}")
+        // A delayed callback from an old AccessibilityService instance must not stop
+        // the listening session owned by a replacement instance.
+        if (currentInstance) dismiss()
     }
 
     override fun onDestroy() {
-        voiceTrace("accessibility service destroyed")
-        SkydiveService.accessibilityLost()
-        if (service.value === this) {
+        val currentInstance = service.value === this
+        voiceTrace("accessibility service destroyed current=$currentInstance instance=${System.identityHashCode(this)}")
+        if (currentInstance) {
             service.value = null
-            unregisterReceiver(screenOff)
+            SkydiveService.accessibilityLost()
+            dismiss()
         }
-        dismiss()
+        runCatching { unregisterReceiver(screenOff) }
+        // Do not let a stale instance hide Nimbus or stop a newly connected service.
         scope.cancel()
         super.onDestroy()
     }
