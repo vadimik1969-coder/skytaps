@@ -261,6 +261,12 @@ internal object DiagnosticRecorder {
         require(role.matches(Regex("[a-z0-9_]{1,32}")))
         record(code, speechText = text.take(600), speechRole = role)
     }
+    @Synchronized fun sessionEnded(reason: String) {
+        reasonCode = reason.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) } ?: "unknown"
+        record(DiagnosticCode.SESSION_ENDED, verified = true)
+        reasonCode = null
+    }
+
     @Synchronized fun providerConnectionClosed(status: Int?) {
         reasonCode = status?.let { "status_${it}" } ?: "transport_unknown"
         record(DiagnosticCode.PROVIDER_CONNECTION_CLOSED)
