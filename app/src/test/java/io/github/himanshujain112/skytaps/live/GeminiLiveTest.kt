@@ -305,10 +305,12 @@ class GeminiLiveTest {
     @Test fun handlesRotationWithOneMicrophoneAndNoReplayedAction() = runBlocking {
         withTimeout(4_000) {
             var opens = 0
-            val job = start(flow { opens++; awaitCancellation() }, emptyFlow())
+            val microphoneOpened = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val job = start(flow { opens++; microphoneOpened.complete(Unit); awaitCancellation() }, emptyFlow())
             socket.sent.receive()
             socket.receive("""{"setupComplete":{}}""")
             events.ready.await()
+            microphoneOpened.await()
             val first = """{"toolCall":{"functionCalls":[{"id":"1","name":"phone","args":{"action":"tap"}}]}}"""
             socket.receive(first)
             assertEquals("tap", events.actions.receive())
