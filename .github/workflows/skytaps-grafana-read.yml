@@ -1,3 +1,4 @@
+# Diagnostic refresh: collect current SkyTaps Loki and Tempo data.
 name: SkyTaps Grafana read
 on:
   workflow_dispatch:
