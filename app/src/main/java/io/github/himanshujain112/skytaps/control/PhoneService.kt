@@ -2411,10 +2411,26 @@ class PhoneService : AccessibilityService() {
                 commitOutcomeVerified = false
                 suppressUnverifiedAudio = false
             } else {
+                // The list can render after the editor closes. Observe it without sending
+                // another Back or repeating the save. MIUI may expose only the first line.
                 val expected = canonical(noteTextToVerify)
-                val visibleInList = after.app == "com.miui.notes" && after.items.any { item ->
-                    !item.editable && expected.isNotBlank() && canonical(item.label).contains(expected)
+                val firstLine = canonical(noteTextToVerify.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty())
+                fun noteVisible(screen: Screen): Boolean =
+                    screen.app == "com.miui.notes" &&
+                        screen.items.none { it.editable && it.fieldValue == noteTextToVerify } &&
+                        screen.items.any { item ->
+                            val label = canonical(item.label)
+                            !item.editable && expected.isNotBlank() &&
+                                (label.contains(expected) ||
+                                    (firstLine.length >= 4 && label.contains(firstLine)))
+                        }
+                for (wait in listOf(250L, 400L, 600L, 800L, 1000L)) {
+                    if (noteVisible(after)) break
+                    delay(wait)
+                    checkTurn()
+                    if (rootInActiveWindow != null) after = readScreen().view
                 }
+                val visibleInList = noteVisible(after)
                 commitVerificationObserved = true
                 commitOutcomeVerified = visibleInList
                 commitOutcomeReason = if (visibleInList) null
