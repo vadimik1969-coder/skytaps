@@ -56,14 +56,15 @@ internal class GeminiLive(
                 .header("X-Goog-Api-Key", apiKey).build()
             coroutineScope {
                 // Resume the previous conversation after a pause or short interruption when Gemini still has it.
-                val resume = config.resumeHandle?.takeIf { !duplex && it.isNotBlank() }
-                var connection = if (resume != null) {
+                var handle = config.resumeHandle?.takeIf { !duplex && it.isNotBlank() }
+                var connection = if (handle != null) {
                     try {
-                        connect(factory, request, resume)
+                        connect(factory, request, handle)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: UserNotice) {
                         config.onHandle(null)
+                        handle = null
                         connect(factory, request)
                     }
                 } else connect(factory, request)
@@ -112,7 +113,6 @@ internal class GeminiLive(
                     var lastResume = 0L
                     while (isActive) {
                         val (socket, listener) = connection
-                        var handle: String? = null
                         try {
                             coroutineScope {
                                 val session = Session(this, socket, events, seen, duplex)
@@ -134,7 +134,7 @@ internal class GeminiLive(
                                                 update.optBoolean("resumable") && it.isNotBlank() && it != "null"
                                             }
                                             handle = fresh
-                                            if (fresh != null) config.onHandle(fresh)
+                                            config.onHandle(fresh)
                                         }
                                         if (packet.has("goAway")) draining = true
                                         session.accept(packet)
@@ -146,18 +146,20 @@ internal class GeminiLive(
                                 }
                             }
                         } catch (failure: UserNotice) {
-                            if (handle == null || listener.status !in recoverable && !(duplex && listener.status == 1000))
+                            // A transient transport/server close can be recovered even before
+                            // Gemini issues a session-resumption handle. Start a clean session in
+                            // that case; audio and tool calls from the closed session are never replayed.
+                            if (listener.status !in recoverable && !(duplex && listener.status == 1000))
                                 throw failure
                         }
                         ensureActive()
-                        val token = handle ?: throw UserNotice(CONNECTION_ERROR)
                         val now = System.nanoTime()
                         if (lastResume != 0L && now - lastResume < 15_000_000_000L) throw UserNotice(CONNECTION_ERROR)
                         lastResume = now
                         events.reconnecting()
                         listener.dispose(socket, end = false)
-                        // The capture jobs keep draining to avoid replaying old speech or frames.
-                        connection = connect(factory, request, token)
+                        // Keep draining capture while reconnecting, but never replay old audio or tools.
+                        connection = connect(factory, request, handle)
                         active.set(connection.first)
                         events.resumed()
                     }
