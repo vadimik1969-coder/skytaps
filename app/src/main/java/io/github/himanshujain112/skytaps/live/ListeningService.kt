@@ -631,7 +631,7 @@ class ListeningService : Service() {
         try {
             if (provider == Provider.COMPAT) {
                 phoneVoice(app, phone)
-                finishSession("Listening ended.")
+                finishSession("Listening ended.", reasonCode = "engine_returned")
                 return
             }
             // Keep a short, memory-only lead-in while the model loads or the socket connects.
@@ -646,17 +646,17 @@ class ListeningService : Service() {
                     audio.cancel()
                 }
             }
-            finishSession("Listening ended.")
+            finishSession("Listening ended.", reasonCode = "engine_returned")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: UserNotice) {
             voiceTrace("session stopped by provider or microphone")
-            finishSession(e.message)
+            finishSession(e.message, reasonCode = "provider_or_mic_notice")
         } catch (_: LinkageError) {
-            finishSession("Offline speech isn't supported on this device.")
+            finishSession("Offline speech isn't supported on this device.", reasonCode = "offline_speech_unsupported")
         } catch (e: Exception) {
             voiceTrace("session error ${e.javaClass.simpleName}")
-            finishSession("Live listening stopped. Check microphone access and try again.")
+            finishSession("Live listening stopped. Check microphone access and try again.", reasonCode = "listen_exception")
         }
     }
 
@@ -1054,7 +1054,7 @@ class ListeningService : Service() {
     private fun returnToWakeStandby() {
         if (running !== this) return
         voiceTrace("Gemini session ended; returning to Hi Bubble standby")
-        DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
+        DiagnosticRecorder.sessionEnded("goodbye_return_to_wake")
         val app = application as Skytaps
         val summary = app.memory.recent.summary(sessionStart)
         if (summary.isNotBlank()) CoroutineScope(Dispatchers.IO).launch { app.memory.saveSession(summary) }
@@ -1097,11 +1097,11 @@ class ListeningService : Service() {
         resumeWakeIfReady()
     }
 
-    private fun finishSession(message: String? = null) {
+    private fun finishSession(message: String? = null, reasonCode: String = "explicit_stop_or_lifecycle") {
         clearOfflineWake()
         if (running === this) {
             voiceTrace("session ended")
-            DiagnosticRecorder.record(DiagnosticCode.SESSION_ENDED, verified = true)
+            DiagnosticRecorder.sessionEnded(reasonCode)
             running = null
             waitingForWake.value = false
             wakeJob?.cancel()
@@ -1130,7 +1130,7 @@ class ListeningService : Service() {
     }
 
     override fun onDestroy() {
-        if (running === this) finishSession()
+        if (running === this) finishSession(reasonCode = "service_destroyed")
         scope.cancel()
         super.onDestroy()
     }
