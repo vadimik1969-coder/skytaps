@@ -552,7 +552,7 @@
 
 - Before source changes, checked the Grafana → Render → GitHub bridge. Render health returned HTTP 200 and MCP connected. The latest artifact (created 2027-01-01 01:46 UTC) reported Tempo search completed with 50 traces and no bridge failures. Loki returned zero entries, but the query result carried `unsupported_query`; this is a query-compatibility limitation, not evidence that the phone emitted no logs. The Tempo results were legacy `NIMBUS_HIDDEN` traces and did not represent a new phone test.
 - In `PhoneService.kt`, changed the app-launch hand-off after Android has already confirmed the target foreground package. The controller now retries obtaining the destination Accessibility root without treating a transient null/protected/unready root as a launch failure. If controls are still unavailable after the bounded wait, it returns `launchVerified=true`, `screenReady=false`, and `launch_verified_controls_pending`, instructing Gemini to observe again rather than launch twice or tell the user the app failed to open.
-- Source commit: `c52d9806a62e4504f5014ef00909e7313b586d58`. Android CI and APK artifacts are pending; do not claim this change is verified until the workflow for this exact commit passes. Device behavior remains unverified.
+- Source commit: `c52d9806a62e4504f5014ef00909e7313b586d58`. Android workflow #886 for this exact commit subsequently completed successfully; the result and artifact IDs are recorded in the following journal entry. Device behavior remains unverified.
 
 ## 2027-01-01 — CI #886 completed for app-launch hand-off
 
