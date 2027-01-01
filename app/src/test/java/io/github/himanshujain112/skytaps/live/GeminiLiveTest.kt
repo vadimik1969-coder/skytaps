@@ -352,6 +352,28 @@ class GeminiLiveTest {
         Unit
     }
 
+    @Test fun normalWebSocketCloseReconnectsWithoutEndingAssistantSession() = runBlocking {
+        withTimeout(4_000) {
+            val job = start(flow { awaitCancellation() }, emptyFlow())
+            socket.sent.receive()
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+
+            // A normal close from the provider must not tear down Nimbus and the app session.
+            socket.listener.onClosing(socket, 1000, "normal close")
+
+            assertTrue("normal close should start a fresh Live session", socket.sent.receive().has("setup"))
+            assertTrue("assistant session must remain active during reconnect", job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            socket.receive("""{"toolCall":{"functionCalls":[
+                {"id":"after-normal-close","name":"phone","args":{"action":"observe"}}]}}""")
+            assertEquals("observe", events.actions.receive())
+            assertEquals("after-normal-close", socket.result().getString("id"))
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
     @Test fun quotaInside1011DoesNotRetryOrExposeProviderDetails() {
         val codes = mutableListOf<Int?>()
         val engine = GeminiLive("key") { codes.add(it) }
