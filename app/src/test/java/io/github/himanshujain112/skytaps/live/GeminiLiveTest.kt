@@ -330,6 +330,28 @@ class GeminiLiveTest {
         Unit
     }
 
+    @Test fun transientTransportFailureReconnectsWithoutResumptionHandle() = runBlocking {
+        withTimeout(4_000) {
+            val job = start(flow { awaitCancellation() }, emptyFlow())
+            socket.sent.receive()
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+
+            socket.listener.onFailure(socket, IOException("temporary network loss"), null)
+
+            assertTrue("a transient close without a resume handle should open a fresh Live session",
+                socket.sent.receive().has("setup"))
+            assertTrue(job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            socket.receive("""{"toolCall":{"functionCalls":[
+                {"id":"after-reconnect","name":"phone","args":{"action":"observe"}}]}}""")
+            assertEquals("observe", events.actions.receive())
+            assertEquals("after-reconnect", socket.result().getString("id"))
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
     @Test fun quotaInside1011DoesNotRetryOrExposeProviderDetails() {
         val codes = mutableListOf<Int?>()
         val engine = GeminiLive("key") { codes.add(it) }
