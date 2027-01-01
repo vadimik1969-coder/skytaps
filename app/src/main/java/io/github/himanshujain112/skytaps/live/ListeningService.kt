@@ -665,7 +665,10 @@ class ListeningService : Service() {
             val memoryOn = app.memory.enabled.value
             val engine = when (provider) {
                 Provider.GEMINI -> GeminiLive(app.gemini.apiKey(), app.planner.geminiVoice.value == GeminiVoice.DUPLEX,
-                    onFailureCode = { code -> voiceTrace("Gemini connection closed ${code ?: "transport"}") },
+                    onFailureCode = { code ->
+                        voiceTrace("Gemini connection closed ${code ?: "transport"}")
+                        DiagnosticRecorder.providerConnectionClosed(code)
+                    },
                     config = LiveConfig(
                         model = app.planner.liveModel.value.ifBlank { GeminiLive.DEFAULT_MODEL },
                         languageCode = app.planner.speechLanguage.value.resolve()
