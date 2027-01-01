@@ -1356,25 +1356,39 @@ class PhoneService : AccessibilityService() {
                     // Launch confirmation and the next screen observation are one hand-off.
                     // Do not return only a bare "opened" flag: Gemini needs fresh controls
                     // from the destination app before it can continue the spoken request.
-                    var current = readScreen().view
+                    var current: Screen? = null
+                    // Android can announce the foreground window before MIUI publishes a
+                    // readable Accessibility root. Do not turn that short hand-off gap into
+                    // a false "app failed to open" report.
                     for (attempt in 0 until 18) {
-                        if (current.app == candidate.packageName) break
-                        delay(120)
                         turn.check(epoch)
-                        current = readScreen().view
+                        current = runCatching { readScreen().view }.getOrNull()
+                        if (current?.app == candidate.packageName) break
+                        delay(120)
                     }
-                    val observation = JSONObject(turn.observe(current, epoch, conversation.history(current.app)))
+                    val destination = current?.takeIf { it.app == candidate.packageName }
+                    if (destination == null) {
+                        val pending = JSONObject()
+                            .put("opened", opened)
+                            .put("launchVerified", true)
+                            .put("screenReady", false)
+                            .put("completed", false)
+                            .put("taskStatus", "in_progress")
+                            .put("actionStatus", "launch_verified_controls_pending")
+                            .put("result", "Android confirmed the requested app is in the foreground; its Accessibility controls are not ready yet.")
+                            .put("next", "The app launch is already verified. Do not launch it again and do not report failure. Call observe again after the destination screen finishes loading, then continue the user's request.")
+                        result("Приложение $opened открыто. Экран ещё загружается.")
+                        return@withLock pending.toString()
+                    }
+                    val observation = JSONObject(turn.observe(destination, epoch, conversation.history(destination.app)))
                         .put("opened", opened)
                         .put("launchVerified", true)
+                        .put("screenReady", true)
                         .put("completed", false)
                         .put("taskStatus", "in_progress")
-                        .put("actionStatus", if (current.app == candidate.packageName)
-                            "launch_verified_screen_ready" else "launch_verified_wait_for_screen")
+                        .put("actionStatus", "launch_verified_screen_ready")
                         .put("result", "The requested app launch was verified.")
-                        .put("next", if (current.app == candidate.packageName)
-                            "The requested app is open. These are its fresh controls. Continue the user's request using this screen; do not report a launch failure."
-                        else
-                            "The app launch was verified by its foreground-window event, but the accessibility controls are still updating. Observe again and wait for the destination app's controls; do not report a launch failure or launch it again.")
+                        .put("next", "The requested app is open. These are its fresh controls. Continue the user's request using this screen; do not report a launch failure.")
                     result("Opened $opened. Checking the screen.")
                     return@withLock observation.toString()
                 }
