@@ -258,3 +258,5 @@ jobs:
             grafana-mcp-bridge/trace-*.json
             grafana-mcp-bridge/diagnostic-summary.json
           retention-days: 1
+
+# Refresh diagnostics after latest on-device reproduction.
