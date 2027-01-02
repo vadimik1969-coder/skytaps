@@ -441,15 +441,20 @@ class GeminiLiveTest {
         }
     }
 
-    @Test fun rejectsBackloggedAudio() {
-        socket.pending = 1024 * 1024L
-        assertThrows(UserNotice::class.java) {
-            runBlocking {
-                launch { socket.receive("""{"setupComplete":{}}""") }
-                withTimeout(5_000) { live.stream(socket, flowOf(ByteArray(3200)), emptyFlow(), events) }
-            }
+    @Test fun backloggedStreamingSendReturnsToReconnectLoop() = runBlocking {
+        withTimeout(5_000) {
+            socket.pending = 1024 * 1024L
+            socket.reportCancelAsFailure = true
+            val job = start(flow { emit(ByteArray(3200)); awaitCancellation() }, emptyFlow())
+            assertTrue(socket.sent.receive().has("setup"))
+            socket.receive("""{"setupComplete":{}}""")
+            assertTrue("backpressure must reconnect instead of ending the assistant",
+                socket.sent.receive().has("setup"))
+            assertTrue(job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            job.cancelAndJoin()
         }
-        assertTrue(socket.cancelled)
+        Unit
     }
 
     private fun session(test: suspend () -> Unit) = runBlocking {
@@ -502,6 +507,7 @@ class GeminiLiveTest {
         val sent = Channel<JSONObject>(16)
         var cancelled = false
         var pending = 0L
+        var reportCancelAsFailure = false
 
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
             handshake = request
@@ -520,6 +526,13 @@ class GeminiLiveTest {
         override fun send(text: String) = sent.trySend(JSONObject(text)).isSuccess
         override fun send(bytes: ByteString) = error("Unexpected binary frame")
         override fun close(code: Int, reason: String?) = true
-        override fun cancel() { cancelled = true }
+        override fun cancel() {
+            cancelled = true
+            if (reportCancelAsFailure) {
+                reportCancelAsFailure = false
+                pending = 0L
+                listener.onFailure(this, IOException("cancelled transport"), null)
+            }
+        }
     }
 }
