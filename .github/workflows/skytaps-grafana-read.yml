@@ -260,3 +260,4 @@ jobs:
           retention-days: 1
 
 # Refresh diagnostics after latest on-device reproduction.
+# Refresh diagnostics for the current SkyTaps investigation (2027-01-02).
