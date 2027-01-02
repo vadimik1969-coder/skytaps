@@ -654,7 +654,7 @@ class ListeningService : Service() {
             voiceTrace("live session notice=$reason; returning to local wake standby")
             // A provider or AudioRecord notice must not kill the foreground assistant.
             // Release the failed Live capture and re-arm the local wake listener.
-            returnToWakeStandby(reasonCode = reason, notice = e.message)
+            returnToWakeStandby(reasonCode = reason, notice = e.message, keepNimbusVisible = true)
         } catch (_: LinkageError) {
             returnToWakeStandby(
                 reasonCode = "offline_speech_unsupported",
