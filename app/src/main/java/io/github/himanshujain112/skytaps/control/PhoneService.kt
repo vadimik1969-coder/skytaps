@@ -557,9 +557,9 @@ class PhoneService : AccessibilityService() {
         clearMessage?.cancel()
         task?.cancel()
         task = null
-        // Keep Nimbus hidden after disconnect even if delayed provider/tool callbacks arrive.
-        // The local Hi Bubble standby remains active and explicitly reactivates the panel on wake.
-        overlay.hideAfterDisconnect()
+        // Explicit disconnect hides Nimbus. An unexpected Live interruption returns to
+        // local wake standby with the mascot still visible on screen.
+        if (keepNimbusVisible) overlay.showWakeStandby() else overlay.hideAfterDisconnect()
         if (!message.isNullOrBlank()) {
             android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
         }
