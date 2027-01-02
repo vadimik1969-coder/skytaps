@@ -650,7 +650,11 @@ class ListeningService : Service() {
                     audio.cancel()
                 }
             }
-            finishSession("Listening ended.", reasonCode = "engine_returned")
+            if (provider == Provider.GEMINI) {
+                returnToWakeStandby(reasonCode = "engine_returned", keepNimbusVisible = true)
+            } else {
+                finishSession("Listening ended.", reasonCode = "engine_returned")
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: UserNotice) {
