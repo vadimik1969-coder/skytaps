@@ -191,6 +191,13 @@ internal class FloatingControls(
     /** Caption-free red state used when the local wake phrase is heard without internet. */
     fun offline() = display(null, Mood.OFFLINE) {}
 
+    /** Keep Nimbus visible, without captions or live controls, while local wake standby is armed. */
+    fun showWakeStandby() {
+        hiddenUntilReactivated = false
+        expanded = false
+        display(null, Mood.LISTENING) {}
+    }
+
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
         if (hiddenUntilReactivated && mood != Mood.OFFLINE) return
         if (mood == Mood.OFFLINE) hiddenUntilReactivated = false
