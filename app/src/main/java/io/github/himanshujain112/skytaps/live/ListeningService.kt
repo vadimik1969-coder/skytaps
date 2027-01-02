@@ -666,7 +666,8 @@ class ListeningService : Service() {
             voiceTrace("session error ${e.javaClass.simpleName}; returning to local wake standby")
             returnToWakeStandby(
                 reasonCode = reason,
-                notice = "Live listening stopped. The assistant is waiting for Hi Bubble."
+                notice = "Live listening stopped. The assistant is waiting for Hi Bubble.",
+                keepNimbusVisible = true
             )
         }
     }
