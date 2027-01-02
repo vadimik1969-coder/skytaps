@@ -1,0 +1,15 @@
+{
+  "name": "skytaps-grafana-mcp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.17.2",
+    "zod": "3.25.76"
+  }
+}

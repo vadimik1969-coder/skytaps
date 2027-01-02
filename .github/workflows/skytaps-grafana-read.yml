@@ -1,0 +1,263 @@
+# Diagnostic refresh: collect current SkyTaps Loki and Tempo data.
+name: SkyTaps Grafana read
+on:
+  workflow_dispatch:
+  push:
+    branches: [grafana-read-bridge]
+    paths:
+      - '.github/workflows/skytaps-grafana-read.yml'
+      - 'grafana-mcp-bridge/requests/*.json'
+      - 'grafana-mcp-bridge/server.js'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install MCP client
+        working-directory: grafana-mcp-bridge
+        run: npm install --omit=dev --ignore-scripts
+      - name: Read and validate Grafana data
+        working-directory: grafana-mcp-bridge
+        env:
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+          import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+          import { writeFile } from 'node:fs/promises';
+
+          const failures = [];
+          const save = async (name, value) => writeFile(name, JSON.stringify(value, null, 2));
+          const readText = (result) => {
+            const text = result?.content?.find((item) => item.type === 'text')?.text;
+            if (!text) return null;
+            try { return JSON.parse(text); } catch { return text; }
+          };
+          const call = async (client, name, args, file) => {
+            try {
+              const result = await client.callTool({ name, arguments: args });
+              await save(file, { isError: Boolean(result.isError), data: readText(result), raw: result });
+              if (result.isError) failures.push(name + ' returned an MCP tool error');
+              return result;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              await save(file, { isError: true, error: message });
+              failures.push(name + ': ' + message);
+              return null;
+            }
+          };
+
+          if (!process.env.MCP_ACCESS_TOKEN) throw new Error('Missing GitHub Actions secret MCP_ACCESS_TOKEN');
+          // Record Render health, but do not block MCP diagnostics on a version field.
+          // Older deployed bridge revisions can still provide useful short-window reads.
+          let renderHealth = null;
+          try {
+            const response = await fetch('https://skytaps-grafana-readonly-mcp.onrender.com/healthz', {
+              signal: AbortSignal.timeout(15000),
+              headers: { Accept: 'application/json' }
+            });
+            const bodyText = await response.text();
+            let body;
+            try { body = JSON.parse(bodyText); } catch { body = { raw: bodyText.slice(0, 1000) }; }
+            renderHealth = { http_status: response.status, body };
+          } catch (error) {
+            renderHealth = { error: error instanceof Error ? error.message : String(error) };
+          }
+          await save('render-health.json', renderHealth);
+
+          const transport = new StreamableHTTPClientTransport(
+            new URL('https://skytaps-grafana-readonly-mcp.onrender.com/mcp'),
+            { requestInit: { headers: { Authorization: 'Bearer ' + process.env.MCP_ACCESS_TOKEN } } }
+          );
+          const client = new Client({ name: 'skytaps-actions-reader', version: '1.2.0' });
+
+          try {
+            await client.connect(transport);
+            const listed = await client.listTools();
+            const names = (listed.tools || []).map((tool) => tool.name).sort();
+            await save('bridge-tools.json', names);
+            for (const required of [
+              'check_grafana_permissions', 'inspect_loki_labels',
+              'search_skytaps_logs', 'search_skytaps_traces', 'get_skytaps_trace'
+            ]) {
+              if (!names.includes(required)) failures.push('Missing MCP tool: ' + required);
+            }
+
+            await call(client, 'check_grafana_permissions', {}, 'grafana-permissions.json');
+            await call(client, 'inspect_loki_labels', { since_minutes: 1440 }, 'loki-labels.json');
+            // Use exact 24-hour pagination when the deployed MCP schema supports it.
+            // Otherwise collect a short recent window (15 minutes) for repeated test runs.
+            const logQuery = '{service_name="skytaps"}';
+            const logTool = (listed.tools || []).find((tool) => tool.name === 'search_skytaps_logs');
+            const logProps = logTool?.inputSchema?.properties || {};
+            const supportsBounds = Boolean(logProps.start && logProps.end);
+            let logsData;
+            let lokiWindowCount = 0;
+            let saturatedWindows = [];
+
+            if (supportsBounds) {
+              const endNs = BigInt(Date.now()) * 1_000_000n;
+              const startNs = endNs - 86_400_000_000_000n;
+              const allStreams = new Map();
+              const seenEntries = new Set();
+              const readWindow = async (windowStart, windowEnd, depth = 0) => {
+                if (lokiWindowCount >= 2048) {
+                  failures.push('Loki pagination safety cap reached (2048 requests)');
+                  return;
+                }
+                lokiWindowCount += 1;
+                let payload;
+                try {
+                  const result = await client.callTool({
+                    name: 'search_skytaps_logs',
+                    arguments: { query: logQuery, start: windowStart.toString(), end: windowEnd.toString(), limit: 500 }
+                  });
+                  if (result.isError) throw new Error('MCP tool returned an error');
+                  payload = readText(result);
+                  if (payload?._bridge_query?.start !== windowStart.toString() ||
+                      payload?._bridge_query?.end !== windowEnd.toString()) {
+                    throw new Error('Bounded query was not confirmed by the deployed bridge');
+                  }
+                } catch (error) {
+                  failures.push('Loki window ' + windowStart + '..' + windowEnd + ': ' +
+                    (error instanceof Error ? error.message : String(error)));
+                  return;
+                }
+                const streams = payload?.data?.result || [];
+                const entryCount = streams.reduce((sum, stream) =>
+                  sum + (Array.isArray(stream.values) ? stream.values.length : 0), 0);
+                if (entryCount >= 500) {
+                  const width = windowEnd - windowStart;
+                  if (width <= 1n || depth >= 64) {
+                    saturatedWindows.push({ start_ns: windowStart.toString(), end_ns: windowEnd.toString(), entries: entryCount });
+                    return;
+                  }
+                  const middle = windowStart + width / 2n;
+                  await readWindow(windowStart, middle, depth + 1);
+                  await readWindow(middle + 1n, windowEnd, depth + 1);
+                  return;
+                }
+                for (const stream of streams) {
+                  const labels = JSON.stringify(stream.stream || {});
+                  if (!allStreams.has(labels)) allStreams.set(labels, { stream: stream.stream || {}, values: [] });
+                  const target = allStreams.get(labels);
+                  for (const value of (stream.values || [])) {
+                    const key = labels + '\\n' + JSON.stringify(value);
+                    if (!seenEntries.has(key)) { seenEntries.add(key); target.values.push(value); }
+                  }
+                }
+              };
+              await readWindow(startNs, endNs);
+              const mergedStreams = [...allStreams.values()];
+              for (const stream of mergedStreams) {
+                stream.values.sort((a, b) => {
+                  const left = BigInt(a[0]), right = BigInt(b[0]);
+                  return left < right ? -1 : left > right ? 1 : 0;
+                });
+              }
+              logsData = {
+                status: 'success',
+                data: { resultType: 'streams', result: mergedStreams },
+                pagination: {
+                  mode: 'bounded_24h', window_minutes: 1440, request_limit: 500,
+                  windows_queried: lokiWindowCount, total_entries: seenEntries.size,
+                  saturated_windows: saturatedWindows,
+                  complete: saturatedWindows.length === 0 && failures.length === 0
+                }
+              };
+            } else {
+              lokiWindowCount = 1;
+              const result = await call(client, 'search_skytaps_logs',
+                { query: logQuery, since_minutes: 15, limit: 500 }, 'skytaps-logs-raw.json');
+              const payload = result ? readText(result) : null;
+              const streams = payload?.data?.result || [];
+              const entryCount = streams.reduce((sum, stream) =>
+                sum + (Array.isArray(stream.values) ? stream.values.length : 0), 0);
+              saturatedWindows = entryCount >= 500 ? [{ window_minutes: 15, entries: entryCount }] : [];
+              logsData = {
+                ...(payload && typeof payload === 'object' ? payload : { data: { result: streams } }),
+                pagination: {
+                  mode: 'legacy_short_15m', window_minutes: 15, request_limit: 500,
+                  windows_queried: 1, total_entries: entryCount,
+                  saturated_windows: saturatedWindows,
+                  complete: Boolean(result && !result.isError && entryCount < 500)
+                }
+              };
+            }
+            await save('skytaps-logs.json', logsData);
+            const logs = {
+              isError: failures.length > 0,
+              content: [{ type: 'text', text: JSON.stringify(logsData) }]
+            };
+
+            const traces = await call(
+              client, 'search_skytaps_traces',
+              { since_minutes: 1440, limit: 50, tags: '{resource.service.name="skytaps"}' },
+              'skytaps-trace-search.json'
+            );
+
+            const logData = logs ? readText(logs) : null;
+            const streams = logData?.data?.result || [];
+            const versions = [...new Set(streams.map((item) => item.stream?.service_version).filter(Boolean))];
+            const traceData = traces ? readText(traces) : null;
+            const foundTraces = Array.isArray(traceData?.traces) ? traceData.traces :
+              Array.isArray(traceData?.data?.traces) ? traceData.data.traces : [];
+            for (const trace of foundTraces.slice(0, 8)) {
+              if (!/^[a-fA-F0-9]{32}$/.test(trace.traceID || "")) continue;
+              await call(client, "get_skytaps_trace", { trace_id: trace.traceID }, `trace-${trace.traceID}.json`);
+            }
+            const tempoOk = Boolean(traces && !traces.isError);
+            await save('diagnostic-summary.json', {
+              checked_at: new Date().toISOString(),
+              mcp_connected: true,
+              tool_count: names.length,
+              loki_query_completed: Boolean(logs && !logs.isError),
+              loki_stream_count: streams.length,
+              loki_entry_count: logsData.pagination.total_entries,
+              loki_windows_queried: logsData.pagination.windows_queried,
+              loki_saturated_windows: logsData.pagination.saturated_windows,
+              loki_complete: logsData.pagination.complete,
+              service_versions: versions,
+              tempo_search_completed: tempoOk,
+              tempo_search_result_count: Array.isArray(traceData?.traces) ? traceData.traces.length :
+                Array.isArray(traceData?.data?.traces) ? traceData.data.traces.length : null,
+              failures
+            });
+
+            if (failures.length) {
+              console.error('Grafana MCP/Loki validation failed:', JSON.stringify(failures));
+              process.exitCode = 1;
+            } else {
+              console.log('MCP connected; required tools present; Loki query completed. Tempo status is reported separately.');
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            await save('diagnostic-summary.json', { mcp_connected: false, failures: [message] });
+            throw error;
+          } finally {
+            await client.close();
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skytaps-grafana-logs
+          path: |
+            grafana-mcp-bridge/bridge-tools.json
+            grafana-mcp-bridge/render-health.json
+            grafana-mcp-bridge/grafana-permissions.json
+            grafana-mcp-bridge/loki-labels.json
+            grafana-mcp-bridge/skytaps-logs.json
+            grafana-mcp-bridge/skytaps-trace-search.json
+            grafana-mcp-bridge/trace-*.json
+            grafana-mcp-bridge/diagnostic-summary.json
+          retention-days: 1
+
+# Refresh diagnostics after latest on-device reproduction.
+# Refresh diagnostics for the current SkyTaps investigation (2027-01-02).
