@@ -90,10 +90,10 @@ internal class GeminiLive(
                             if (bytes.isEmpty()) return@collect
                             if (bytes.size > 32_000 || bytes.size % 2 != 0) throw UserNotice("Invalid microphone audio.")
                             val data = Base64.getEncoder().encodeToString(bytes)
-                            if (duplex) socket.write("""{"event_type":"input.audio.append","data":"$data"}""")
-                            else socket.write("""{"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":"$data"}}}""")
+                            if (duplex) socket.writeStreaming("""{"event_type":"input.audio.append","data":"$data"}""")
+                            else socket.writeStreaming("""{"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":"$data"}}}""")
                         }
-                        if (!duplex) active.get()?.write("""{"realtimeInput":{"audioStreamEnd":true}}""")
+                        if (!duplex) active.get()?.writeStreaming("""{"realtimeInput":{"audioStreamEnd":true}}""")
                     }
                     launch(Dispatchers.IO) {
                         var lastFrame: Long? = null
@@ -104,9 +104,9 @@ internal class GeminiLive(
                             if (lastFrame?.let { now - it < 1_000_000_000L } == true) return@collect
                             if (jpeg.isBlank() || jpeg.length > MAX_FRAME || socket.queueSize() > 64 * 1024) return@collect
                             val image = JSONObject().put("mimeType", "image/jpeg").put("data", jpeg)
-                            if (duplex) socket.write(JSONObject().put("event_type", "input.video.append")
+                            if (duplex) socket.writeStreaming(JSONObject().put("event_type", "input.video.append")
                                 .put("mime_type", "image/jpeg").put("data", jpeg).toString())
-                            else socket.write(JSONObject().put("realtimeInput", JSONObject().put("video", image)).toString())
+                            else socket.writeStreaming(JSONObject().put("realtimeInput", JSONObject().put("video", image)).toString())
                             lastFrame = now
                         }
                     }
@@ -513,6 +513,16 @@ internal class GeminiLive(
         private fun String.toJSONObjectOrNull(): JSONObject? = if (startsWith('{')) {
             runCatching { JSONObject(this) }.getOrNull()
         } else null
+
+        // A failed producer send must not cancel the entire Live coroutine scope.
+        // Let the socket listener report the transport failure to the reconnect loop.
+        private fun WebSocket.writeStreaming(frame: String) {
+            try {
+                write(frame)
+            } catch (_: UserNotice) {
+                cancel()
+            }
+        }
 
         private fun WebSocket.write(frame: String) {
             if (queueSize() + frame.length > 1024 * 1024 || !send(frame))
