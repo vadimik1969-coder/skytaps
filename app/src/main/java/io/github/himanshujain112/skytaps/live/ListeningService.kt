@@ -631,7 +631,11 @@ class ListeningService : Service() {
         try {
             if (provider == Provider.COMPAT) {
                 phoneVoice(app, phone)
+                if (provider == Provider.GEMINI) {
+                returnToWakeStandby(reasonCode = "engine_returned", keepNimbusVisible = true)
+            } else {
                 finishSession("Listening ended.", reasonCode = "engine_returned")
+            }
                 return
             }
             // Keep a short, memory-only lead-in while the model loads or the socket connects.
