@@ -658,7 +658,8 @@ class ListeningService : Service() {
         } catch (_: LinkageError) {
             returnToWakeStandby(
                 reasonCode = "offline_speech_unsupported",
-                notice = "Offline speech isn't supported on this device."
+                notice = "Offline speech isn't supported on this device.",
+                keepNimbusVisible = true
             )
         } catch (e: Exception) {
             val reason = "live_exception"
