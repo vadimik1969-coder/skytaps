@@ -543,7 +543,7 @@ class PhoneService : AccessibilityService() {
         liveEnded(null)
     }
 
-    fun liveEnded(message: String?) {
+    fun liveEnded(message: String?, keepNimbusVisible: Boolean = false) {
         // Keep the conversation context; it expires on its own after a quiet period.
         chatApproval.clear()
         voiceApproval = null
