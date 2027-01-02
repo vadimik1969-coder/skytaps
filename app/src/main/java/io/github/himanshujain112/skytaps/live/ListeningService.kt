@@ -631,11 +631,7 @@ class ListeningService : Service() {
         try {
             if (provider == Provider.COMPAT) {
                 phoneVoice(app, phone)
-                if (provider == Provider.GEMINI) {
-                returnToWakeStandby(reasonCode = "engine_returned", keepNimbusVisible = true)
-            } else {
                 finishSession("Listening ended.", reasonCode = "engine_returned")
-            }
                 return
             }
             // Keep a short, memory-only lead-in while the model loads or the socket connects.
@@ -1070,7 +1066,7 @@ class ListeningService : Service() {
         }
     }.flowOn(Dispatchers.IO).buffer(0)
 
-    /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
+    /** Return the authorized foreground service to local hotword standby after a Live session ends. */
     private fun returnToWakeStandby(
         reasonCode: String = "goodbye_return_to_wake",
         notice: String? = null,
