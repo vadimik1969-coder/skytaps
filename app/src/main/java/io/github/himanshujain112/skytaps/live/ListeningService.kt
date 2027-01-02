@@ -1063,7 +1063,8 @@ class ListeningService : Service() {
     /** End Gemini and remove Nimbus, but keep the authorized foreground service in local hotword standby. */
     private fun returnToWakeStandby(
         reasonCode: String = "goodbye_return_to_wake",
-        notice: String? = null
+        notice: String? = null,
+        keepNimbusVisible: Boolean = false
     ) {
         if (running !== this) return
         voiceTrace("Live session ended; returning to Hi Bubble standby reason=$reasonCode")
