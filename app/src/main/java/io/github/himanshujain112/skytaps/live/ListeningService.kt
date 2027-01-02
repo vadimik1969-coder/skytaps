@@ -1081,7 +1081,7 @@ class ListeningService : Service() {
         buffered = ""
         phoneSpeechActive = false
         paused.value = false
-        PhoneService.current.value?.liveEnded(notice)
+        PhoneService.current.value?.liveEnded(notice, keepNimbusVisible)
         DiagnosticRecorder.endSession()
         cameraJob?.cancel()
         cameraJob = null
