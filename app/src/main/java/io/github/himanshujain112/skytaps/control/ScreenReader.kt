@@ -3,13 +3,15 @@ package io.github.himanshujain112.skytaps.control
 import android.app.KeyguardManager
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import io.github.himanshujain112.skytaps.chat.UserNotice
 
 internal class LiveScreen(val view: Screen, val controls: List<AccessibilityNodeInfo>, val allowImage: Boolean)
 
 private val restricted = setOf(
-    // Permission and install dialogs are readable so they can be answered by voice (see ActionPolicy).
-    "com.android.systemui", "com.android.settings",
+    // Keep overlays and billing surfaces protected, but allow reading Android Settings.
+    // Settings screens are needed for guided setup, permissions, Wi-Fi, Bluetooth and device help.
+    "com.android.systemui",
     "com.android.vending.billing", "com.android.systemui.accessibility"
 )
 
@@ -25,31 +27,53 @@ internal fun PhoneService.readScreen(): LiveScreen {
     var allowImage = true
     // Visit the complete exposed window before releasing any labels to the planner.
     // Fail closed on password fields, deep recursion or unusually large trees.
-    fun visit(node: AccessibilityNodeInfo, depth: Int): String {
+    fun visit(node: AccessibilityNodeInfo, depth: Int, inheritedRow: Int? = null): String {
         if (++count > 1200 || depth > 48) throw UserNotice("This screen is too complex. Try a simpler view.")
         if (node.isPassword) throw UserNotice("Private field detected. Continue by hand.")
         // Screen images stay on for ordinary text fields so Gemini consistently sees the screen.
         // Password fields stop reading entirely above.
+        val row = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: inheritedRow
         val active = node.isVisibleToUser && node.isEnabled
-        val tap = active && node.isClickable
+        val tap = active && node.supportsClickAction()
         val edit = active && node.isEditable
         val scroll = active && node.isScrollable
         val hold = active && node.isLongClickable
         val custom = if (active) customActions(node) else emptyList()
         var label = if (node.isVisibleToUser) {
-            (node.contentDescription ?: node.hintText ?: if (!node.isEditable) node.text else null)
-                ?.toString()?.trim()?.take(100).orEmpty()
+            listOf(node.contentDescription, node.hintText, if (!node.isEditable) node.text else null)
+                .firstNotNullOfOrNull { value ->
+                    value?.toString()?.trim()?.take(100)?.takeIf { it.isNotBlank() }
+                }.orEmpty()
         } else ""
         if (node.isEditable && label.isBlank()) label = "Text field"
         val ownLabel = label.isNotBlank()
+        val childLabels = mutableListOf<String>()
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val childLabel = visit(child, depth + 1)
-            if (label.isBlank() && !scroll) label = childLabel
+            val childLabel = visit(child, depth + 1, row)
+            if (childLabel.isNotBlank() && childLabel !in childLabels) childLabels.add(childLabel)
         }
-        if (node.isVisibleToUser && (tap || edit || scroll || hold || ownLabel || custom.isNotEmpty())) {
+        if (label.isBlank() && !scroll) label = childLabels.take(3).joinToString(" ").take(100)
+        val className = node.className?.toString().orEmpty()
+        val roleDescription = node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")
+            ?.toString()?.trim()?.take(40).orEmpty()
+        val role = roleDescription.ifBlank {
+            when {
+                className.endsWith("CheckBox", true) -> "checkbox"
+                className.endsWith("RadioButton", true) -> "radio button"
+                className.endsWith("Switch", true) -> "switch"
+                className.endsWith("Spinner", true) -> "dropdown"
+                className.endsWith("ImageButton", true) || className.endsWith("Button", true) -> "button"
+                node.isCheckable -> "checkable control"
+                edit -> "text field"
+                scroll -> "scroll region"
+                tap -> "interactive control"
+                else -> ""
+            }
+        }
+        if (node.isVisibleToUser && (tap || edit || scroll || hold || ownLabel || role.isNotBlank() || custom.isNotEmpty())) {
             // Keep room for the parent scroll region and the app toolbar even on a long web page.
-            if (items.size >= 120 || items.size >= 90 && !scroll && !edit && !tap) return label
+            if (items.size >= 120 || items.size >= 90 && !scroll && !edit && !tap && role.isBlank()) return label
             val rect = Rect().also(node::getBoundsInScreen)
             @Suppress("DEPRECATION") // isChecked works on every supported version.
             val state = when {
@@ -72,8 +96,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
                     else -> null
                 }
             }.sorted().joinToString(" ") else ""
-            val row = if (tap) node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } else null
-            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row, custom))
+            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row, custom, role, node.isEnabled))
             controls.add(node)
         }
         return label
@@ -94,3 +117,16 @@ internal fun performCustomAction(node: AccessibilityNodeInfo, label: String): Bo
     val action = node.actionList.firstOrNull { it.label?.toString()?.trim()?.take(40) == label } ?: return false
     return node.performAction(action.id)
 }
+
+
+/** True only when Android exposes a separate on-screen input-method window. */
+internal fun hasInputMethodWindow(windowTypes: Iterable<Int>): Boolean =
+    windowTypes.any { it == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
+internal fun PhoneService.isInputMethodVisible(): Boolean =
+    hasInputMethodWindow(windows.map { it.type })
+
+
+/** Some Android views expose ACTION_CLICK even when isClickable is false. */
+internal fun AccessibilityNodeInfo.supportsClickAction(): Boolean =
+    isClickable || actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }

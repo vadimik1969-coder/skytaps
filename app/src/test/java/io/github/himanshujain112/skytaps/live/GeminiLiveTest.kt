@@ -24,6 +24,47 @@ class GeminiLiveTest {
     private val socket = Socket()
     private val events = Events()
 
+    @Test fun sendsOneSpokenWelcomeAfterNativeGeminiSetupCompletes() = runBlocking {
+        var sentCount = 0
+        val greetingLive = GeminiLive("test-key", config = LiveConfig(
+            initialGreeting = true,
+            onInitialGreetingSent = { sentCount++ }
+        ))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            greetingLive.stream(socket, emptyFlow(), emptyFlow(), events)
+        }
+        assertTrue(socket.sent.receive().has("setup"))
+        assertFalse(events.ready.isCompleted)
+        socket.receive("""{"setupComplete":{}}""")
+        events.ready.await()
+        val turn = socket.sent.receive().getJSONObject("clientContent")
+        assertTrue(turn.getJSONArray("turns").getJSONObject(0).getJSONArray("parts")
+            .getJSONObject(0).getString("text").contains("Да, я здесь. Чем могу помочь?"))
+        assertTrue(turn.getBoolean("turnComplete"))
+        assertEquals(1, sentCount)
+        job.cancelAndJoin()
+    }
+
+    @Test fun memoryToolCanRetrieveNewlySavedTrainingWorkflows() {
+        val schema = MemoryTool.schema()
+        val actions = schema.getJSONObject("properties").getJSONObject("action").getJSONArray("enum")
+        assertTrue((0 until actions.length()).any { actions.getString(it) == "workflows" })
+        assertTrue(MemoryTool.instructions.contains("current live session"))
+        assertTrue(MemoryTool.instructions.contains("action \"workflows\""))
+    }
+
+    @Test fun phoneToolRequiresRevisionOnEveryCall() {
+        val schema = PhoneTool.schema()
+        val required = schema.getJSONArray("required")
+        assertTrue((0 until required.length()).any { required.getString(it) == "revision" })
+        assertTrue(PhoneTool.instructions.contains("Include the revision field in EVERY phone tool call"))
+        assertTrue(PhoneTool.instructions.contains("send revision:0"))
+        assertTrue(PhoneTool.instructions.contains("select that row directly"))
+        assertTrue(PhoneTool.instructions.contains("Мои заметки"))
+        assertTrue(PhoneTool.instructions.contains("Do NOT open a separate"))
+        assertTrue(PhoneTool.instructions.contains("unread count/badge"))
+    }
+
     @Test fun negotiatesSpeechAndPhoneBeforeOpeningMicrophoneAndScreen() = runBlocking {
         val pcm = flow {
             assertTrue(events.ready.isCompleted)
@@ -45,19 +86,24 @@ class GeminiLiveTest {
             assertEquals("models/gemini-live-1", setup.getString("model"))
             assertEquals("AUDIO", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
             assertTrue(setup.has("inputAudioTranscription") && setup.has("outputAudioTranscription"))
-            assertEquals(PhoneTool.instructions, setup.getJSONObject("systemInstruction")
-                .getJSONArray("parts").getJSONObject(0).getString("text"))
+            val liveInstructions = setup.getJSONObject("systemInstruction")
+                .getJSONArray("parts").getJSONObject(0).getString("text")
+            assertTrue(liveInstructions.startsWith(PhoneTool.instructions))
+            assertTrue(liveInstructions.contains("ru-RU") && liveInstructions.contains("reply in Russian"))
             val tool = setup.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").getJSONObject(0)
             assertEquals("phone", tool.getString("name"))
             assertTrue(tool.getJSONObject("parametersJsonSchema").has("properties"))
             assertEquals("BLOCKING", tool.getString("behavior"))
-            // No language is forced: Gemini follows the language the user speaks.
-            assertFalse(setup.getJSONObject("generationConfig").has("speechConfig"))
+            // Preserve build #290's Russian speech-generation hint as well as
+            // the current explicit Russian input-transcription language.
+            assertEquals("ru-RU", setup.getJSONObject("generationConfig")
+                .getJSONObject("speechConfig").getString("languageCode"))
             assertTrue(setup.getJSONObject("contextWindowCompression").has("slidingWindow"))
             assertFalse(setup.getJSONObject("sessionResumption").has("handle"))
-            assertEquals(0, setup.getJSONObject("inputAudioTranscription").length())
+            assertEquals("ru-RU", setup.getJSONObject("inputAudioTranscription")
+                .getJSONArray("languageCodes").getString(0))
             assertFalse(PhoneTool.instructions.contains("Always speak English"))
-            assertTrue(PhoneTool.instructions.contains("language the user is speaking"))
+            assertTrue(liveInstructions.contains("understand spoken commands as Russian"))
             assertFalse(events.ready.isCompleted)
             socket.receive("""{"setupComplete":{}}""")
             val inputs = List(3) { socket.sent.receive().getJSONObject("realtimeInput") }
@@ -82,6 +128,7 @@ class GeminiLiveTest {
         assertEquals("op" to false, events.heard.receive())
         assertEquals("open" to false, events.heard.receive())
         assertEquals("open maps" to false, events.heard.receive())
+        delay(700)
         assertEquals("open maps" to true, events.heard.receive())
         socket.listener.onMessage(socket, """{"serverContent":{"outputTranscription":{"text":"Here"},
             "modelTurn":{"parts":[{"thought":true,"text":"hidden"},
@@ -114,6 +161,60 @@ class GeminiLiveTest {
         assertEquals(complete to false, events.heard.receive())
         socket.receive("""{"voiceActivity":{"type":"ACTIVITY_END"}}""")
         assertEquals(complete to true, events.heard.receive())
+    }
+
+    @Test fun terminalPhoneFailureCancelsQueuedSiblingActions() = session {
+        events.action = { args ->
+            if (args.getString("action") == "fail") {
+                """{"stopped":true,"error":"Task stopped."}"""
+            } else {
+                args.getString("action")
+            }
+        }
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"failed","name":"phone","args":{"action":"fail"}},
+            {"id":"queued-1","name":"phone","args":{"action":"must-not-run-1"}},
+            {"id":"queued-2","name":"phone","args":{"action":"must-not-run-2"}}
+        ]}}""")
+        assertEquals("fail", events.actions.receive())
+        val result = socket.result()
+        assertEquals("failed", result.getString("id"))
+        assertTrue(result.getJSONObject("response").getJSONObject("result").getBoolean("stopped"))
+        delay(100)
+        assertTrue("queued sibling actions must be cancelled after a terminal phone failure",
+            events.actions.tryReceive().isFailure)
+    }
+
+    @Test fun newUserSpeechCancelsQueuedPhoneActionsFromThePreviousTurn() = session {
+        val cancelled = CompletableDeferred<Unit>()
+        events.action = { args ->
+            when (args.getString("action")) {
+                "slow" -> try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+                else -> args.getString("action")
+            }
+        }
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"old-running","name":"phone","args":{"action":"slow"}},
+            {"id":"old-queued","name":"phone","args":{"action":"stale"}}]}}""")
+        assertEquals("slow", events.actions.receive())
+
+        // The user starts a new utterance while the previous tool batch is still running.
+        socket.receive("""{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        withTimeout(1_000) { events.speechStartSignal.await() }
+        assertEquals(1, events.speechStartCount)
+        cancelled.await()
+        assertTrue("queued action from the old turn must not run", events.actions.tryReceive().isFailure)
+
+        socket.content("""{"inputTranscription":{"text":"open settings","finished":true}}""")
+        assertEquals("open settings" to true, events.heard.receive())
+        socket.receive("""{"toolCall":{"functionCalls":[
+            {"id":"new-turn","name":"phone","args":{"action":"observe"}}]}}""")
+        assertEquals("observe", events.actions.receive())
+        assertEquals("observe", socket.result().getJSONObject("response").getString("result"))
     }
 
     @Test fun interruptionClearsPriorWordsAndReturnsStructuredEvidence() = session {
@@ -204,10 +305,12 @@ class GeminiLiveTest {
     @Test fun handlesRotationWithOneMicrophoneAndNoReplayedAction() = runBlocking {
         withTimeout(4_000) {
             var opens = 0
-            val job = start(flow { opens++; awaitCancellation() }, emptyFlow())
+            val microphoneOpened = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val job = start(flow { opens++; microphoneOpened.complete(Unit); awaitCancellation() }, emptyFlow())
             socket.sent.receive()
             socket.receive("""{"setupComplete":{}}""")
             events.ready.await()
+            microphoneOpened.await()
             val first = """{"toolCall":{"functionCalls":[{"id":"1","name":"phone","args":{"action":"tap"}}]}}"""
             socket.receive(first)
             assertEquals("tap", events.actions.receive())
@@ -222,6 +325,50 @@ class GeminiLiveTest {
             socket.receive("""{"toolCall":{"functionCalls":[{"id":"2","name":"phone","args":{"action":"observe"}}]}}""")
             assertEquals("observe", events.actions.receive())
             assertEquals(1, opens)
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
+    @Test fun transientTransportFailureReconnectsWithoutResumptionHandle() = runBlocking {
+        withTimeout(4_000) {
+            val job = start(flow { awaitCancellation() }, emptyFlow())
+            socket.sent.receive()
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+
+            socket.listener.onFailure(socket, IOException("temporary network loss"), null)
+
+            assertTrue("a transient close without a resume handle should open a fresh Live session",
+                socket.sent.receive().has("setup"))
+            assertTrue(job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            socket.receive("""{"toolCall":{"functionCalls":[
+                {"id":"after-reconnect","name":"phone","args":{"action":"observe"}}]}}""")
+            assertEquals("observe", events.actions.receive())
+            assertEquals("after-reconnect", socket.result().getString("id"))
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
+    @Test fun normalWebSocketCloseReconnectsWithoutEndingAssistantSession() = runBlocking {
+        withTimeout(4_000) {
+            val job = start(flow { awaitCancellation() }, emptyFlow())
+            socket.sent.receive()
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+
+            // A normal close from the provider must not tear down Nimbus and the app session.
+            socket.listener.onClosing(socket, 1000, "normal close")
+
+            assertTrue("normal close should start a fresh Live session", socket.sent.receive().has("setup"))
+            assertTrue("assistant session must remain active during reconnect", job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            socket.receive("""{"toolCall":{"functionCalls":[
+                {"id":"after-normal-close","name":"phone","args":{"action":"observe"}}]}}""")
+            assertEquals("observe", events.actions.receive())
+            assertEquals("after-normal-close", socket.result().getString("id"))
             job.cancelAndJoin()
         }
         Unit
@@ -294,15 +441,20 @@ class GeminiLiveTest {
         }
     }
 
-    @Test fun rejectsBackloggedAudio() {
-        socket.pending = 1024 * 1024L
-        assertThrows(UserNotice::class.java) {
-            runBlocking {
-                launch { socket.receive("""{"setupComplete":{}}""") }
-                withTimeout(5_000) { live.stream(socket, flowOf(ByteArray(3200)), emptyFlow(), events) }
-            }
+    @Test fun backloggedStreamingSendReturnsToReconnectLoop() = runBlocking {
+        withTimeout(5_000) {
+            socket.pending = 1024 * 1024L
+            socket.reportCancelAsFailure = true
+            val job = start(flow { emit(ByteArray(3200)); awaitCancellation() }, emptyFlow())
+            assertTrue(socket.sent.receive().has("setup"))
+            socket.receive("""{"setupComplete":{}}""")
+            assertTrue("backpressure must reconnect instead of ending the assistant",
+                socket.sent.receive().has("setup"))
+            assertTrue(job.isActive)
+            socket.receive("""{"setupComplete":{}}""")
+            job.cancelAndJoin()
         }
-        assertTrue(socket.cancelled)
+        Unit
     }
 
     private fun session(test: suspend () -> Unit) = runBlocking {
@@ -323,6 +475,8 @@ class GeminiLiveTest {
         private val caller = Thread.currentThread()
         val ready = CompletableDeferred<Unit>()
         val interrupt = CompletableDeferred<Unit>()
+        var speechStartCount = 0
+        val speechStartSignal = CompletableDeferred<Unit>()
         val heard = Channel<Pair<String, Boolean>>(16)
         val replies = Channel<String>(16)
         val audio = Channel<ByteArray>(16)
@@ -331,6 +485,11 @@ class GeminiLiveTest {
 
         private fun checkThread() = assertSame(caller, Thread.currentThread())
         override fun ready() { checkThread(); assertTrue(ready.complete(Unit)) }
+        override fun speechStarted() {
+            checkThread()
+            speechStartCount++
+            speechStartSignal.complete(Unit)
+        }
         override fun interrupt() { checkThread(); interrupt.complete(Unit) }
         override fun heard(text: String, final: Boolean) { checkThread(); heard.trySend(text to final) }
         override fun reply(text: String) { checkThread(); replies.trySend(text) }
@@ -348,6 +507,7 @@ class GeminiLiveTest {
         val sent = Channel<JSONObject>(16)
         var cancelled = false
         var pending = 0L
+        var reportCancelAsFailure = false
 
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
             handshake = request
@@ -366,6 +526,13 @@ class GeminiLiveTest {
         override fun send(text: String) = sent.trySend(JSONObject(text)).isSuccess
         override fun send(bytes: ByteString) = error("Unexpected binary frame")
         override fun close(code: Int, reason: String?) = true
-        override fun cancel() { cancelled = true }
+        override fun cancel() {
+            cancelled = true
+            if (reportCancelAsFailure) {
+                reportCancelAsFailure = false
+                pending = 0L
+                listener.onFailure(this, IOException("cancelled transport"), null)
+            }
+        }
     }
 }

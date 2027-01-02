@@ -63,7 +63,7 @@ internal class PhotoSession(private val service: PhoneService) {
             val checkCapture = { checkActive(guard) }
             checkCapture()
             if (useCurrentCamera && service.pressActiveCameraShutter(checkCapture))
-                return@withContext "Camera shutter pressed."
+                return@withContext "Camera shutter dispatched; photo saving is not verified."
             val file = File(service.cacheDir, "capture/Skytaps_${UUID.randomUUID()}.jpg")
             file.parentFile?.mkdirs()
             check(file.createNewFile())

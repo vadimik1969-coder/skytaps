@@ -35,7 +35,7 @@ internal fun SkydiveSettings(connection: Connection) {
     var options by remember { mutableStateOf(false) }
     val signingIn by SkydiveState.signingInChanges.collectAsStateWithLifecycle()
     val email = connection.account
-    Body("Unofficial integration using a private ChatGPT service. Access may change. Sessions share your screen and microphone with ChatGPT.")
+    Body("Неофициальная интеграция через закрытый сервис ChatGPT. Доступность может измениться. Во время сеанса экран и звук с микрофона передаются ChatGPT.")
     Spacer(Modifier.height(10.dp))
     when {
         connection.checking -> Text(stringResource(R.string.skydive_checking), color = Subtle)

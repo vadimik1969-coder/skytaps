@@ -1,5 +1,7 @@
 package io.github.himanshujain112.skytaps.control
 
+import io.github.himanshujain112.skytaps.Mode
+
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -23,6 +25,28 @@ class PhoneTurnTest {
     }
     private fun action(id: Int) = JSONObject().put("revision", id).put("action", "tap").put("target", 0)
 
+    @Test fun missingObservationIsRecoveredByReturningFreshControlsBeforeAnyAction() {
+        turn.begin()
+        val first = revision()
+        turn.consume(action(first), screen)
+        val next = action(first)
+        assertTrue(turn.requiresObservation(next, screen))
+        assertEquals("missing_snapshot", turn.refreshReason(next, screen))
+        val refreshed = JSONObject(turn.refresh(screen, turn.epoch))
+        assertTrue(refreshed.getInt("revision") > first)
+        assertEquals(Kind.TAP, turn.consume(action(refreshed.getInt("revision")), screen).kind)
+    }
+
+    @Test fun observationsExposeControlRoleAndEnabledState() {
+        val described = Screen("test.app", 1, listOf(
+            Item("Save", false, false, false, "0 0 10 10", "save", role = "button"),
+            Item("Unavailable", false, false, false, "0 10 10 20", "disabled", enabled = false)
+        )).observation().getJSONArray("controls")
+        assertEquals("button", described.getJSONObject(0).getString("role"))
+        assertTrue(described.getJSONObject(0).getBoolean("enabled"))
+        assertFalse(described.getJSONObject(1).getBoolean("enabled"))
+    }
+
     @Test fun aModelCannotStartItsOwnTask() {
         assertThrows(UserNotice::class.java) { revision() }
         turn.begin()
@@ -37,6 +61,33 @@ class PhoneTurnTest {
         val second = revision()
         assertThrows(UserNotice::class.java) { turn.consume(action(second), screen.copy(window = 2)) }
         assertThrows(UserNotice::class.java) { turn.consume(action(second), screen) }
+    }
+
+    @Test fun screenshotCoordinatesRequireAndConsumeTheLatestObservation() {
+        turn.begin()
+        val first = revision()
+        val point = JSONObject().put("action", "tap_point").put("revision", first).put("x", 500).put("y", 500)
+        turn.consumePoint(point, screen, turn.epoch)
+        assertThrows(UserNotice::class.java) { turn.consumePoint(point, screen, turn.epoch) }
+
+        val second = revision()
+        val nextPoint = JSONObject(point.toString()).put("revision", second)
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(nextPoint, screen.copy(window = 2), turn.epoch)
+        }
+        assertThrows(UserNotice::class.java) { turn.consumePoint(nextPoint, screen, turn.epoch) }
+    }
+
+    @Test fun screenshotCoordinateActionsCountTowardTheSameStepBudget() {
+        turn.begin()
+        repeat(PhoneService.STEP_BUDGET) {
+            val id = revision()
+            turn.consumePoint(JSONObject().put("revision", id), screen, turn.epoch)
+        }
+        val last = revision()
+        assertThrows(UserNotice::class.java) {
+            turn.consumePoint(JSONObject().put("revision", last), screen, turn.epoch)
+        }
     }
 
     @Test fun interruptionInvalidatesEvenAnIdenticalScreen() {
@@ -73,6 +124,14 @@ class PhoneTurnTest {
         assertEquals(Kind.TAP, turn.consume(numeric, updated).kind)
     }
 
+    @Test fun geminiLiveIsTheOnlyPhoneActionExecutorInGeminiModes() {
+        assertFalse(shouldRunTranscriptExecutor(Mode.GEMINI_LIVE))
+        assertFalse(shouldRunTranscriptExecutor(Mode.DUPLEX))
+        assertTrue(shouldRunTranscriptExecutor(Mode.LOCAL))
+        assertTrue(shouldRunTranscriptExecutor(Mode.SKYDIVE))
+        assertTrue(shouldRunTranscriptExecutor(Mode.COMPAT))
+    }
+
     @Test fun directResultAnswersDuplicatesOnlyForTheSameRecentUtterance() {
         turn.begin()
         val result = """{"completed":true}"""
@@ -96,6 +155,26 @@ class PhoneTurnTest {
         assertEquals("verified", turn.finishedResult("notifications"))
         turn.newSpeech()
         assertNull(turn.finishedResult("notifications"))
+    }
+
+    @Test fun imeDetectionOnlyMatchesInputMethodWindow() {
+        assertTrue(hasInputMethodWindow(listOf(
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION,
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+        )))
+        assertFalse(hasInputMethodWindow(listOf(
+            android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+        )))
+        assertFalse(hasInputMethodWindow(emptyList()))
+    }
+
+    @Test fun unchangedScrollIsARecognizedBoundaryNotAnActionFailure() {
+        val feed = screen.copy(items = screen.items + Item("Feed", false, false, true, "0 10 100 400", "feed"))
+        assertTrue(isUnchangedScroll(Step(Kind.DOWN, 1), feed, feed))
+        assertTrue(isUnchangedScroll(Step(Kind.UP, 1), feed, feed))
+        assertFalse(isUnchangedScroll(Step(Kind.TAP, 0), feed, feed))
+        val moved = feed.copy(items = feed.items.map { it.copy(bounds = "0 0 100 300") })
+        assertFalse(isUnchangedScroll(Step(Kind.DOWN, 1), feed, moved))
     }
 
     @Test fun initialScrollUsesLocalGeometryInsteadOfStaleModelIds() {
@@ -145,4 +224,156 @@ class PhoneTurnTest {
         repeat(3) { turn.refresh(screen, turn.epoch) }
         assertThrows(UserNotice::class.java) { turn.refresh(screen, turn.epoch) }
     }
+    @Test fun finalActionsAreAtMostOnceAcrossAppsAndProviderInterruptions() {
+        val firstApp = Screen("example.notes", 92, listOf(
+            Item("Save note", true, false, false, "80 100 300 150", "saveButton", role = "button")
+        ))
+        val secondApp = Screen("example.mail", 93, listOf(
+            Item("Send", true, false, false, "80 100 300 150", "sendButton", role = "button")
+        ))
+        turn.begin()
+        assertTrue(turn.isCommitAction(firstApp, Step(Kind.TAP, 0)))
+        assertTrue(turn.allowAction(firstApp, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(firstApp, Step(Kind.TYPE, 0, "another note")))
+        assertTrue(turn.allowAction(firstApp, Step(Kind.DOWN, 0)))
+        turn.end()
+        turn.begin()
+        assertFalse(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
+        turn.newSpeech()
+        assertFalse(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
+        turn.resetActionGuard()
+        assertTrue(turn.allowAction(secondApp, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun explicitDeleteMayConfirmOneFreshAppDialogWithoutAskingTheUserAgain() {
+        val menu = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
+        ))
+        val dialog = Screen("example.notes", 1, listOf(
+            Item("Удалить заметку?", false, false, false, "0 0 200 30", "dialog_title"),
+            Item("Отмена", true, false, false, "0 40 90 80", "cancel"),
+            Item("Удалить", true, false, false, "100 40 200 80", "delete_confirm")
+        ))
+        turn.begin()
+        assertTrue(turn.allowAction(menu, Step(Kind.TAP, 0)))
+        assertTrue(turn.armDeleteConfirmation(menu, Step(Kind.TAP, 0), dialog))
+        assertTrue(turn.deleteConfirmationPending(dialog))
+        assertTrue(turn.allowAction(dialog, Step(Kind.TAP, 2)))
+        assertFalse(turn.deleteConfirmationPending(dialog))
+        assertFalse(turn.allowAction(dialog, Step(Kind.TAP, 2)))
+        assertFalse(turn.allowAction(dialog, Step(Kind.TYPE, 0, "another note")))
+    }
+
+    @Test fun stableTargetRebindsWhenTheSameControlMovesInTheTree() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Toolbar", true, false, false, "0 0 100 40", "toolbar", role = "button"),
+            Item("Send", true, false, false, "20 50 100 90", "send_button", role = "button")
+        ))
+        assertEquals(1, before.rebindStableTarget(after, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun consumeRebindsOnlyAUniqueStableTargetAfterUnrelatedNodesMove() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Toolbar", true, false, false, "0 0 100 40", "toolbar", role = "button"),
+            Item("Send", true, false, false, "20 50 100 90", "send_button", role = "button")
+        ))
+        turn.begin()
+        val revision = JSONObject(turn.observe(before, turn.epoch)).getInt("revision")
+        val args = JSONObject().put("action", "tap").put("target", 0).put("revision", revision)
+        assertFalse(turn.requiresObservation(args, after))
+        assertEquals(1, turn.consume(args, after).target)
+    }
+
+    @Test fun consumeStillRejectsAChangedOrAmbiguousTarget() {
+        val before = Screen("example.mail", 1, listOf(
+            Item("Send", true, false, false, "0 0 80 40", "send_button", role = "button")
+        ))
+        val after = Screen("example.mail", 1, listOf(
+            Item("Delete", true, false, false, "0 0 80 40", "delete_button", role = "button")
+        ))
+        turn.begin()
+        val revision = JSONObject(turn.observe(before, turn.epoch)).getInt("revision")
+        val args = JSONObject().put("action", "tap").put("target", 0).put("revision", revision)
+        assertTrue(turn.requiresObservation(args, after))
+        assertThrows(UserNotice::class.java) { turn.consume(args, after) }
+    }
+
+    @Test fun aNormalListDoesNotArmASecondDeleteTap() {
+        val before = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_menu")
+        ))
+        val listAfter = Screen("example.notes", 1, listOf(
+            Item("Удалить", true, false, false, "0 0 100 40", "delete_row"),
+            Item("Заметка 2", false, false, false, "0 50 200 90", "note")
+        ))
+        turn.begin()
+        assertTrue(turn.allowAction(before, Step(Kind.TAP, 0)))
+        assertFalse(turn.armDeleteConfirmation(before, Step(Kind.TAP, 0), listAfter))
+        assertFalse(turn.allowAction(listAfter, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun ordinaryNavigationAndFormTypingAreNotFinalActions() {
+        val form = Screen("example.form", 1, listOf(
+            Item("Title", true, true, false, "0 0 200 40", "title"),
+            Item("Next", true, false, false, "0 50 200 90", "nextButton")
+        ))
+        turn.begin()
+        assertFalse(turn.isCommitAction(form, Step(Kind.TYPE, 0, "My title")))
+        assertTrue(turn.allowAction(form, Step(Kind.TYPE, 0, "My title")))
+        assertFalse(turn.isCommitAction(form, Step(Kind.TAP, 1)))
+        assertTrue(turn.allowAction(form, Step(Kind.TAP, 1)))
+    }
+
+    @Test fun addNavigationDoesNotLockBeforeTheCreationFormIsReady() {
+        val list = Screen("example.contacts", 1, listOf(
+            Item("Add contact", true, false, false, "0 0 200 40", "addContact")
+        ))
+        val form = Screen("example.contacts", 2, listOf(
+            Item("Name", true, true, false, "0 0 200 40", "name"),
+            Item("Add", true, false, false, "0 50 200 90", "addButton")
+        ))
+        turn.begin()
+        assertFalse(turn.isCommitAction(list, Step(Kind.TAP, 0)))
+        assertTrue(turn.allowAction(list, Step(Kind.TAP, 0)))
+        turn.resetActionGuard()
+        assertTrue(turn.isCommitAction(form, Step(Kind.TAP, 1)))
+    }
+
+    @Test fun ordinaryRussianPhoneCommandsStartANewIndependentRequest() {
+        listOf("Да, отправляй.", "Отправляй сообщение", "Закрой страницу", "Закрыть окно", "Нажми кнопку", "Тапни по значку", "Вернись назад")
+            .forEach { assertTrue(it, isIndependentPhoneRequest(it)) }
+        listOf("Не получилось", "Проверь результат", "Нужно нажать на кнопку")
+            .forEach { assertFalse(it, isIndependentPhoneRequest(it)) }
+    }
+
+    @Test fun aFreshCloseOrTapCommandCanStartAfterThePriorTurnCommitted() {
+        val save = Screen("example.notes", 1, listOf(Item("Save", true, false, false, "0 0 100 40", "save")))
+        val send = Screen("example.mail", 2, listOf(Item("Send", true, false, false, "0 0 100 40", "send")))
+        turn.begin()
+        assertTrue(turn.allowAction(save, Step(Kind.TAP, 0)))
+        assertFalse(turn.allowAction(send, Step(Kind.TAP, 0)))
+        if (isIndependentPhoneRequest("Закрой страницу")) turn.resetActionGuard()
+        assertTrue(turn.allowAction(send, Step(Kind.TAP, 0)))
+    }
+
+    @Test fun rowDeleteControlsCanBeIdentifiedWithoutStableCoordinates() {
+        val rows = Screen("example.records", 1, listOf(
+            Item("27 декабря сахар 38", false, false, false, "10 100 220 140", "row1", row = 0),
+            Item("", true, false, false, "280 105 320 135", "", row = 0),
+            Item("27 декабря хлеб 20", false, false, false, "10 190 220 230", "row2", row = 1),
+            Item("", true, false, false, "280 195 320 225", "", row = 1)
+        ))
+        assertTrue(rows.isRowDeleteControl(1))
+        assertTrue(rows.matchesRequestedRecord(1, "удали сахар 38 за 27 декабря"))
+        assertTrue(rows.matchesRequestedRecord(1, "удали все записи за 27-е"))
+        assertTrue(rows.isRowDeleteControl(3))
+        assertFalse(rows.matchesRequestedRecord(3, "удали сахар 38 за 27 декабря"))
+    }
+
 }

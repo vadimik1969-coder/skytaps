@@ -25,6 +25,29 @@ class LanguageAndApprovalTest {
             assertFalse(other, isAffirmative(other))
     }
 
+    @Test fun naturalRussianSendApprovalWithFillersIsRecognized() {
+        assertTrue(isAffirmative("Ну, пусть будет это, ладно, отправляй."))
+        assertTrue(isAffirmative("Да, давай отправляй сообщение."))
+        assertFalse(isAffirmative("Ну, пусть будет это, ладно, не отправляй."))
+    }
+
+    @Test fun miuiNotesCombinedCreateControlDefaultsToTextNote() {
+        val label = "Нажмите, чтобы создать текстовую заметку. Нажмите и удерживайте, чтобы создать голосовую заметку."
+        val screen = Screen("com.miui.notes", 1, listOf(
+            Item(label, true, false, false, "0 0 100 100", "create_note", longClickable = true)
+        ))
+        assertEquals(Kind.TAP, preferTextNoteTap(screen, Step(Kind.LONG_PRESS, 0), "Создай новую заметку").kind)
+        assertEquals(Kind.LONG_PRESS, preferTextNoteTap(screen, Step(Kind.LONG_PRESS, 0), "Создай голосовую заметку").kind)
+    }
+
+    @Test fun viberVoiceMessageButtonIsRejectedForTextMessageIntent() {
+        val screen = Screen("com.viber.voip", 1, listOf(
+            Item("Голосовое сообщение", true, false, false, "0 0 100 100", "voice_message")
+        ))
+        assertTrue(isViberVoiceMessageMismatch(screen, Step(Kind.TAP, 0), "Напиши сообщение Бабл опять тормозит"))
+        assertFalse(isViberVoiceMessageMismatch(screen, Step(Kind.TAP, 0), "Отправь голосовое сообщение"))
+    }
+
     @Test fun persianStopAndCancelWords() {
         val turns = VoiceTurns()
         assertEquals(VoiceTurns.Event.End, turns.accept("بس کن", true))

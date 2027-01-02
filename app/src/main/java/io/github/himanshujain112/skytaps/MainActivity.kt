@@ -4,6 +4,7 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
@@ -42,6 +43,8 @@ import io.github.himanshujain112.skytaps.skydive.SkydiveService
 import io.github.himanshujain112.skytaps.skydive.SkydiveStartActivity
 import io.github.himanshujain112.skytaps.skydive.SkydiveState
 import io.github.himanshujain112.skytaps.memory.MemoryStore
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
+import io.github.himanshujain112.skytaps.diagnostics.GrafanaDiagnosticSync
 import io.github.himanshujain112.skytaps.ui.*
 import kotlinx.coroutines.*
 
@@ -52,6 +55,13 @@ class Skytaps : Application() {
     val speech by lazy { OfflineSpeech(this) }
     val memory by lazy { MemoryStore(this) }
     val compat by lazy { io.github.himanshujain112.skytaps.compat.CompatClient(this) }
+    private val diagnosticScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val grafanaDiagnostics by lazy { GrafanaDiagnosticSync(this, diagnosticScope) }
+
+    override fun onCreate() {
+        super.onCreate()
+        DiagnosticRecorder.onEvent = { grafanaDiagnostics.onEvent() }
+    }
 
     /** Gemini Live session resumption, kept in memory only so a paused or briefly stopped session
      * continues the same conversation instead of starting cold. */
@@ -94,11 +104,11 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download() {
+    fun download(russian: Boolean) {
         if (busy) return
         login = runRequest {
             progress = 0
-            try { app.speech.download { progress = it } } finally { progress = null }
+            try { app.speech.download(russian) { progress = it } } finally { progress = null }
         }
     }
 
@@ -140,7 +150,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
                             .addCategory(Intent.CATEGORY_BROWSABLE)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: ActivityNotFoundException) {
-                        throw UserNotice("No browser available for sign-in.")
+                        throw UserNotice("Не найден браузер для входа.")
                     }
                 }
             }
@@ -189,7 +199,7 @@ class AccountModel(application: Application) : AndroidViewModel(application) {
         } catch (e: UserNotice) {
             message = e.message
         } catch (_: Exception) {
-            message = "Could not connect. Check your network and try again."
+            message = "Не удалось подключиться. Проверьте интернет и повторите попытку."
         } finally {
             busy = false
         }
@@ -219,16 +229,35 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         try { startActivity(intent) } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No app available for this action.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Нет приложения для выполнения этого действия.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun hasMic() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
 
+    /**
+     * The enabled Accessibility setting is persistent Android state.
+     * PhoneService.current only reports a live bound instance and can be null
+     * during service restarts; it must not be used as the permission indicator.
+     */
+    private fun hasAccessibilityAccess(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val component = ComponentName(this, PhoneService::class.java)
+        val serviceEnabled = enabled.split(':').any { entry ->
+            ComponentName.unflattenFromString(entry) == component
+        }
+        return serviceEnabled &&
+            Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+    }
+
     @Composable
     private fun App() {
         var ready by remember { mutableStateOf(prefs.getBoolean("complete", false)) }
         var mic by remember { mutableStateOf(hasMic()) }
+        var accessibilityEnabled by remember { mutableStateOf(hasAccessibilityAccess()) }
         var disclosure by rememberSaveable { mutableStateOf(false) }
         val service by PhoneService.current.collectAsStateWithLifecycle()
         val email by account.app.chat.identity.collectAsStateWithLifecycle()
@@ -242,8 +271,18 @@ class MainActivity : ComponentActivity() {
         val images by account.app.planner.images.collectAsStateWithLifecycle()
         var settings by rememberSaveable { mutableStateOf(false) }
         var picker by rememberSaveable { mutableStateOf(false) }
-        val downloaded by account.app.speech.available.collectAsStateWithLifecycle()
+        val englishDownloaded by account.app.speech.englishAvailable.collectAsStateWithLifecycle()
+        val russianDownloaded by account.app.speech.russianAvailable.collectAsStateWithLifecycle()
+        val speechLanguage by account.app.planner.speechLanguage.collectAsStateWithLifecycle()
+        val russianLocal = when (speechLanguage) {
+            SpeechLanguage.RUSSIAN -> true
+            SpeechLanguage.AUTO, SpeechLanguage.DEVICE ->
+                androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.equals("ru", ignoreCase = true)
+            else -> false
+        }
+        val downloaded = if (russianLocal) russianDownloaded else englishDownloaded
         val live by ListeningService.active.collectAsStateWithLifecycle()
+        val wakeActive by ListeningService.wakeActive.collectAsStateWithLifecycle()
         var consent by rememberSaveable { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
         fun listen(projection: Intent?) {
@@ -252,20 +291,11 @@ class MainActivity : ComponentActivity() {
                 ListeningService.start(this, projection)
             } catch (_: RuntimeException) {
                 opening = false
-                Toast.makeText(this, "Couldn't start the microphone. Check permissions.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Не удалось запустить микрофон. Проверьте разрешения.", Toast.LENGTH_LONG).show()
             }
         }
-        // Live screen video keeps Android's standard screen-share consent; declining still starts voice.
-        val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { outcome ->
-            listen(if (outcome.resultCode == RESULT_OK) outcome.data else null)
-        }
-        fun begin() {
-            if (account.app.planner.wantsVideo()) try {
-                capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
-                return
-            } catch (_: RuntimeException) { }
-            listen(null)
-        }
+        // Voice starts independently. Screen sharing is requested only from the Nimbus panel.
+        fun begin() = listen(null)
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
         LaunchedEffect(live, opening) {
             if (opening && live) {
@@ -283,11 +313,12 @@ class MainActivity : ComponentActivity() {
         var pendingStart by rememberSaveable { mutableStateOf<Mode?>(null) }
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             mic = granted
-            if (granted && pendingStart == mode && service != null) startMode()
+            if (granted && pendingStart == mode && accessibilityEnabled) startMode()
             pendingStart = null
         }
         LifecycleResumeEffect(Unit) {
             mic = hasMic()
+            accessibilityEnabled = hasAccessibilityAccess()
             onPauseOrDispose { }
         }
         fun microphone(start: Boolean = false) {
@@ -299,8 +330,8 @@ class MainActivity : ComponentActivity() {
                 request.launch(RECORD_AUDIO)
             }
         }
-        val access = Access(service != null, mic, enableService = {
-            if (service == null) disclosure = true else open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        val access = Access(accessibilityEnabled, mic, enableService = {
+            if (!accessibilityEnabled) disclosure = true else open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, enableMicrophone = { microphone() })
         val connection = Connection(mode, { picker = true },
             account.skydiveEmail, geminiReady, openAiReady,
@@ -326,7 +357,7 @@ class MainActivity : ComponentActivity() {
                 ready = true
             }
             settings -> SettingsScreen(access, connection) { settings = false }
-            else -> Home(connection, phase, settings = { settings = true }, start = {
+            else -> Home(connection, phase, wakeActive, russianDownloaded, settings = { settings = true }, start = {
                 when {
                     mode == Mode.SKYDIVE && SkydiveState.running -> moveTaskToBack(true)
                     mode == Mode.SKYDIVE && account.skydiveEmail == null -> settings = true
@@ -345,6 +376,10 @@ class MainActivity : ComponentActivity() {
                     service?.showControls()
                     moveTaskToBack(true)
                 }
+            }, wake = {
+                if (wakeActive) ListeningService.stop()
+                else if (!russianDownloaded) account.download(true)
+                else withAccess(voice = true) { ListeningService.startWake(this) }
             }, github = { url ->
                 open(Intent(Intent.ACTION_VIEW, url.toUri()))
             })
@@ -356,7 +391,8 @@ class MainActivity : ComponentActivity() {
         }, dismiss = { picker = false })
 
         if (consent) LiveConsent(
-            connection, downloaded, account.progress, account.message, account::download,
+            connection, downloaded, russianLocal, account.progress, account.message,
+            download = { account.download(russianLocal) },
             close = { account.cancel(); consent = false },
             begin = {
                 consent = false
@@ -371,14 +407,14 @@ class MainActivity : ComponentActivity() {
 
         if (disclosure) AlertDialog(
             onDismissRequest = { disclosure = false },
-            title = { Text("Allow phone control?") },
-            text = { Text("Skytaps uses Accessibility to read controls in other apps, tap, scroll and type. Routine actions run automatically.\n\nConnected tasks can send your request, app name and visible labels to OpenAI or Google. Screen sharing requires your approval. Images may include private messages.\n\nTo agree, continue and turn on Skytaps in Accessibility settings. You can turn it off there at any time.") },
+            title = { Text("Разрешить управление телефоном?") },
+            text = { Text("Скайтапс использует специальные возможности Android, чтобы распознавать элементы управления в других приложениях, нажимать кнопки, прокручивать экраны и вводить текст. Обычные действия выполняются автоматически.\n\nПри подключении к внешним сервисам им могут передаваться ваш запрос, название приложения и видимые подписи элементов. При демонстрации экрана изображения отправляются только с вашего разрешения и могут содержать личные сообщения.\n\nЧтобы согласиться, продолжите и включите Скайтапс в настройках специальных возможностей. В любой момент вы сможете отключить его там.") },
             confirmButton = {
                 TextButton(onClick = { disclosure = false; open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                    Text("Agree and continue")
+                    Text("Согласиться и продолжить")
                 }
             },
-            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Отмена") } }
         )
     }
 }

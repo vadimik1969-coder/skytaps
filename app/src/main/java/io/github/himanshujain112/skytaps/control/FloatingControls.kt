@@ -13,6 +13,9 @@ import android.widget.*
 import androidx.core.view.isEmpty
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.live.ListeningService
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticCode
+import io.github.himanshujain112.skytaps.diagnostics.DiagnosticRecorder
+import io.github.himanshujain112.skytaps.VisualSourceActivity
 import io.github.himanshujain112.skytaps.ui.NimbusView
 import io.github.himanshujain112.skytaps.ui.NimbusView.Mood
 import kotlin.math.abs
@@ -21,11 +24,13 @@ import kotlin.math.roundToInt
 /** One focus-free accessory at the edge of the display. Only the bubble and mascot intercept touches. */
 internal class FloatingControls(
     private val context: Context,
+    private val trainingActive: () -> Boolean = { false },
+    private val onTrainingToggle: () -> Unit = {},
     /** Captions are transcripts, replies and results as text. Off by default: Nimbus speaks instead. */
     private val captions: () -> Boolean = { true }
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
-    private val ink = Color.rgb(29, 30, 54)
+    private val ink = Color.argb(174, 29, 30, 54)
     private val purple = Color.rgb(96, 79, 235)
     private val red = Color.rgb(193, 41, 68)
     private val metrics get() = context.resources.displayMetrics
@@ -73,10 +78,12 @@ internal class FloatingControls(
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val scroll = ScrollView(context).apply { addView(label) }
-    private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    private val menu = LinearLayout(context).apply { gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL }
     private var folded = true
     private var expanded = false
     private var done: (() -> Unit)? = null
+    /** Ignore late provider/tool UI updates after disconnect until the next live session. */
+    private var hiddenUntilReactivated = false
     private val collapse = Runnable {
         if (!expanded && row.isAttachedToWindow && nimbus.mood != Mood.ASKING) {
             folded = true
@@ -112,36 +119,66 @@ internal class FloatingControls(
         bubble.removeAllViews()
     }
 
-    fun idle(speak: () -> Unit, type: () -> Unit, close: () -> Unit) =
+    /** Hide Nimbus after the goodbye while keeping local wake standby alive. */
+    fun hideAfterDisconnect() {
+        DiagnosticRecorder.record(DiagnosticCode.NIMBUS_HIDE_REQUESTED)
+        hiddenUntilReactivated = true
+        hide()
+        DiagnosticRecorder.record(DiagnosticCode.NIMBUS_HIDDEN, verified = row.parent == null)
+    }
+
+    fun reactivate() {
+        hiddenUntilReactivated = false
+    }
+
+    fun idle(speak: () -> Unit, type: () -> Unit): Unit {
         display("Tap Nimbus for controls", Mood.RESTING) {
             icon(R.drawable.ic_mic, "Speak", purple, speak)
             icon(R.drawable.ic_keyboard, "Type a command", ink, type)
-            icon(R.drawable.ic_close, "Hide Nimbus", ink, close)
         }
+    }
 
     /** A spoken approval question is pending. The answer is given by voice; Stop is optional. */
     fun asking(label: String, bounds: String?, stop: () -> Unit) = display(label, Mood.ASKING, bounds) {
-        button("Stop", red, stop)
+        visualControls()
+        button("Остановить", red, stop)
     }
 
     fun busy(status: String, stop: () -> Unit, bounds: String? = null) = display(status, Mood.THINKING, bounds) {
-        if (ListeningService.active.value) button("Pause", purple, ListeningService::pause)
-        button("Stop", red, stop)
+        visualControls()
+        if (ListeningService.active.value) button("Пауза", purple, ListeningService::pause)
+        button("Остановить", red, stop)
     }
 
     fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
-        button("Pause", purple, ListeningService::pause)
-        button("Stop", red, stop)
+        visualControls()
+        button("Пауза", purple, ListeningService::pause)
+        button("Остановить", red, stop)
     }
 
     fun paused(resume: () -> Unit, stop: () -> Unit) = display("Paused · Tap Nimbus to resume", Mood.RESTING) {
-        button("Resume", purple, resume)
-        button("Stop", red, stop)
+        visualControls()
+        button("Продолжить", purple, resume)
+        button("Остановить", red, stop)
+    }
+
+    /** Visual sources stay available from the bubble menu in every live-session state. */
+    private fun LinearLayout.visualControls() {
+        if (!ListeningService.visualAllowed()) return
+        button(if (FrameHub.running.value) "Стоп экран" else "Трансляция экрана", purple) {
+            if (FrameHub.running.value) ListeningService.stopScreen()
+            else context.startActivity(VisualSourceActivity.intent(context, "screen"))
+        }
+        button(if (CameraHub.active) "Стоп камера" else "Включить камеру", purple) {
+            if (CameraHub.active) ListeningService.stopCamera()
+            else context.startActivity(VisualSourceActivity.intent(context, "camera"))
+        }
     }
 
     fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit,
         approveLabel: String = "Allow", cancelLabel: String = "Stop") =
         display(label, Mood.ASKING, bounds) {
+            visualControls()
             button(approveLabel, if (approveLabel == "Delete") red else purple, allow)
             button(cancelLabel, if (cancelLabel == "Keep") purple else red, stop)
         }
@@ -151,12 +188,24 @@ internal class FloatingControls(
         this.done = done
     }
 
+    /** Caption-free red state used when the local wake phrase is heard without internet. */
+    fun offline() = display(null, Mood.OFFLINE) {}
+
+    /** Keep Nimbus visible, without captions or live controls, while local wake standby is armed. */
+    fun showWakeStandby() {
+        hiddenUntilReactivated = false
+        expanded = false
+        display(null, Mood.LISTENING) {}
+    }
+
     private fun display(message: String?, mood: Mood, bounds: String? = null, actions: LinearLayout.() -> Unit) {
+        if (hiddenUntilReactivated && mood != Mood.OFFLINE) return
+        if (mood == Mood.OFFLINE) hiddenUntilReactivated = false
         row.removeCallbacks(collapse)
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)
             expanded = mood == Mood.ASKING
-        val refreshActions = menu.isEmpty() || nimbus.mood != mood || mood == Mood.ASKING
+        val refreshActions = menu.isEmpty() || nimbus.mood != mood || mood == Mood.ASKING || mood == Mood.LISTENING
         highlight(bounds)
         nimbus.mood = mood
         folded = false
@@ -165,7 +214,10 @@ internal class FloatingControls(
             bubble.addView(scroll)
             bubble.addView(menu, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        if (captions() || mood == Mood.RESTING) {
+        if (mood == Mood.OFFLINE) {
+            label.text = ""
+            scroll.visibility = View.GONE
+        } else if (captions() || mood == Mood.RESTING) {
             label.text = message
             scroll.visibility = View.VISIBLE
         } else {
@@ -182,6 +234,9 @@ internal class FloatingControls(
         if (refreshActions) {
             menu.removeAllViews()
             menu.actions()
+            val recording = trainingActive()
+            menu.button(if (recording) "Стоп обучение" else "Обучение",
+                if (recording) red else purple, onTrainingToggle)
         }
         menu.visibility = if (expanded) View.VISIBLE else View.GONE
         positionBubble()
@@ -222,7 +277,7 @@ internal class FloatingControls(
             textSize = 15f
             gravity = Gravity.CENTER
             setOnClickListener { isEnabled = false; action() }
-        }, LinearLayout.LayoutParams(dp(81), dp(48)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(dp(132), dp(44)).apply { marginStart = dp(4); topMargin = dp(3); bottomMargin = dp(3) })
     }
 
     private inner class DragHandle(context: Context) : FrameLayout(context) {

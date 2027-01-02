@@ -101,4 +101,47 @@ class ChatApprovalTest {
         assertNull(approval.action(screen, Step(Kind.LONG_PRESS, 2)))
         assertNull(approval.action(screen.copy(items = listOf(title, field.copy(label = "Password"), button)), type))
     }
+
+    private fun viber(text: String = "Привет", title: String = ""): Screen = Screen("com.viber.voip", 920, listOf(
+        Item(title, true, false, false, "0 100 1080 273", "com.viber.voip:id/toolbar", role = "interactive control"),
+        Item("Сообщение...", true, true, false, "117 1832 895 2185",
+            "com.viber.voip:id/send_text", fieldValue = text, role = "text field"),
+        Item("Отправить", true, false, false, "919 2043 1055 2179",
+            "com.viber.voip:id/btn_send", role = "button")
+    ))
+
+    @Test fun russianSendConfirmationAuthorizesOnlyTheVisibleViberDraft() {
+        val screen = viber()
+        approval.heard("Да, отправляй.") { screen }
+        assertEquals(Step(Kind.TAP, 2, sensitive = true), approval.sendTarget(screen))
+    }
+
+    @Test fun explicitTextNoteInViberMyNotesCanBeTypedAndSavedWithoutASecondSendApproval() {
+        val inbox = Screen("com.viber.voip", 919, listOf(
+            Item("Чаты", true, false, false, "", "com.viber.voip:id/toolbar")
+        ))
+        approval.heard("Добавь заметку купить молоко в Viber") { inbox }
+        val screen = viber(text = "", title = "Мои заметки")
+        val typing = requireNotNull(approval.action(screen, Step(Kind.TYPE, 1, "купить молоко")))
+        val typedScreen = viber(text = "купить молоко", title = "Мои заметки")
+        val sending = requireNotNull(approval.action(typedScreen, Step(Kind.TAP, 2, sensitive = true)))
+        assertTrue(approval.canSkip(typing))
+        assertTrue(approval.canSkip(sending))
+        val otherChatSend = requireNotNull(approval.action(
+            viber(text = "купить молоко", title = "Алексей"), Step(Kind.TAP, 2, sensitive = true)))
+        assertFalse(approval.canSkip(otherChatSend))
+        val changedDraft = requireNotNull(approval.action(
+            typedScreen, Step(Kind.TAP, 2, sensitive = true))).copy(text = "другой текст")
+        assertFalse(approval.canSkip(changedDraft))
+    }
+
+    @Test fun viberAuthorizationIsBoundToTheExactDraftAndNativeSendButton() {
+        val screen = viber()
+        approval.heard("Отправляй сообщение.") { screen }
+        assertNull(approval.sendTarget(viber("Другой текст")))
+        val noSend = screen.copy(items = screen.items.dropLast(1))
+        approval.heard("Да, отправляй.") { noSend }
+        assertNull(approval.sendTarget(noSend))
+    }
+
 }

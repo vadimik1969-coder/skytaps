@@ -33,6 +33,30 @@ class DeviceCommandsTest {
         assertNull(deviceCommand("what is a status bar"))
     }
 
+    @Test fun russianVoskGrammarUsesRussianCommandsAndTargets() {
+        val hints = SpeechHints(emptyList())
+        val russian = hints.grammarFor(true)
+        val english = hints.grammarFor(false)
+        assertTrue(russian.contains("открой настройки"))
+        assertTrue(russian.contains("прокрути вниз"))
+        assertFalse(english.contains("открой настройки"))
+        assertTrue(english.contains("open settings"))
+    }
+
+    @Test fun explicitRussianCommandsMapToExistingSafeActions() {
+        assertEquals(Kind.BACK, localCommand("Назад")?.kind)
+        assertEquals(Kind.HOME, localCommand("На главный экран")?.kind)
+        assertEquals(Kind.RECENTS, localCommand("Покажи последние приложения")?.kind)
+        assertEquals(Kind.DOWN, localCommand("Прокрути вниз")?.kind)
+        assertEquals(Kind.UP, localCommand("Пролистай вверх")?.kind)
+        assertEquals(Kind.NEW_TAB, localCommand("Открой новую вкладку")?.kind)
+        assertEquals(Step(Kind.OPEN, text = "Настройки"), localCommand("Открой Настройки"))
+        assertEquals(Step(Kind.OPEN, text = "Телеграм"), localCommand("Запусти Телеграм"))
+        assertEquals(Step(Kind.TAP, text = "Отправить"), localCommand("Нажми на Отправить"))
+        assertEquals(Step(Kind.TYPE, text = "Привет, мир"), localCommand("Введи Привет, мир"))
+        assertEquals(Step(Kind.SEARCH, text = "погода в Харькове"), localCommand("Найди погода в Харькове"))
+    }
+
     @Test fun onlyAnExpandedSystemPanelCountsAsEvidence() {
         val full = Box(0, 0, 720, 1500)
         val ui = "com.android.systemui"

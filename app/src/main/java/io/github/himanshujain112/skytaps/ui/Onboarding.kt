@@ -57,7 +57,7 @@ fun Onboarding(access: Access, connection: Connection, choose: (Mode) -> Unit, f
         Row(Modifier.fillMaxWidth().height(if (page == 2) 60.dp else 80.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page == 0) Brand() else {
                 IconButton(onClick = ::back) { Glyph(R.drawable.ic_back, Ink, label = "Back") }
-                Text("Setup", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("Настройка", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -75,24 +75,24 @@ fun Onboarding(access: Access, connection: Connection, choose: (Mode) -> Unit, f
                         Spacer(Modifier.height(12.dp))
                         WelcomeArt(Modifier.fillMaxWidth().heightIn(max = 316.dp).aspectRatio(1.23f))
                         Spacer(Modifier.height(34.dp))
-                        Heading("Your phone,\nyour voice.")
+                        Heading("Ваш телефон,\nваш голос.")
                         Spacer(Modifier.height(14.dp))
-                        Body("Tell Skytaps what you want to do. It can open apps, find buttons, scroll and type while you stay in control.")
+                        Body("Скажите Скайтапс, что нужно сделать. Он может открывать приложения, находить кнопки, прокручивать страницы и вводить текст, а вы сохраняете контроль.")
                         Spacer(Modifier.height(24.dp))
-                        Hint(R.drawable.ic_shield, "Nimbus pauses for sensitive actions. Tap the cloud to stop at any time.")
+                        Hint(R.drawable.ic_shield, "Перед важными действиями Нимб запрашивает подтверждение. Нажмите на значок, чтобы остановить работу в любой момент.")
                     }
                     1 -> {
                         Spacer(Modifier.height(28.dp))
-                        Heading("Allow access")
+                        Heading("Разрешите доступ")
                         Spacer(Modifier.height(12.dp))
-                        Body("Enable Accessibility to control your phone. You can skip the microphone and type instead.")
+                        Body("Включите специальные возможности, чтобы управлять телефоном. Можно не включать микрофон и вводить команды текстом.")
                         Spacer(Modifier.height(28.dp))
                         Permissions(access, details = true)
                         Spacer(Modifier.height(24.dp))
-                        Hint(R.drawable.ic_shield, "You can turn off either permission in Android settings. Screen sharing is off by default.")
+                        Hint(R.drawable.ic_shield, "Любое разрешение можно отключить в настройках Android. Передача экрана по умолчанию выключена.")
                     }
                     else -> {
-                        Heading("Choose a mode")
+                        Heading("Выберите режим")
                         Spacer(Modifier.height(14.dp))
                         ModeChoices(connection, choose)
                     }
@@ -102,13 +102,13 @@ fun Onboarding(access: Access, connection: Connection, choose: (Mode) -> Unit, f
         }
         Spacer(Modifier.height(12.dp))
         when (page) {
-            0 -> Primary("Get started") { page++ }
+            0 -> Primary("Начать") { page++ }
             1 -> {
                 Primary(if (access.service) "Continue" else "Enable Accessibility") {
                     if (access.service) page++ else access.enableService()
                 }
                 if (!access.service) TextButton(onClick = { page++ }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Set up later")
+                    Text("Настроить позже")
                 }
             }
             else -> FinishSetup(connection, finish)
@@ -125,9 +125,9 @@ private fun FinishSetup(connection: Connection, finish: () -> Unit) {
     var enterKey by rememberSaveable(mode) { mutableStateOf(false) }
     when {
         connection.checking -> Text(stringResource(R.string.skydive_checking), color = Subtle)
-        connected -> Primary("Done", enabled = !connection.busy, click = finish)
+        connected -> Primary("Готово", enabled = !connection.busy, click = finish)
         mode.provider.usesApiKey -> {
-            Primary("Add ${mode.provider.title} API key", icon = null) { enterKey = true }
+            Primary("Добавить ключ API ${mode.provider.title}", icon = null) { enterKey = true }
             if (enterKey) {
                 val dismiss = { connection.cancel(); enterKey = false }
                 ModalBottomSheet(onDismissRequest = dismiss, containerColor = Color.White) {
@@ -138,7 +138,7 @@ private fun FinishSetup(connection: Connection, finish: () -> Unit) {
                         if (mode.provider == Provider.COMPAT) CompatSettings() else ApiKey(connection)
                         if (connection.busy) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
-                            TextButton(onClick = dismiss) { Text("Cancel") }
+                            TextButton(onClick = dismiss) { Text("Отмена") }
                         }
                         connection.message?.let { Text(it, color = Bad) }
                     }
@@ -180,10 +180,10 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
 fun Permissions(access: Access, details: Boolean = false) {
     Panel {
         PermissionRow(R.drawable.ic_access, "Accessibility", access.service, access.enableService,
-            if (details) "Reads visible controls and performs actions like tapping and scrolling on your behalf." else null)
+            if (details) "Распознаёт элементы управления на экране и выполняет действия: нажатия, прокрутку и ввод текста." else null)
         HorizontalDivider(color = Edge)
         PermissionRow(R.drawable.ic_mic, "Microphone", access.microphone, access.enableMicrophone,
-            if (details) "Android dictation may use the network. Cloud voice sessions stream audio to your provider." else null)
+            if (details) "Система распознавания речи Android может использовать интернет. В облачных голосовых сеансах аудио передаётся выбранному сервису." else null)
     }
 }
 
@@ -204,7 +204,7 @@ private fun PermissionRow(icon: Int, name: String, active: Boolean, open: () -> 
             if (detail != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(detail, color = Subtle, fontSize = 14.sp, lineHeight = 20.sp)
-                if (!active) Text("Allow $name", color = Purple, fontWeight = FontWeight.SemiBold,
+                if (!active) Text("Разрешить: $name", color = Purple, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 9.dp))
             }
         }

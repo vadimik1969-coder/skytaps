@@ -87,5 +87,14 @@ class ConversationTest {
         assertEquals(Kind.SCROLL_TO, decodeStep("""{"action":"scroll_until","text":"footer"}""", page).kind)
         assertTrue(isActionRequest("Please find the next match"))
         assertFalse(isActionRequest("What can I do here?"))
+        assertFalse(isActionRequest("Что сейчас на экране"))
+        assertFalse(isActionRequest("Где находится кнопка сохранения"))
+        assertFalse(isActionRequest("А почему приложение не открывается"))
+        assertTrue(isActionRequest("Открой Viber"))
+        assertTrue(isActionRequest("Добавь трату сахар 38"))
+        assertTrue(isActionRequest("Можешь открыть Viber?"))
+        assertTrue(isActionRequest("Не мог бы ты открыть Viber?"))
+        assertTrue(isActionRequest("Пожалуйста, открой Viber"))
+        assertFalse(isActionRequest("Что сейчас происходит?"))
     }
 }

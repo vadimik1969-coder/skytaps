@@ -3,9 +3,16 @@ package io.github.himanshujain112.skytaps.control
 import io.github.himanshujain112.skytaps.chat.UserNotice
 
 private val imperative = Regex("""^(?:(?:can|could|would) you )?(?:please )?(?:open|click|tap|go|navigate|select|press|swipe|scroll|type|enter|choose|launch|switch|search|move|find|show|return|turn|play|watch|close|drag|expand|dismiss|slide|pull|lower|drop|bring|take|snap|capture|delete|remove|clear|set|mute|lock|hide|collapse|send|erase|discard|start)\b""")
+private val russianAction = Regex(
+    """^(?:(?:а|ну)\s+)?(?:(?:не\s+)?(?:мог(?:ла|ли)?\s+бы|можешь|можете|можно)\s+(?:ты\s+)?)?(?:пожалуйста\s+)?""" +
+        """(?:открой|открыть|нажми|нажать|тапни|кликни|перейди|перейти|зайди|зайти|запусти|запустить|""" +
+        """выбери|выбрать|нажмите|откройте|закрой|закрыть|сверни|свернуть|разверни|развернуть|""" +
+        """прокрути|прокрутить|пролистай|пролистать|введи|ввести|напиши|написать|найди|найти|""" +
+        """покажи|показать|удали|удалить|включи|включить|выключи|выключить|переключи|переключить)\b"""
+)
 internal fun isActionRequest(text: String): Boolean {
     val clean = canonical(text).removePrefix("hey nimbus ").removePrefix("nimbus ").removePrefix("actually ")
-    if (imperative.containsMatchIn(clean)) return true
+    if (imperative.containsMatchIn(clean) || russianAction.containsMatchIn(clean)) return true
     return isForeignActionRequest(text)
 }
 
@@ -22,6 +29,7 @@ private val persianAction = Regex(
     "خالی ?کن|ببر|جابجا ?کن|جابه ?جا ?کن|بازش ?کن|پاکش ?کن|ببندش|حذفش ?کن|بفرستش|بده|بکن|کن)(?!\\p{L})"
 )
 private val foreignQuestion = Regex("(?:\\?|؟|^(?:چی|چه|چرا|چطور|چطوری|کی|کجا|کدام|کدوم|آیا|چند|چقدر)(?!\\p{L})|(?<!\\p{L})(?:چیه|کیه|کجاست|چنده)$)")
+private val russianQuestion = Regex("""^(?:(?:а|ну)\s+)?(?:что|кто|кого|кому|кем|чей|чья|чьё|чьи|где|куда|откуда|когда|почему|зачем|как|сколько|какой|какая|какое|какие|который|которая|которое|которые|есть ли|можно ли|правда ли|неужели)(?!\p{L})""")
 
 /** Any non-English request: Persian verbs are recognised directly. Other scripts are treated as actions
  * unless they look like a question, so the model (not an English regex) decides what to do. */
@@ -33,13 +41,16 @@ internal fun isForeignActionRequest(text: String): Boolean {
     if (letters == 0 || latin * 2 >= letters) return false
     val words = persian(raw)
     if (arabicScript.containsMatchIn(raw) && persianAction.containsMatchIn(words)) return true
-    if (foreignQuestion.containsMatchIn(raw.trim()) || foreignQuestion.containsMatchIn(words)) return false
+    if (foreignQuestion.containsMatchIn(raw.trim()) || foreignQuestion.containsMatchIn(words) ||
+        russianQuestion.containsMatchIn(canonical(raw))) return false
     return words.split(' ').count { it.isNotBlank() } >= 2
 }
 
 // Spoken answers to a voice approval question, in English and Persian (and a few common words elsewhere).
 private val yes = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "confirm", "confirmed",
     "yes please", "yes do it", "approve", "allow", "continue", "proceed", "of course", "correct", "right",
+    "отправляй", "отправь", "отправить", "пошли", "да отправляй", "да отправь", "да отправить",
+    "давай отправляй", "давай отправь", "отправляй сообщение", "отправь сообщение", "давай отправляй сообщение",
     "بله", "بلی", "آره", "اره", "آری", "باشه", "حتما", "حتماً", "انجام بده", "انجامش بده", "تایید", "تأیید",
     "تایید میکنم", "تأیید می کنم", "تایید می کنم", "اوکی", "درسته", "برو", "بفرست", "پرداخت کن", "بله انجام بده",
     "آره انجام بده", "آره بفرست", "بله بفرست", "si", "sí", "oui", "ja", "da", "evet", "نعم", "haan", "ha")
@@ -54,8 +65,22 @@ internal fun isAffirmative(text: String): Boolean {
     val words = answer(text)
     if (words in yes) return true
     val parts = words.split(' ')
-    return parts.size <= 4 && parts.first() in yes && parts.none { it in no } &&
-        parts.drop(1).all { it in yes || it in setOf("please", "lütfen", "لطفا", "لطفاً", "go", "ahead", "it", "do") }
+    if (parts.size <= 4 && parts.first() in yes && parts.none { it in no } &&
+        parts.drop(1).all { it in yes || it in setOf("please", "lütfen", "لطفا", "لطفاً", "go", "ahead", "it", "do") }) return true
+    // Natural Russian approval often includes conversational fillers before an explicit send imperative.
+    val sendVerbs = setOf("отправляй", "отправь", "отправить", "пошли")
+    val sendTail = when {
+        parts.size >= 2 && parts.takeLast(2) in listOf(
+            listOf("отправляй", "сообщение"), listOf("отправь", "сообщение"),
+            listOf("отправить", "сообщение"), listOf("пошли", "сообщение")
+        ) -> 2
+        parts.last() in sendVerbs -> 1
+        else -> 0
+    }
+    val fillers = setOf("ну", "пусть", "будет", "это", "ладно", "да", "хорошо", "давай", "ок", "окей",
+        "сообщение", "его", "ее", "её", "тогда", "можно")
+    return parts.size in 2..8 && sendTail > 0 &&
+        parts.none { it in no } && parts.dropLast(sendTail).all { it in fillers }
 }
 
 internal fun isNegative(text: String): Boolean {

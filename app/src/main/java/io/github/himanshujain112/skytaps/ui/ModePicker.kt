@@ -47,7 +47,7 @@ private fun ModeTitle(mode: Mode, modifier: Modifier = Modifier, home: Boolean =
 fun ModeSelector(connection: Connection, home: Boolean = false) {
     val modifier = if (home) Modifier else Modifier.fillMaxWidth()
     Row(modifier.heightIn(min = 48.dp)
-        .clickable(enabled = !connection.busy, onClickLabel = "Choose a mode",
+        .clickable(enabled = !connection.busy, onClickLabel = "Выбрать режим",
             role = Role.Button, onClick = connection.pickMode)
         .padding(horizontal = if (home) 12.dp else 0.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -75,12 +75,12 @@ private fun ModeIcon(mode: Mode, size: Dp) {
 }
 
 private fun Mode.description(): String = when (this) {
-    Mode.SKYDIVE -> "Unofficial integration. Share your screen and voice with ChatGPT. Requires Skydive access."
-    Mode.LOCAL -> "Open apps and navigate offline. No account needed."
-    Mode.GEMINI_LIVE, Mode.REALTIME -> "Live voice, optional screen images. ${provider.title} API key required."
-    Mode.GPT_LIVE -> "Live voice with a separate OpenAI planner. API charges apply."
-    Mode.DUPLEX -> "Talk over Gemini’s replies. Connected time is billed."
-    Mode.COMPAT -> "Any OpenAI-compatible API: your base URL, API key and model. Voice uses the phone’s recognizer and speech."
+    Mode.SKYDIVE -> "Неофициальная интеграция. Передавайте ChatGPT изображение экрана и голос. Требуется доступ к Skydive."
+    Mode.LOCAL -> "Открывайте приложения и управляйте телефоном без интернета. Учётная запись не нужна."
+    Mode.GEMINI_LIVE, Mode.REALTIME -> "Голосовое управление в реальном времени, снимки экрана по желанию. Нужен ключ API ${provider.title}."
+    Mode.GPT_LIVE -> "Голосовое управление в реальном времени с отдельной моделью OpenAI. Возможна оплата API."
+    Mode.DUPLEX -> "Можно говорить одновременно с ответами Gemini. Время соединения тарифицируется."
+    Mode.COMPAT -> "Любой совместимый с OpenAI API: ваш адрес сервера, ключ API и модель. Для речи используются средства телефона."
 }
 
 @Composable
@@ -126,7 +126,7 @@ fun ModePicker(connection: Connection, choose: (Mode) -> Unit, dismiss: () -> Un
             Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(R.drawable.ic_layers, size = 22)
                 Spacer(Modifier.width(10.dp))
-                Text("Choose a mode", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Выберите режим", fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
             ModeChoices(connection, choose)
         }

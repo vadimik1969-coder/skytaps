@@ -57,6 +57,14 @@ class ChatControlsTest {
         }
     }
 
+    @Test fun playbackIsVerifiedOnlyByAnExplicitPauseControl() {
+        assertFalse(thread.videoPlaybackActive())
+        assertTrue(thread.copy(items = listOf(item("Pause video", "pause_button", 280))).videoPlaybackActive())
+        assertTrue(thread.copy(items = listOf(item("", "media_pause_button", 280))).videoPlaybackActive())
+        assertFalse(thread.copy(items = listOf(item("Pause video", "pause_button", 280).copy(clickable = false)))
+            .videoPlaybackActive())
+    }
+
     @Test fun avoidsAmbiguousOrDangerousTargetsAndRespectsOrder() {
         assertEquals(1, inbox.chatRow("second"))
         assertNull(inbox.copy(app = "example.bank").chatRow("first"))

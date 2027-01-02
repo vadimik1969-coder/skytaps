@@ -33,13 +33,27 @@ class ComputerUseTest {
         }
     }
 
-    @Test fun normalizedCoordinatesRequireOneVisibleSafeControl() {
+    @Test fun normalizedCoordinatesResolveControlsAndSupportEmptyCustomViews() {
         assertEquals(Step(Kind.TAP, 0), computerStep(call("""{"x":500,"y":500}"""), page, viewport))
         for (args in listOf("""{"x":1000,"y":500}""", """{"x":500,"y":500.5}""",
             """{"x":0,"y":0}""", """{"x":500,"y":500,"safety_decision":{"decision":"blocked"}}"""))
             assertThrows(UserNotice::class.java) { computerStep(call(args), page, viewport) }
         assertThrows(UserNotice::class.java) {
             computerStep(call("""{"x":500,"y":500}"""), page.copy(items = listOf(button, button)), viewport)
+        }
+        val customView = page.copy(items = listOf(button.copy(clickable = false)))
+        assertEquals(Step(Kind.TAP, -1, "510 1020"),
+            computerStep(call("""{"x":500,"y":500}"""), customView, viewport))
+        // AIMP-like Custom Views can expose no Accessibility items at all.
+        val emptyCustomView = Screen("AIMP", 18, emptyList())
+        assertEquals(Step(Kind.TAP, -1, "510 1020"),
+            computerStep(call("""{"x":500,"y":500}"""), emptyCustomView, viewport))
+        assertEquals(Step(Kind.DRAG, -1, "510 1420 510 620"),
+            computerStep(call("""{"start_x":500,"start_y":700,"end_x":500,"end_y":300}""", "drag_and_drop"),
+                emptyCustomView, viewport))
+        assertThrows(UserNotice::class.java) {
+            computerStep(call("""{"x":500,"y":500,"safety_decision":{"decision":"require_confirmation"}}"""),
+                emptyCustomView, viewport)
         }
         // Permission prompts are no longer blocked: they are asked and answered by voice.
         val permission = page.copy(items = listOf(button.copy(label = "Allow permission")))

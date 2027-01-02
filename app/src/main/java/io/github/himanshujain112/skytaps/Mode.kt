@@ -10,10 +10,10 @@ enum class Mode(
     SKYDIVE("ChatGPT Skydive", Provider.LOCAL),
     GEMINI_LIVE(GeminiVoice.LIVE.title, Provider.GEMINI, gemini = GeminiVoice.LIVE),
     REALTIME(OpenAiVoice.REALTIME.title, Provider.OPENAI, openAi = OpenAiVoice.REALTIME),
-    LOCAL("Local controls", Provider.LOCAL),
+    LOCAL("Локальное управление", Provider.LOCAL),
     GPT_LIVE(OpenAiVoice.LIVE.title, Provider.OPENAI, openAi = OpenAiVoice.LIVE),
     DUPLEX(GeminiVoice.DUPLEX.title, Provider.GEMINI, gemini = GeminiVoice.DUPLEX),
-    COMPAT("Custom (OpenAI-compatible)", Provider.COMPAT);
+    COMPAT("Свой сервис (совместимый с OpenAI)", Provider.COMPAT);
 
     val isBeta get() = this != SKYDIVE
     // The Custom provider hears through the phone's speech recognizer, so it needs no offline model.
@@ -33,7 +33,7 @@ enum class Mode(
                 Provider.COMPAT.name -> COMPAT
                 Provider.GEMINI.name -> when (gemini) {
                     null, GeminiVoice.LIVE.name -> GEMINI_LIVE
-                    GeminiVoice.DUPLEX.name -> DUPLEX
+                    GeminiVoice.DUPLEX.name -> GEMINI_LIVE
                     else -> LOCAL
                 }
                 else -> LOCAL
